@@ -10,7 +10,10 @@ public sealed partial class LocalGameSource
     private const uint SkinTypeKey = 0x380CAED0, FaceSkin = 0xF5673524;
     private const uint HairTypeKey = 0x24826489, FaceHair = 0x6E5B8F10;
 
-    internal sealed record CharacterSurface(string Shader, bool Face, GameTexture? Diffuse, GameTexture? Normal, GameTexture? Mask);
+    internal sealed record CharacterSurface(string Shader, bool Face, GameTexture? Diffuse, GameTexture? Normal, GameTexture? Mask)
+    {
+        internal GameModelMesh? Projection { get; init; }
+    }
 
     /// <summary>Rebuilds only tintable surfaces. The same masks and geometry are used for every palette.</summary>
     public static IReadOnlyList<GameModelMaterial> RecolorCharacterMaterials(GameModelPreview model, GameCharacterColors colors,
@@ -69,7 +72,9 @@ public sealed partial class LocalGameSource
                 ? GameMaterialAlphaMode.Blend : translucent ? GameMaterialAlphaMode.Mask : GameMaterialAlphaMode.Opaque;
             var cutoff = material.AlphaMode == GameMaterialAlphaMode.Opaque && alpha == GameMaterialAlphaMode.Mask
                 ? ReadShaderAlphaDefaults(shader, token).Cutoff ?? 0.5f : material.AlphaCutoff;
-            return material with { SurfaceTexture = surface, AlphaMode = alpha, AlphaCutoff = cutoff,
+            return material with { MetalnessTexture = shader == "character.shpk" && dye == default
+                    ? ReadMetalnessTexture(data, stringEnd, indices, token) : null,
+                SurfaceTexture = surface, AlphaMode = alpha, AlphaCutoff = cutoff,
                 Warning = "基色由 MTRL 色表与索引贴图生成；未计算游戏光照。" };
         }
 
@@ -110,6 +115,8 @@ public sealed partial class LocalGameSource
         var w = basis.Width;
         var h = basis.Height;
         var output = new byte[checked(w * h * 4)];
+        var paintMask = source.Projection is { } projection && colors.FacePaintMask is { } decal && colors.FacePaintColor.HasValue
+            ? ProjectFaceMask(projection, decal, w, h, token) : null;
         var mode = source.Shader switch
         {
             "hair.shpk" when source.Face => GameMaterialAlphaMode.Blend,
@@ -140,18 +147,35 @@ public sealed partial class LocalGameSource
                         dst[3] = n[3];
                         break;
                     case "charactertattoo.shpk":
-                        dst[0] = 61;
-                        dst[1] = 53;
-                        dst[2] = 49;
+                        var tattoo = colors.Tattoo ?? new GameRgb(49, 53, 61);
+                        dst[0] = tattoo.B;
+                        dst[1] = tattoo.G;
+                        dst[2] = tattoo.R;
                         dst[3] = n[3];
                         break;
                     default:
                         var skin = source.Shader == "skin.shpk";
                         var influence = skin ? n[0] : m[0];
-                        var tint = skin ? shadeSkin : colors.Eyes;
+                        var tint = skin ? shadeSkin : material.LeftIris ? colors.LeftEye ?? colors.Eyes : colors.Eyes;
                         dst[0] = Mul(p[0], Lerp(255, tint.B, influence));
                         dst[1] = Mul(p[1], Lerp(255, tint.G, influence));
                         dst[2] = Mul(p[2], Lerp(255, tint.R, influence));
+                        if (skin && source.Face && colors.Lip is { } lip)
+                        {
+                            dst[0] = Lerp(dst[0], Mul(p[0], lip.B), n[3]);
+                            dst[1] = Lerp(dst[1], Mul(p[1], lip.G), n[3]);
+                            dst[2] = Lerp(dst[2], Mul(p[2], lip.R), n[3]);
+                        }
+                        if (paintMask != null && colors.FacePaintColor is { } paint)
+                        {
+                            var opacity = paintMask[at / 4] * colors.FacePaintOpacity / (255f * 255f);
+                            if (opacity > 0)
+                            {
+                                dst[0] = BlendFacePaint(dst[0], paint.B, opacity);
+                                dst[1] = BlendFacePaint(dst[1], paint.G, opacity);
+                                dst[2] = BlendFacePaint(dst[2], paint.R, opacity);
+                            }
+                        }
                         dst[3] = mode == GameMaterialAlphaMode.Opaque ? (byte)255 : p[3];
                         break;
                 }
@@ -170,6 +194,27 @@ public sealed partial class LocalGameSource
             AlphaMode = mode, AlphaCutoff = mode == GameMaterialAlphaMode.Mask ? 0.5f : 0,
             Warning = warning
         };
+    }
+
+    private static GameTexture? ReadMetalnessTexture(byte[] data, int stringEnd, GameTexture indices, CancellationToken token)
+    {
+        var rows = new float[32];
+        var start = stringEnd + data[15];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var value = (float)BinaryPrimitives.ReadHalfLittleEndian(data.AsSpan(start + 64 * i + 36));
+            rows[i] = float.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
+        }
+        if (rows.All(value => value == 0)) return null;
+        var pixels = new byte[indices.Bgra32.Length];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            if ((i & 65535) == 0) token.ThrowIfCancellationRequested();
+            var row = 2 * ((indices.Bgra32[i + 2] + 8) / 17);
+            var weight = indices.Bgra32[i + 1] / 255f;
+            pixels[i] = (byte)MathF.Round(255 * (rows[row] * weight + rows[row + 1] * (1 - weight)));
+        }
+        return new(indices.Path, indices.Width, indices.Height, pixels);
     }
 
     private static Vector3[]? ReadCharacterColorTable(byte[] data, int stringEnd)
@@ -234,6 +279,11 @@ public sealed partial class LocalGameSource
         : texture.Bgra32.AsSpan(((y * texture.Height / h) * texture.Width + x * texture.Width / w) * 4, 4);
 
     private static byte Encode(float linear) => (byte)MathF.Round(255 * MathF.Sqrt(Math.Clamp(linear, 0, 1)));
+    private static byte BlendFacePaint(byte surface, byte paint, float opacity)
+    {
+        var value = surface / 255f;
+        return Encode(float.Lerp(value * value, paint / 255f, opacity));
+    }
     private static byte Lerp(byte a, byte b, byte weight) => (byte)((a * (255 - weight) + b * weight + 127) / 255);
     private static byte Mul(byte a, byte b) => (byte)((a * b + 127) / 255);
 }

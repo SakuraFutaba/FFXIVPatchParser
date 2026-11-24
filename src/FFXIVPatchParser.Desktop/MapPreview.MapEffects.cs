@@ -82,10 +82,12 @@ public partial class MapPreview
         if (PhaseTimeline is not null)
         {
             var phaseSlots = (MapEffectChoice.SelectedItem as MapEffectOption)?.Binding.Timelines
-                .Where(t => t.Name is "bg_on" or "bg_off").ToArray();
+                .OrderBy(t => t.Slot).ToArray();
             PhaseTimeline.ItemsSource = phaseSlots;
             PhaseTimeline.Visibility = phaseSlots is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-            PhaseTimeline.ToolTip = "按选定轨道近似预览该共享组的整体显隐";
+            PhaseTimeline.ToolTip = "按槽位序号排列，选择后查看资源 ID 和掩码";
+            ApplyPhaseSlot.IsEnabled = false;
+            PhaseSlotDetail.Text = "";
         }
         if (MapEffectDetail == null || MapEffectChoice.SelectedItem is not MapEffectOption option) return;
         var binding = option.Binding;

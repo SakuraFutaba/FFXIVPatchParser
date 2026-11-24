@@ -10,7 +10,7 @@ public partial class ModelPreview
     {
         if (source is not { } game || partCode is not { } code)
         {
-            SetModelStatus("请先导入外观或打开角色，再选择幻化设计。", error: true);
+            SetModelStatus("请先导入角色或打开角色，再选择幻化设计。", error: true);
             return;
         }
         try

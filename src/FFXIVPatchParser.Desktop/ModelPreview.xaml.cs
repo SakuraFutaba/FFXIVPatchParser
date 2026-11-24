@@ -16,12 +16,14 @@ public partial class ModelPreview : UserControl
     private IReadOnlyList<SqPackModelLocation>? models;
     private IReadOnlyList<NamedModelEntry>? namedModels;
     private CancellationTokenSource? scanCancellation, filterCancellation, loadCancellation, textureCancellation;
+    private Task catalogueLoad = Task.CompletedTask;
     private CancellationTokenSource? actionDiscoveryCancellation, actionReadCancellation;
     private bool suppressInitialAction;
     private bool usePlayerPose;
     private AnimationChoiceItem[]? actions;
     private string? requestedActionPath;
     private PreviewScene? scene;
+    private readonly List<(MeshGeometry3D Source, MeshGeometry3D Solid)> animatedHairInteriors = [];
     private readonly PreviewCameraController camera;
 
     public ModelPreview()
@@ -50,10 +52,24 @@ public partial class ModelPreview : UserControl
         }
     }
 
+    public bool CharacterPreviewOnly
+    {
+        get => characterPreviewOnly;
+        set
+        {
+            characterPreviewOnly = value;
+            catalogueMode = value ? ModelCatalogueMode.Character : ModelCatalogueMode.ResourceType;
+            UpdateCharacterLayout();
+        }
+    }
+    private bool characterPreviewOnly;
+
     public void SetSource(LocalGameSource? game)
     {
         if (ReferenceEquals(source, game)) return;
         CancelWork();
+        creatorIcons.Clear();
+        LobbyStageChoice.SelectedIndex = -1;
         source = game;
         ResetNpcPicker();
         catalogueTrees.Clear();
@@ -63,7 +79,7 @@ public partial class ModelPreview : UserControl
         itemOptions = [];
         assetNames = new Dictionary<string, string>();
         namedModels = null;
-        catalogueMode = ModelCatalogueMode.ResourceType;
+        catalogueMode = CharacterPreviewOnly ? ModelCatalogueMode.Character : ModelCatalogueMode.ResourceType;
         CatalogueModeChanged?.Invoke(catalogueMode);
         NpcNamesButton.Visibility = Visibility.Visible;
         PathTreeView.Reset(ModelTree);
@@ -93,6 +109,8 @@ public partial class ModelPreview : UserControl
 
     private void CancelWork()
     {
+        ClearCreatorOptions();
+        _ = SetLobbyStageAsync(0);
         ResetItemEffects();
         CloseCatalogueOptions();
         npcListRequest?.Cancel();
@@ -116,12 +134,8 @@ public partial class ModelPreview : UserControl
     private void PreviewVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         SetItemEffectVisibility();
-        if (!IsVisible)
-        {
-            CloseCatalogueOptions();
-            scanCancellation?.Cancel();
-            if (PlaybackStart != null) StopPlayback();
-        }
+        if (PlaybackStart != null) UpdatePlaybackVisibility();
+        if (!IsVisible) CloseCatalogueOptions();
         else StartCatalogueIfVisible();
     }
 
@@ -189,6 +203,12 @@ public partial class ModelPreview : UserControl
             ShowCharacterAppearance(palette);
             ShowCharacterParts(characterCode);
             SynchronizeCharacterRace(characterCode);
+            if (CharacterMode && characterCode != null)
+            {
+                await LoadCreatorOptionsAsync();
+                if (ReferenceEquals(source, game) && !token.IsCancellationRequested && LobbyStageChoice.SelectedIndex < 0)
+                    LobbyStageChoice.SelectedIndex = 0;
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -245,9 +265,7 @@ public partial class ModelPreview : UserControl
             displayedCatalogueScene?.TryGetTarget(out var previous) == true && ReferenceEquals(previous, scene)) return;
         switch (node.Payload)
         {
-            case SqPackModelLocation model:
-                await OpenAsync(model.Path, startIdle: catalogueMode != ModelCatalogueMode.ResourceType || GearFamily(model.Path) == null, imcMask: null);
-                break;
+            case SqPackModelLocation model: await OpenCatalogueFile(model, node); break;
             case GameCharacterPartOption option: await OpenItemModel(option, node); break;
             case NamedModelEntry named: await OpenNamedModel(named, node); break;
         }
@@ -258,12 +276,31 @@ public partial class ModelPreview : UserControl
         }
     }
 
-    private async Task ReadCatalogue(bool refresh = false)
+    internal Task PreloadCatalogueAsync()
     {
-        if (scanCancellation is { IsCancellationRequested: false }) return;
-        if (source is not { } game) return;
-        using var cancellation = new CancellationTokenSource();
+        if (source == null || models != null && namedModels != null && modelCatalogRevision == source.MediaCatalogRevision)
+            return catalogueLoad;
+        return ReadCatalogue();
+    }
+
+    internal Task StopCatalogueAsync()
+    {
+        scanCancellation?.Cancel();
+        filterCancellation?.Cancel();
+        return catalogueLoad;
+    }
+
+    private Task ReadCatalogue(bool refresh = false)
+    {
+        if (source is not { } game || scanCancellation is { IsCancellationRequested: false }) return catalogueLoad;
+        var cancellation = new CancellationTokenSource();
         scanCancellation = cancellation;
+        catalogueLoad = ReadCatalogueAsync(game, catalogueLoad, cancellation, refresh);
+        return catalogueLoad;
+    }
+
+    private async Task ReadCatalogueAsync(LocalGameSource game, Task previous, CancellationTokenSource cancellation, bool refresh)
+    {
         var token = cancellation.Token;
         BrowserStatus.Text = "正在读取模型关联表…";
         var progress = new Progress<string>(message =>
@@ -272,9 +309,11 @@ public partial class ModelPreview : UserControl
         });
         try
         {
+            await previous;
+            token.ThrowIfCancellationRequested();
             var catalog = namedModels != null && !refresh ? namedModels : await ReadAssemblyCatalogue(game, token, progress, refresh);
             token.ThrowIfCancellationRequested();
-            if (catalogueMode != ModelCatalogueMode.Character && (models == null || modelCatalogRevision != game.MediaCatalogRevision))
+            if (models == null || modelCatalogRevision != game.MediaCatalogRevision)
             {
                 var snapshot = await Task.Run(() => LoadModelAssets(game, token), token);
                 token.ThrowIfCancellationRequested();
@@ -303,6 +342,7 @@ public partial class ModelPreview : UserControl
         finally
         {
             if (scanCancellation == cancellation) scanCancellation = null;
+            cancellation.Dispose();
         }
     }
 
@@ -343,7 +383,7 @@ public partial class ModelPreview : UserControl
             PathTreeView.SetItems(ModelTree, tree, query, compactDirectories: mode == ModelCatalogueMode.ResourceType);
             var count = tree.Sum(node => node.LeafCount);
             BrowserStatus.Text = string.IsNullOrWhiteSpace(query) ? $"共 {count:N0} 个模型条目" : $"匹配 {count:N0} 个模型条目";
-            if (restoreCataloguePreview)
+            if (restoreCataloguePreview && IsVisible && ShowBrowser)
             {
                 restoreCataloguePreview = false;
                 if (PathTreeView.SelectedNode(ModelTree) is { } node) await OpenCatalogueNode(node);
@@ -362,6 +402,7 @@ public partial class ModelPreview : UserControl
 
     private void ClearScene(bool keepAppearanceControls = false)
     {
+        ClearCreatorOptions();
         ResetItemEffects();
         StopPlayback(restoreScene: false);
         textureCancellation?.Cancel();
@@ -371,6 +412,7 @@ public partial class ModelPreview : UserControl
         suppressInitialAction = false;
         usePlayerPose = false;
         requestedActionPath = null;
+        animatedHairInteriors.Clear();
         scene = null;
         MaterialVariant.IsEnabled = source != null;
         MaterialVariant.IsReadOnly = false;
@@ -416,9 +458,11 @@ public partial class ModelPreview : UserControl
         ClearActionMetadata();
     }
 
-    private void ShowScene(PreviewScene preview, bool startIdle = true)
+    private void ShowScene(PreviewScene preview, bool startIdle = true, bool frameCamera = true)
     {
         scene = preview;
+        ApplyCreatorHeight();
+        LobbyStagePicker.Visibility = CharacterMode ? Visibility.Visible : Visibility.Collapsed;
         var choices = new List<MaterialChoiceItem> { new(-1, "全部材质") };
         var usedMaterials = preview.Meshes.Select(mesh => mesh.MaterialIndex).ToHashSet();
         for (var index = 0; index < preview.Materials.Length; index++)
@@ -443,11 +487,17 @@ public partial class ModelPreview : UserControl
         if (preview.Warnings.Count != 0)
             ModelInfo.ToolTip = ModelInfo.Text + Environment.NewLine + string.Join(Environment.NewLine, preview.Warnings);
 
-        var bounds = Rect3D.Empty;
-        foreach (var mesh in preview.Meshes) bounds.Union(mesh.Geometry.Bounds);
-        camera.SetBounds(bounds, bounds);
+        if (frameCamera)
+        {
+            var bounds = Rect3D.Empty;
+            foreach (var mesh in preview.Meshes) bounds.Union(mesh.Geometry.Bounds);
+            bounds = ModelVisual.Transform.TransformBounds(bounds);
+            camera.SetBounds(bounds, bounds, preview.Path.StartsWith("character:", StringComparison.Ordinal));
+        }
         // 两套装配都选中「全部材质」时，WPF 可能不触发 SelectionChanged。
         RenderScene();
+        if (preview.Path.StartsWith("character:", StringComparison.Ordinal) && source is { } game)
+            BeginEquippedItemEffects(game, preview.SourceModel.EquippedItemEffects);
         Inspector.Visibility = CameraHelp.Visibility = Visibility.Visible;
         EmptyViewport.Visibility = Visibility.Collapsed;
         ResetButton.IsEnabled = true;
@@ -471,12 +521,16 @@ public partial class ModelPreview : UserControl
         var materialIndex = (MaterialChoice.SelectedItem as MaterialChoiceItem)?.Index ?? -1;
         var group = new Model3DGroup();
         var masked = new List<GeometryModel3D>();
+        var facialDetails = new List<GeometryModel3D>();
+        var hairCards = new List<GeometryModel3D>();
+        var hairInteriors = new List<GeometryModel3D>();
+        animatedHairInteriors.Clear();
         var blended = new List<GeometryModel3D>();
         for (var i = 0; i < preview.Meshes.Count; i++)
         {
             var mesh = preview.Meshes[i];
             if (materialIndex >= 0 && materialIndex != mesh.MaterialIndex) continue;
-            var material = GreyMaterial;
+            Material material = GreyMaterial;
             var alphaMode = GameMaterialAlphaMode.Opaque;
             if (UseTextures.IsChecked == true && mesh.Geometry.TextureCoordinates.Count != 0
                 && mesh.MaterialIndex >= 0 && mesh.MaterialIndex < preview.Materials.Length
@@ -489,12 +543,32 @@ public partial class ModelPreview : UserControl
             var hideBackfaces = mesh.MaterialIndex >= 0 && mesh.MaterialIndex < preview.Materials.Length
                 && (preview.Materials[mesh.MaterialIndex].Info.ShaderFlags & 1u) != 0;
             var model = new GeometryModel3D(geometry, material) { BackMaterial = hideBackfaces ? null : material };
-            if (alphaMode == GameMaterialAlphaMode.Blend) blended.Add(model);
+            var path = (uint)mesh.MaterialIndex < preview.Materials.Length ? preview.Materials[mesh.MaterialIndex].Info.Path : null;
+            // 分开收集眉睫与头发，待不透明发片绘制后再合成透明细节。
+            if (alphaMode == GameMaterialAlphaMode.Blend && path?.Contains("/obj/face/", StringComparison.Ordinal) == true)
+                facialDetails.Add(model);
+            else if (alphaMode == GameMaterialAlphaMode.Mask && path?.Contains("/obj/hair/", StringComparison.Ordinal) == true)
+            {
+                hairCards.Add(model);
+                if (mesh.SolidHairIndices is { Count: > 0 } indices)
+                {
+                    var solid = new MeshGeometry3D { Positions = geometry.Positions, Normals = geometry.Normals,
+                        TextureCoordinates = geometry.TextureCoordinates, TriangleIndices = indices };
+                    hairInteriors.Add(new GeometryModel3D(solid, material) { BackMaterial = model.BackMaterial });
+                    if (animatedGeometry != null) animatedHairInteriors.Add((geometry, solid));
+                }
+            }
+            else if (alphaMode == GameMaterialAlphaMode.Blend) blended.Add(model);
             else if (alphaMode == GameMaterialAlphaMode.Mask) masked.Add(model);
             else group.Children.Add(model);
         }
         // 先画皮肤和镂空服装，再让半透明布料与已经绘制的底色混合。
         foreach (var model in masked) group.Children.Add(model);
+        // 只有完全通过贴图阈值的区域能在眉睫之前写深度。外眼角有后发做底，刘海间隙仍能露出眉形。
+        if (facialDetails.Count > 0)
+            foreach (var model in hairInteriors) group.Children.Add(model);
+        foreach (var model in facialDetails) group.Children.Add(model);
+        foreach (var model in hairCards) group.Children.Add(model);
         foreach (var model in blended) group.Children.Add(model);
         if (animatedGeometry == null) group.Freeze();
         ModelVisual.Content = group;
@@ -643,7 +717,30 @@ public partial class ModelPreview : UserControl
         await OpenAnimation(ActionPath.Text);
     }
 
-    private async Task OpenAnimation(string path)
+    private bool lookingUpJump;
+
+    private async void ModelSurfaceKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space || !ModelSurface.IsKeyboardFocused || source is not { } game || scene is not { } preview) return;
+        e.Handled = true;
+        if (e.IsRepeat || lookingUpJump) return;
+        lookingUpJump = true;
+        try
+        {
+            var previousAction = requestedActionPath;
+            var jump = await Task.Run(() => game.FindModelJumpAnimation(preview.Path));
+            if (source != game || !ReferenceEquals(scene, preview) || !IsVisible || requestedActionPath != previousAction) return;
+            if (jump is { } action) await OpenAnimation(action.Path, action.Slot);
+            else PlaybackStatus.Text = "此模型没有可预览的跳跃动作。";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ObjectDisposedException)
+        {
+            if (ReferenceEquals(scene, preview)) PlaybackStatus.Text = "无法读取跳跃动作 · " + ex.Message;
+        }
+        finally { lookingUpJump = false; }
+    }
+
+    private async Task OpenAnimation(string path, int? jumpSlot = null, bool frameIdle = false)
     {
         if (source is not { } game || scene is null) return;
         actionReadCancellation?.Cancel();
@@ -674,12 +771,13 @@ public partial class ModelPreview : UserControl
                 PlaybackSlot.ItemsSource = action.Slots;
                 PlaybackSlotPicker.Visibility = action.Slots.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
                 PreviousPlaybackSlot.IsEnabled = NextPlaybackSlot.IsEnabled = action.Slots.Count > 1;
-                PlaybackSlot.SelectedItem = action.Slots.FirstOrDefault(slot => slot.Name == "cbnm_id0")
+                PlaybackSlot.SelectedItem = (jumpSlot.HasValue ? action.Slots.FirstOrDefault(slot => slot.Index == jumpSlot.Value) : null)
+                    ?? action.Slots.FirstOrDefault(slot => slot.Name == "cbnm_id0")
                     ?? action.Slots.FirstOrDefault(slot => slot.Name == "cbbm_id0") ?? action.Slots.FirstOrDefault();
             }
             finally { settingPlaybackSlots = false; }
             UpdatePlaybackControls();
-            await StartPlaybackAsync();
+            await StartPlaybackAsync(loop: !jumpSlot.HasValue, frameIdle: frameIdle);
             var description = await Task.Run(() => game.DescribeAnimation(action.Path, action.Slots, token), token);
             token.ThrowIfCancellationRequested();
             ActionRelations.Show(description);
@@ -740,6 +838,8 @@ public partial class ModelPreview : UserControl
             var size = new Vector3D(bounds.SizeX, bounds.SizeY, bounds.SizeZ);
             if (bounds.IsEmpty || size.Length <= 0) throw new InvalidDataException("模型网格没有可显示的范围。");
             center = new Point3D(bounds.X, bounds.Y, bounds.Z) + size / 2;
+            // 角色的装配原点保持在环绕轴上，单侧装备不能改变横向的旋转中心。
+            if (preview.Path.StartsWith("character:", StringComparison.Ordinal)) center = new Point3D(0, center.Y, 0);
             scale = 2 / size.Length;
         }
         var meshes = new List<PreviewMesh>(preview.Meshes.Count);
@@ -753,9 +853,21 @@ public partial class ModelPreview : UserControl
             }
             var mesh = sourceMesh;
             PreviewAlphaGeometry.VertexSource[]? sources = null;
+            Int32Collection? solidHairIndices = null;
             if (GetClippingMaterial(mesh, preview) is { SurfaceTexture: { } surface } material)
             {
-                (mesh, sources) = PreviewAlphaGeometry.ClipAnimated(mesh, surface, PreviewSurfaceMaterial.CutoffByte(material), token);
+                (mesh, sources) = PreviewAlphaGeometry.ClipAnimated(mesh, surface, PreviewSurfaceMaterial.CutoffByte(material), token, material.ShaderPackage == "hair.shpk");
+                if (preview.Path.StartsWith("character:", StringComparison.Ordinal) &&
+                    material.Path?.Contains("/obj/hair/", StringComparison.Ordinal) == true && material.AlphaMode == GameMaterialAlphaMode.Mask)
+                {
+                    var solid = PreviewAlphaGeometry.AppendSolidHair(sourceMesh, surface, PreviewSurfaceMaterial.CutoffByte(material), mesh, sources, token);
+                    mesh = solid.Mesh;
+                    sources = solid.Sources;
+                    solidHairIndices = new(solid.Indices);
+                    solidHairIndices.Freeze();
+                }
+                if (material.ShaderPackage == "hair.shpk" && sourceMesh.Normals.Length == sourceMesh.Positions.Length)
+                    mesh = mesh with { Normals = sources.Select(vertex => vertex.Position(sourceMesh.Normals)).ToArray() };
             }
             var positions = new Point3DCollection(mesh.Positions.Length);
             foreach (var position in mesh.Positions)
@@ -767,7 +879,7 @@ public partial class ModelPreview : UserControl
             if (mesh.TextureCoordinates.Length == mesh.Positions.Length)
                 geometry.TextureCoordinates = new PointCollection(mesh.TextureCoordinates.Select(uv => new Point(uv.X, uv.Y)));
             geometry.Freeze();
-            meshes.Add(new(geometry, mesh.MaterialIndex, sources));
+            meshes.Add(new(geometry, mesh.MaterialIndex, sources, solidHairIndices));
         }
 
         var materials = new PreviewMaterial[preview.Materials.Count];
@@ -815,7 +927,7 @@ public partial class ModelPreview : UserControl
 
     private static PreviewMaterial BuildPreviewMaterial(GameModelMaterial material) =>
         new(material, (material.SurfaceTexture ?? material.DiffuseTexture) is { } diffuse
-            ? PreviewSurfaceMaterial.Create(diffuse, material.AlphaMode, PreviewSurfaceMaterial.CutoffByte(material)) : null);
+            ? PreviewSurfaceMaterial.CreateModel(diffuse, material) : null);
 
     private static DiffuseMaterial CreateGreyMaterial()
     {
@@ -833,8 +945,8 @@ public partial class ModelPreview : UserControl
 
     private void ResetView(object sender, RoutedEventArgs e) => camera.Reset();
 
-    private sealed record PreviewMesh(MeshGeometry3D Geometry, int MaterialIndex, PreviewAlphaGeometry.VertexSource[]? Sources);
-    private sealed record PreviewMaterial(GameModelMaterial Info, DiffuseMaterial? Surface);
+    private sealed record PreviewMesh(MeshGeometry3D Geometry, int MaterialIndex, PreviewAlphaGeometry.VertexSource[]? Sources, Int32Collection? SolidHairIndices = null);
+    private sealed record PreviewMaterial(GameModelMaterial Info, Material? Surface);
     private sealed record PreviewScene(string Path, IReadOnlyList<PreviewMesh> Meshes, PreviewMaterial[] Materials,
         IReadOnlyList<string> BoneNames, IReadOnlyList<string> Warnings, int Vertices, int Triangles,
         GameModelPreview SourceModel, Point3D Center, double Scale);

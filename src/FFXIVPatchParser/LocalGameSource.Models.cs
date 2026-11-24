@@ -12,6 +12,7 @@ public sealed record GameModelMesh(Vector3[] Positions, int[] TriangleIndices)
 {
     public Vector3[] Normals { get; init; } = [];
     public Vector2[] TextureCoordinates { get; init; } = [];
+    internal Vector2[] DecalCoordinates { get; init; } = [];
     public int MaterialIndex { get; init; }
     public int[][] BoneIndices { get; init; } = [];
     public float[][] BoneWeights { get; init; } = [];
@@ -21,10 +22,20 @@ public sealed record GameModelPreview(string Path, IReadOnlyList<GameModelMesh> 
     IReadOnlyList<GameModelMaterial> Materials, IReadOnlyList<string> BoneNames, IReadOnlyList<string> Warnings)
 {
     public string? FaceModelPath { get; init; }
+    public IReadOnlyList<GameEquippedItemEffect> EquippedItemEffects { get; init; } = [];
+    public GameCharacterBoneShape? CharacterBoneShape { get; init; }
 }
 
 public sealed partial class LocalGameSource
 {
+    private static byte[] ReadModelStringTable(BinaryReader reader)
+    {
+        reader.ReadUInt32(); // 字符串数量及对齐填充。
+        var size = reader.ReadUInt32();
+        if (size > 16 * 1024 * 1024) throw new InvalidDataException("模型字符串表过大。");
+        return reader.ReadBytes((int)size);
+    }
+
     public IReadOnlyList<GameModelMesh> ReadModelGeometry(string path, CancellationToken token = default)
         => ReadModelPreview(path, 1, token).Meshes;
 
@@ -35,7 +46,7 @@ public sealed partial class LocalGameSource
         => ReadModelPreviewCore(path, materialVariant, true, token, imcMask: imcMask);
 
     private GameModelPreview ReadModelPreviewCore(string path, int materialVariant, bool includeMaterials, CancellationToken token, int preferredLod = 0,
-        Func<string, GameModelMaterial>? materialReader = null, int? imcMask = null, bool hideOptionalFaceFeatures = false)
+        Func<string, GameModelMaterial>? materialReader = null, int? imcMask = null, bool hideOptionalFaceFeatures = false, GameFaceShape? faceShape = null)
     {
         if (materialVariant is < 1 or > 9999) throw new ArgumentOutOfRangeException(nameof(materialVariant));
         path = path.Trim().Replace('\\', '/').TrimStart('/');
@@ -49,10 +60,7 @@ public sealed partial class LocalGameSource
         // The geometry tables precede the bone and shape data, whose layouts vary by client version.
         var declarations = new MdlStructs.VertexDeclarationStruct[header.VertexDeclarationCount];
         for (var i = 0; i < declarations.Length; i++) declarations[i] = MdlStructs.VertexDeclarationStruct.Read(reader);
-        reader.ReadUInt32(); // String count and padding.
-        var stringTableSize = reader.ReadUInt32();
-        if (stringTableSize > 16 * 1024 * 1024) throw new InvalidDataException("模型字符串表过大。");
-        var strings = reader.ReadBytes((int)stringTableSize);
+        var strings = ReadModelStringTable(reader);
         var modelHeader = reader.ReadStructure<MdlStructs.ModelHeader>();
         for (var i = 0; i < modelHeader.ElementIdCount; i++) MdlStructs.ElementIdStruct.Read(reader);
         var lods = reader.ReadStructuresAsArray<MdlStructs.LodStruct>(3);
@@ -68,12 +76,12 @@ public sealed partial class LocalGameSource
         for (var i = 0; i < meshTable.Length; i++) meshTable[i] = MdlStructs.MeshStruct.Read(reader);
         var attributes = reader.ReadUInt32Array(modelHeader.AttributeCount);
         uint hiddenAttributes = 0;
-        if (hideOptionalFaceFeatures)
+        if (hideOptionalFaceFeatures || faceShape != null)
         {
             for (var i = 0; i < Math.Min(attributes.Length, 32); i++)
             {
                 var name = ModelString(strings, attributes[i]);
-                if (name.Length == 8 && name.StartsWith("atr_fv_", StringComparison.Ordinal) && name[7] is >= 'a' and <= 'g')
+                if (name.Length == 8 && name.StartsWith("atr_fv_", StringComparison.Ordinal) && name[7] is >= 'a' and <= 'g' && ((faceShape?.FeatureMask ?? 0) & (1 << (name[7] - 'a'))) == 0)
                     hiddenAttributes |= 1u << i;
             }
         }
@@ -101,6 +109,7 @@ public sealed partial class LocalGameSource
         var boneNames = reader.ReadUInt32Array(modelHeader.BoneCount).Select(offset => ModelString(strings, offset)).ToArray();
         var bonePalettes = ReadBonePalettes(reader, header.Version, modelHeader.BoneTableCount, boneNames.Length);
 
+        var faceShapes = faceShape == null ? null : ReadFaceShapeOffsets(reader, strings, modelHeader, lodIndex, faceShape, header.Version);
         var vertexBuffer = ModelBuffer(model.Data, header.VertexOffset[lodIndex], header.VertexBufferSize[lodIndex]);
         var indexBuffer = ModelBuffer(model.Data, header.IndexOffset[lodIndex], header.IndexBufferSize[lodIndex]);
         var meshes = new List<GameModelMesh>(lod.MeshCount);
@@ -161,6 +170,14 @@ public sealed partial class LocalGameSource
                 if (index >= positions.Length) throw new InvalidDataException("模型三角面引用了越界顶点。");
                 indices[i] = index;
             }
+            var normals = ReadModelAttribute(vertexBuffer, mesh, elements, Vertex.VertexUsage.Normal, 3)
+                .Select(v => new Vector3(v.X, v.Y, v.Z)).ToArray();
+            var coordinates = ReadModelAttribute(vertexBuffer, mesh, elements, Vertex.VertexUsage.UV, 2);
+            var uv = coordinates.Select(v => new Vector2(v.X, v.Y)).ToArray();
+            var decalUv = path.Contains("/obj/face/", StringComparison.Ordinal)
+                ? coordinates.Select(v => new Vector2(v.Z, v.W)).ToArray() : [];
+            if (faceShapes != null && faceShapes.TryGetValue(mesh.StartIndex, out var activeShapes))
+                ApplyFaceShapes(positions, normals, uv, decalUv, indices, activeShapes);
             if (hiddenAttributes != 0 && mesh.SubMeshCount != 0)
             {
                 var hidden = new bool[indices.Length];
@@ -175,13 +192,9 @@ public sealed partial class LocalGameSource
                 }
                 indices = indices.Where((_, i) => !hidden[i]).ToArray();
             }
-            var normals = ReadModelAttribute(vertexBuffer, mesh, elements, Vertex.VertexUsage.Normal, 3)
-                .Select(v => new Vector3(v.X, v.Y, v.Z)).ToArray();
-            var uv = ReadModelAttribute(vertexBuffer, mesh, elements, Vertex.VertexUsage.UV, 2)
-                .Select(v => new Vector2(v.X, v.Y)).ToArray();
             var (blendIndices, blendWeights) = ReadBlendData(vertexBuffer, mesh, elements, bonePalettes);
             meshes.Add(new(positions, indices) { Normals = normals, TextureCoordinates = uv, MaterialIndex = mesh.MaterialIndex,
-                BoneIndices = blendIndices, BoneWeights = blendWeights });
+                DecalCoordinates = decalUv, BoneIndices = blendIndices, BoneWeights = blendWeights });
         }
         if (meshes.Count == 0) throw new InvalidDataException($"模型的 LOD {lodIndex} 没有可显示的主网格。");
         var warnings = new List<string>();

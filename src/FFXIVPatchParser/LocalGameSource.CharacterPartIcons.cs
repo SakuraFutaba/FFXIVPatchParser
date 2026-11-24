@@ -8,17 +8,31 @@ public sealed partial class LocalGameSource
     private Dictionary<(uint Race, int Gender, int Tribe, int Style), uint>? hairstyleIcons;
     private readonly Dictionary<string, GameTexture?> emptyGearIcons = new(StringComparer.Ordinal);
     private GameTexture? characterIconAtlas;
+    private GameTexture? characterOverlayAtlas;
 
-    public GameTexture? ReadCharacterDyeGlyph()
+    public GameTexture? ReadCharacterDyeGlyph(GameRgb? stain = null)
+    {
+        var glyph = ReadEquipmentOverlay(stain.HasValue ? 15u : 21u, 18);
+        if (glyph == null || stain is not { } color) return glyph;
+        for (var i = 0; i < glyph.Bgra32.Length; i += 4)
+        {
+            glyph.Bgra32[i] = (byte)((glyph.Bgra32[i] * color.B + 127) / 255);
+            glyph.Bgra32[i + 1] = (byte)((glyph.Bgra32[i + 1] * color.G + 127) / 255);
+            glyph.Bgra32[i + 2] = (byte)((glyph.Bgra32[i + 2] * color.R + 127) / 255);
+        }
+        return glyph;
+    }
+
+    public GameTexture? ReadCharacterSlotHighlight() => ReadEquipmentOverlay(16, 72);
+
+    private GameTexture? ReadEquipmentOverlay(uint part, int size)
     {
         lock (gate)
         {
-            var uld = ReadUld("ui/uld/actionbar.uld");
-            var node = uld.Components.Where(component => component.Id == 1001)
-                .SelectMany(component => component.Nodes).FirstOrDefault(node => node.NodeId == 5);
-            if (node.Node is not ImageNode image) return null;
-            GameTexture? atlas = null;
-            return CropUldPart(uld, image.PartListId, image.PartId, 18, "ui/uld/IconA_Frame.tex", ref atlas);
+            const string path = "ui/uld/character.uld";
+            if (!game.FileExists(path)) return null;
+            var uld = ReadUld(path);
+            return CropUldPart(uld, 7, part, size, "ui/uld/IconA_Frame.tex", ref characterOverlayAtlas);
         }
     }
 
@@ -87,7 +101,7 @@ public sealed partial class LocalGameSource
             for (var i = 0; i < count; i++)
             {
                 var customizeId = (uint)row.ReadColumn(66 + i * 9);
-                if (customs.TryGetValue(customizeId, out var customize) && customize.Style != 0 && customize.Icon != 0)
+                if (customs.TryGetValue(customizeId, out var customize) && customize.Style != 0)
                     icons.TryAdd((race, gender, tribe, customize.Style), customize.Icon);
             }
         }

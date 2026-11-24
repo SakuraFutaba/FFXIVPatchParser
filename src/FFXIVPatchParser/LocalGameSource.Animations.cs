@@ -38,6 +38,11 @@ public sealed partial class LocalGameSource
                 var pose = $"{owner}/animation/a0001/bt_common/emote/pose01_loop.pap";
                 if (game.FileExists(pose)) return pose;
             }
+            if (owner.StartsWith("chara/demihuman/", StringComparison.Ordinal))
+            {
+                var idle = $"{owner}/animation/a0001/bt_common/resident/idle.pap";
+                if (game.FileExists(idle)) return idle;
+            }
             var file = owner.Split('/')[1] switch
             {
                 "monster" => "monster.pap",
@@ -64,6 +69,30 @@ public sealed partial class LocalGameSource
             var sharedPath = $"chara/human/{shared}/animation/a0001/bt_common/resident/idle.pap";
             return game.FileExists(sharedPath) ? sharedPath : null;
         }
+    }
+
+    public (string Path, int Slot)? FindModelJumpAnimation(string modelPath, CancellationToken token = default)
+    {
+        if (AnimationOwner(modelPath) is not { } owner) return null;
+        var files = owner.Split('/')[1] switch
+        {
+            "human" => new[] { "move_a.pap", "jump.pap" },
+            "monster" => new[] { "mount.pap", "monster.pap", "jump.pap" },
+            "demihuman" => new[] { "mount.pap", "demihuman.pap", "jump.pap" },
+            _ => []
+        };
+        foreach (var file in files)
+        {
+            var path = $"{owner}/animation/a0001/bt_common/resident/{file}";
+            try
+            {
+                var metadata = ReadAnimationMetadata(path, token);
+                if (metadata.Slots.FirstOrDefault(slot => slot.Name == "cbnm_jump_1") is { } takeoff)
+                    return (path, takeoff.Index);
+            }
+            catch (FileNotFoundException) { }
+        }
+        return null;
     }
 
     public IReadOnlyList<string> ListModelAnimationPaths(string modelPath, CancellationToken token = default)

@@ -7,9 +7,17 @@ namespace FFXIVPatchParser;
 
 public sealed record GameTerritoryInstance(string ModelPath, string Layer, Matrix4x4 Transform, bool IsTerrain)
 {
+    public string SharedGroupChain { get; init; } = "";
+    public uint? InstanceId { get; init; }
     public uint RootSharedGroupId { get; init; }
 }
-public sealed record GameTerritoryLayout(string BasePath, IReadOnlyList<GameTerritoryInstance> Instances, IReadOnlyList<string> Warnings);
+public sealed record GameLayoutEvent(string Layer, string GroupChain, uint InstanceId, uint BoundInstanceId, Matrix4x4 Transform);
+public sealed record GameLayoutMarker(string Kind, string Layer, string GroupChain, uint InstanceId, Matrix4x4 Transform, string Fields);
+public sealed record GameTerritoryLayout(string BasePath, IReadOnlyList<GameTerritoryInstance> Instances, IReadOnlyList<string> Warnings)
+{
+    public IReadOnlyList<GameLayoutMarker> Markers { get; init; } = [];
+    public IReadOnlyList<GameLayoutEvent> Events { get; init; } = [];
+}
 public sealed record GameTerritoryLoadOptions
 {
     public int MaxUniqueModels { get; init; } = 1024;
@@ -76,7 +84,9 @@ public sealed partial class LocalGameSource
         }
         catch (Exception ex) when (IsTerritoryReadFailure(ex)) { Warn("地形清单读取失败：" + ex.Message); }
 
-        void AddLayers(IEnumerable<LayerCommon.Layer> layers, Matrix4x4 parent, string source, int depth, uint rootGroupId)
+        var events = new List<GameLayoutEvent>();
+        var markers = new List<GameLayoutMarker>();
+        void AddLayers(IEnumerable<LayerCommon.Layer> layers, Matrix4x4 parent, string source, int depth, uint rootGroupId, string groupChain)
         {
             foreach (var layer in layers)
             {
@@ -88,10 +98,22 @@ public sealed partial class LocalGameSource
                     if (instances.Count >= maxLayoutInstances) { Warn("场景布局超过 10 万个实例，已截断。"); return; }
                     var transform = TerritoryTransform(item.Transform) * parent;
                     if (!IsFiniteTerritoryTransform(transform)) { Warn("跳过含无效坐标的场景实例。"); continue; }
+                    if (item.Object is LayerCommon.EventInstanceObject evt && events.Count < maxLayoutInstances)
+                        events.Add(new(source + "/" + layer.Name, groupChain, item.InstanceId, evt.BoundInstanceId, transform));
+                    var markerFields = item.Object switch
+                    {
+                        LayerCommon.MapRangeInstanceObject map => $"Map={map.Map} · PlaceNameBlock={map.PlaceNameBlock} · PlaceNameSpot={map.PlaceNameSpot}",
+                        LayerCommon.ExitRangeInstanceObject exit => $"ExitType={exit.ExitType} · TerritoryType={exit.TerritoryType} · DestInstanceId={exit.DestInstanceId} · ReturnInstanceId={exit.ReturnInstanceId}",
+                        LayerCommon.PopRangeInstanceObject pop => $"PopType={pop.PopType} · Index={pop.Index}",
+                        LayerCommon.AetheryteInstanceObject or LayerCommon.EventRangeInstanceObject => "",
+                        _ => null
+                    };
+                    if (markerFields != null && markers.Count < maxLayoutInstances)
+                        markers.Add(new(item.AssetType.ToString(), source + "/" + layer.Name, groupChain, item.InstanceId, transform, markerFields));
                     // 国服 7.58 的有效背景模型也使用 IsVisible=0，不能据此剔除。
                     if (item.Object is LayerCommon.BGInstanceObject model &&
                         model.AssetPath.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
-                        instances.Add(new(model.AssetPath, source + "/" + layer.Name, transform, false) { RootSharedGroupId = rootGroupId });
+                        instances.Add(new(model.AssetPath, source + "/" + layer.Name, transform, false) { SharedGroupChain = groupChain, InstanceId = item.InstanceId, RootSharedGroupId = rootGroupId });
                     else if (item.Object is LayerCommon.SharedGroupInstanceObject group &&
                              group.AssetPath.EndsWith(".sgb", StringComparison.OrdinalIgnoreCase))
                     {
@@ -111,7 +133,7 @@ public sealed partial class LocalGameSource
                                 shared[group.AssetPath] = children;
                                 if (sgb == null) Warn("缺少共享场景：" + group.AssetPath);
                             }
-                            AddLayers(children, transform, source + "/" + layer.Name, depth + 1, depth == 0 ? item.InstanceId : rootGroupId);
+                            AddLayers(children, transform, source + "/" + layer.Name, depth + 1, depth == 0 ? item.InstanceId : rootGroupId, groupChain + "/" + item.InstanceId);
                         }
                         catch (Exception ex) when (IsTerritoryReadFailure(ex))
                         {
@@ -134,13 +156,13 @@ public sealed partial class LocalGameSource
                     token.ThrowIfCancellationRequested();
                     file = game.GetFile<LgbFile>(basePath + "level/" + fileName + ".lgb");
                 }
-                if (file != null) AddLayers(file.Layers, Matrix4x4.Identity, fileName, 0, 0);
+                if (file != null) AddLayers(file.Layers, Matrix4x4.Identity, fileName, 0, 0, "");
             }
             catch (Exception ex) when (IsTerritoryReadFailure(ex)) { Warn(fileName + ".lgb 读取失败：" + ex.Message); }
         }
         if (instances.Count == 0) Warn("此场景没有可预览的地形或背景模型。");
         Warn("显示静态场景；未应用任务阶段、服务器显隐、天气、灯光、特效及共享组动画。");
-        return new(basePath, instances, warnings);
+        return new(basePath, instances, warnings) { Events = events, Markers = markers };
     }
 
     /// <summary>按模型路径去重，先加载地形；共享低分辨率纹理，每批只传递新增模型、材质与实例。</summary>

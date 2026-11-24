@@ -17,15 +17,53 @@ internal static class PreviewAlphaGeometry
         public Vector3 Position(Vector3[] positions) => positions[A] * Weights.X + positions[B] * Weights.Y + positions[C] * Weights.Z;
     }
 
-    internal static (GameModelMesh Mesh, VertexSource[] Sources) ClipAnimated(GameModelMesh mesh, GameTexture texture, byte cutoff, CancellationToken token)
+    internal static (GameModelMesh Mesh, VertexSource[] Sources) ClipAnimated(GameModelMesh mesh, GameTexture texture, byte cutoff, CancellationToken token, bool preserveStrands = false)
     {
         var sources = new List<VertexSource>();
-        var clipped = ClipAtResolution(mesh, texture, cutoff, 64, token, sources);
+        var vertexLimit = Math.Max(16_384L, mesh.Positions.LongLength * 8);
+        var clipped = ClipAtResolution(mesh, texture, cutoff, 64, token, sources, vertexLimit, preserveStrands);
+        if (ReferenceEquals(mesh, clipped))
+        {
+            // 复杂叶片保留原网格，仍由完整分辨率的材质遮罩控制可见像素。
+            var original = new VertexSource[mesh.Positions.Length];
+            for (var i = 0; i < original.Length; i++) original[i] = new(i, i, i, Vector3.UnitX);
+            return (mesh, original);
+        }
         return (clipped, sources.ToArray());
     }
 
+    internal static (GameModelMesh Mesh, VertexSource[] Sources, int[] Indices) AppendSolidHair(
+        GameModelMesh original, GameTexture texture, byte cutoff, GameModelMesh hair, VertexSource[] sources, CancellationToken token)
+    {
+        var interiorSources = new List<VertexSource>();
+        var interior = ClipAtResolution(original, texture, cutoff, 32, token, interiorSources,
+            Math.Max(16384L, original.Positions.LongLength * 8), solidOnly: true);
+        if (ReferenceEquals(interior, original) || interior.TriangleIndices.Length == 0) return (hair, sources, []);
+
+        var positions = hair.Positions.ToList();
+        var uv = hair.TextureCoordinates.ToList();
+        var vertices = sources.ToList();
+        var existing = new Dictionary<VertexSource, int>();
+        for (var i = 0; i < sources.Length; i++) existing.TryAdd(sources[i], i);
+        var remap = new int[interiorSources.Count];
+        for (var i = 0; i < remap.Length; i++)
+        {
+            var source = interiorSources[i];
+            if (!existing.TryGetValue(source, out var index))
+            {
+                existing[source] = index = vertices.Count;
+                vertices.Add(source);
+                positions.Add(interior.Positions[i]);
+                uv.Add(interior.TextureCoordinates[i]);
+            }
+            remap[i] = index;
+        }
+        return (hair with { Positions = positions.ToArray(), TextureCoordinates = uv.ToArray() },
+            vertices.ToArray(), interior.TriangleIndices.Select(i => remap[i]).ToArray());
+    }
+
     private static GameModelMesh ClipAtResolution(GameModelMesh mesh, GameTexture texture, byte cutoff, int size, CancellationToken token,
-        List<VertexSource>? sources = null)
+        List<VertexSource>? sources = null, long vertexLimit = long.MaxValue, bool preserveStrands = false, bool solidOnly = false)
     {
         // 场景预览使用覆盖率近似：过半 texel 通过阈值才保留该格。
         // 这是几何轮廓精度的取舍；原始纹理和模型不变。
@@ -43,9 +81,10 @@ internal static class PreviewAlphaGeometry
                 if (alpha > 0 && alpha >= cutoff) solid++;
                 total++;
             }
-            pixels[(y * width + x) * 4 + 3] = solid * 2 >= total ? (byte)255 : (byte)0;
+            pixels[(y * width + x) * 4 + 3] = (solidOnly ? solid == total : preserveStrands ? solid > 0 : solid * 2 >= total) ? (byte)255 : (byte)0;
         }
-        var masks = BuildMask(new GameTexture(texture.Path, width, height, pixels), 128, token);
+        var masks = sources == null || solidOnly ? BuildRectangles(width, height, pixels)
+            : BuildMask(new GameTexture(texture.Path, width, height, pixels), 128, token);
         var positions = new List<Vector3>();
         var coordinates = new List<Vector2>();
         var indices = new List<int>();
@@ -55,6 +94,7 @@ internal static class PreviewAlphaGeometry
         for (var i = 0; i < mesh.TriangleIndices.Length; i += 3)
         {
             token.ThrowIfCancellationRequested();
+            if (positions.Count > vertexLimit) return mesh;
             var ia = mesh.TriangleIndices[i]; var ib = mesh.TriangleIndices[i + 1]; var ic = mesh.TriangleIndices[i + 2];
             var a = VertexAt(ia, new(ia, ib, ic, Vector3.UnitX));
             var b = VertexAt(ib, new(ia, ib, ic, Vector3.UnitY));
@@ -64,8 +104,11 @@ internal static class PreviewAlphaGeometry
             if (!float.IsFinite(min.X + min.Y + max.X + max.Y)) continue;
             // 异常 UV 不展开成无限个重复贴图。
             if (max.X - min.X > 16 || max.Y - min.Y > 16 || Math.Abs(min.X) > 1_000_000 || Math.Abs(min.Y) > 1_000_000) continue;
-            if (sources != null && IsSolidRegion(min, max))
+            if (IsSolidRegion(min, max))
             {
+                // 完全落在实心区域的静态三角形保留原面，避免遮罩内部对角线额外切分几何。
+                if (sources == null && Vector3.Cross(b.Position - a.Position, c.Position - a.Position).LengthSquared() < 1e-16f)
+                    continue;
                 Add(a); Add(b); Add(c);
                 continue;
             }
@@ -78,7 +121,12 @@ internal static class PreviewAlphaGeometry
                 polygon.Clear(); polygon.Add(a); polygon.Add(b); polygon.Add(c);
                 Cut(mask.A + offset, mask.B + offset);
                 Cut(mask.B + offset, mask.C + offset);
-                Cut(mask.C + offset, mask.A + offset);
+                if (mask.D is { } d)
+                {
+                    Cut(mask.C + offset, d + offset);
+                    Cut(d + offset, mask.A + offset);
+                }
+                else Cut(mask.C + offset, mask.A + offset);
                 if (polygon.Count < 3) continue;
                 for (var j = 1; j + 1 < polygon.Count; j++)
                 {
@@ -147,11 +195,11 @@ internal static class PreviewAlphaGeometry
         }
     }
 
-    private static List<MaskTriangle> BuildMask(GameTexture texture, byte cutoff, CancellationToken token)
+    private static List<MaskRegion> BuildMask(GameTexture texture, byte cutoff, CancellationToken token)
     {
         // 原始 texel 的连续区间串成无分叉条带；孔洞和分叉处另起条带。
         // 因而每条轮廓都是简单多边形，不需要处理带孔多边形的桥接。
-        var result = new List<MaskTriangle>();
+        var result = new List<MaskRegion>();
         var previous = new List<Strip>();
         for (var y = 0; y <= texture.Height; y++)
         {
@@ -257,7 +305,37 @@ internal static class PreviewAlphaGeometry
         public int Top { get; } = top;
         public List<(int Left, int Right)> Rows { get; } = [];
     }
-    private readonly record struct MaskTriangle(Vector2 A, Vector2 B, Vector2 C)
+    // 相邻行的相同覆盖区间合并为矩形，裁剪时省去矩形内部的对角线。
+    private static List<MaskRegion> BuildRectangles(int width, int height, byte[] pixels)
+    {
+        var regions = new List<MaskRegion>();
+        var previous = new Dictionary<(int Left, int Right), int>();
+        var scale = new Vector2(width, height);
+        for (var y = 0; y < height; y++)
+        {
+            var current = new Dictionary<(int Left, int Right), int>();
+            for (var x = 0; x < width;)
+            {
+                if (pixels[(y * width + x) * 4 + 3] == 0) { x++; continue; }
+                var left = x++;
+                while (x < width && pixels[(y * width + x) * 4 + 3] != 0) x++;
+                var bottomRight = new Vector2(x, y + 1) / scale;
+                var bottomLeft = new Vector2(left, y + 1) / scale;
+                if (previous.TryGetValue((left, x), out var index))
+                    regions[index] = regions[index] with { C = bottomRight, D = bottomLeft };
+                else
+                {
+                    index = regions.Count;
+                    regions.Add(new(new Vector2(left, y) / scale, new Vector2(x, y) / scale, bottomRight, bottomLeft));
+                }
+                current.Add((left, x), index);
+            }
+            previous = current;
+        }
+        return regions;
+    }
+
+    private readonly record struct MaskRegion(Vector2 A, Vector2 B, Vector2 C, Vector2? D = null)
     {
         public Vector2 Min => Vector2.Min(A, Vector2.Min(B, C));
         public Vector2 Max => Vector2.Max(A, Vector2.Max(B, C));

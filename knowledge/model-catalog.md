@@ -44,6 +44,10 @@ USA蹦同时出现在宠物和事件 NPC 分类，说明一个模型可以承担
 
 ### ModelChara 变体如何落到材质
 
+国服简中 `2026.11.03.0000.0000` 中，按资源类型打开「未关联来源」可复核两类白模。先打开 ModelChara #1023（`m0028b0002`，材质 7），再打开原始怪物 `m9996b0001`。后者在材质 7 下三份 MTRL 均缺失，按自身默认材质 1 读取则全部命中。原始亚人 `d0001e0000_top` 同样只在这两个测试变体中的材质 1 命中。
+
+仅有 ModelChara 行的 #1440（`m0203b0001`）和 #1549（`d1014e0004_top`）均有 IMC，子集 2 指向材质 2，但本地对应目录没有模型引用的 MTRL。预览仅在指定变体及无变体目录均缺失全部引用、且同部位 `v0001` 提供全部引用时改用材质 1。两者分别命中 2/2 和 1/1 份 MTRL。对照 #1762（子集 6 → 材质 4）及 #1023（子集 7 → 材质 7）仍分别命中两份 MTRL。此回退仅用于孤立模型的离线展示。[材质选择](../src/FFXIVPatchParser/LocalGameSource.NamedModels.Materials.cs) · [亚人组合](../src/FFXIVPatchParser/LocalGameSource.DemiHumans.cs)
+
 `ModelChara.Variant` 先选择 IMC 子集，再由该部位的 `MaterialId` 决定 `material/vXXXX`。变体为 0 时取默认项，正数变体按 `Variant - 1` 读取变体数组。亚人还需要根据装备部位和 `PartMask` 找到相应条目。
 
 典雅方格阳伞实测从 IMC 子集 3 得到材质编号 3。缺失部位、越界子集和材质编号 0 会报错。找不到 IMC 文件时，预览用 `max(1, Variant)` 作为材质编号。 [IMC 变体解析](../src/FFXIVPatchParser/LocalGameSource.NamedModels.Materials.cs)
@@ -150,6 +154,8 @@ Anamnesis 从游戏 `Item` 表和附加装备目录取候选，再按部位、�
 国服简中 `2026.11.03.0000.0000`，拉拉菲尔女 `c1201` 的目录以有 `Item` 行号的候选计，耳饰 1,317 项、项链 1,249 项、手镯 1,245 项、左右戒指各 1,294 项。耳饰 `#1521` 取 `c1101a0001_ear`，项链 `#1540`、手镯 `#1557` 和两枚 `#1581` 戒指取 `c0101` 模型。模型与材质可以由不同体型共用。样本合装后在 `battle08.pap` 的第 0、60 帧之间五个槽位均有顶点位移。 [首饰选源](../src/FFXIVPatchParser/LocalGameSource.AccessoryModels.cs) · [PBD 变形](../src/FFXIVPatchParser/LocalGameSource.BodyDeformation.cs) · [Meddle PBD 格式](https://github.com/PassiveModding/Meddle/blob/7cd06e846e726bbd200f856a663eadb0245312c8/Meddle/Meddle.Formats/Files/PbdFile.cs)
 
 `HairMakeType` 的列 0 至 2 是种族、部族、性别，列 30 是发型数，列 `66 + 9 × i` 引用 `CharaMakeCustomize`。后者列 0 的 FeatureID 对应 `h####`，列 1 给出图标。三项实测 `h0001` 分别为 `c0101` 的图标 `131001`、`c0801` 的 `134201`、`c1201` 的 `133201`，均找到 192 × 192 的 `_hr1.tex`。 [本地发型表定义](../src/FFXIVPatchParser/Definitions/HairMakeType.json) · [Glamourer 发型表读取](https://github.com/Ottermandias/Glamourer/blob/e165910345b17b99d9aa35990005b5e0f73ae65b/Glamourer/GameData/CustomizeSetFactory.cs#L125-L150)
+
+国服中文构建 2026.11.03.0000.0000 中，按上述引用遍历 32 个部族与性别组合，均无编号 201 及以上的玩家发型。逐条核对成年体型模型和图标路径，32 组的每个玩家发型都有对应模型和普通或高清图标。中原之民女性的 105 条记录中没有 h0103，高地之民女性有 h0103。筛选 ENpcBase 的人形成年中原女性（列 35、36、37、38、40 分别为 0、1、1、1、1），列 42 为 201 的有 25 行（如 1003027），为 202 的有 41 行（如 1003783），为 103 的有 0 行。现有样本只能确认中原女性 h0103 不在玩家菜单，其模型用途仍待验证。
 
 ### 幻化柜参考
 
@@ -286,3 +292,62 @@ Item 15222「妖怪手表」引用 a0076 的腕部模型族，样本 c1601 的 M
 国服简中 7.58（构建 `2026.11.03.0000.0000`）实测，`CharaMakeCustomize` 列 3 表示可购买，列 5 引用提示物品。按角色和发型编号查到图标后，可用同一图标对应的发型书命名。例如 `c0101/h0173` 对应行 80、图标 131080、物品 38443「发型样式：朴素单马尾」。同角色的初始发型 `h0001` 没有发型书名称。行 320 和 480 的提示物品分别为「发型样式：基拉巴尼亚编发」和「发型样式：蘑菇头」。[模型名称查询](../src/FFXIVPatchParser/LocalGameSource.CatalogPartNames.cs)
 
 室内家具表 `HousingFurniture` 的列 0 是资源号，列 7 引用物品。庭具表 `HousingYardObject` 分别使用列 0 和列 6。复核时按资源号读取室内 `bgcommon/hou/indoor/general/####/asset/fun_b0_m####.sgb` 或室外 `bgcommon/hou/outdoor/general/####/asset/gar_b0_m####.sgb`，再检查背景模型实例的实际路径。室内资源 0001 至 0003 的模型依次对应海滨圆桌、绿洲圆桌、林间圆桌，室外同号模型依次对应蜥蜴人军装甲运输车、黑衣阔叶树、十分坚硬的庭院石。查询覆盖同一资源目录中由该 SGB 直接引用的模型。
+
+### 狩猎目标名称与共享模型
+
+国服简中构建 2026.11.03.0000.0000 的 21,201 行 BNpcBase 中，模型与名称存在双向多值关系。按固定 Anamnesis、八个 BossMod 主目标及本地 NotoriousMonster 配对，51 个非零模型有多个有效 BNpcName 行，28 个名称行对应多个非零模型。例如模型 22 对应名称行 11、2939，名称行 242 对应模型 168、172。核对时从基础行的物理列 5 取 ModelChara，按名称行号聚合，名称文本相同也保留独立行号。
+
+NotoriousMonster 有 292 行，EXH 为 Default，固定区 12 字节。第 0 列是偏移 4 的 Int32，指向 BNpcBase，第 2 列是偏移 0 的 UInt32，指向 BNpcName。目录采纳本地存在且具有简中名称的记录。已知名称可用于模型标题，只有与具体来源行建立了配对才出现在该行的名称中。[本地列定义](../src/FFXIVPatchParser/Definitions/NotoriousMonster.json) · [目录实现](../src/FFXIVPatchParser/LocalGameSource.NamedModels.cs)
+
+在该构建上运行模型目录并只统计有可定位 MDL 的战斗 NPC，得到 15,191 个基础行。原有直接名称 1,778 行，狩猎表新增直接名称 161 行。另从 TerritoryType 的场景路径查询八种常见 LGB 文件名（bg、planmap、planevent、planlive、planmonster、planner、plancommon、planpop），成功解析 2,541 个文件，17 个读取失败，成功样本未返回 BNPCInstanceObject。场景探针没有提供额外名称配对。
+
+### BNpcBase 差异与模型目录合并
+
+从国服简中 `2026.11.03.0000.0000` 的本地 EXD 逐行读取实际 EXH 定义，`BNpcBase` 引用了 3,780 个非零 `ModelChara`。其中 2,080 个模型被多行共用，涉及 14,803 行。在这些组内，1,253 组的缩放不同，18 组的角色定制 ID 不同，97 组的装备 ID 不同，37 组的部件 ID 不同。战斗相关的 `Behavior` 和 `Rank` 分别有 314 组和 1,061 组不同，`SEPack` 有 236 组不同。每组可同时计入多个字段。例 `ModelChara #542` 的 `BNpcBase #1440/#1441` 缩放均为 1.1，但分别引用角色定制 #295/#296 和装备 #597/#598。 [布局签名校验定义](../src/FFXIVPatchParser/Definitions/BNpcBase.json)
+
+桌面模型预览从 `ModelChara` 选择 MDL、亚人部件和 IMC 材质变体。`BNpcBase` 的缩放、角色定制、装备和部件字段保留在来源行，当前模型画面使用模型本体。模型页的两个浏览标签在怪物、亚人的战斗 NPC（`BNpcBase`）和事件 NPC（`ENpcBase`）分类内按 `ModelChara` 行合并预览。详情会提示战斗 NPC 来源行中有差异的外观字段。「来源行」和「名称行」保留可检索、可跳转的原始证据。 [模型目录](../src/FFXIVPatchParser.Desktop/ModelPreview.Catalog.cs) · [材质选择](../src/FFXIVPatchParser/LocalGameSource.NamedModels.Materials.cs) · [亚人组合](../src/FFXIVPatchParser/LocalGameSource.DemiHumans.cs)
+
+本机构建的 15,191 条可定位模型的基础行合为 3,608 条战斗 NPC 模型目录项。抽查 `ModelChara #2665`，`BNpcBase #10455` 和 `#15064` 的缩放为 3 和 2.5。使用桌面相同的读取入口分别解析两行，得到完全相同的顶点位置、材质路径和供预览使用的纹理路径。
+
+同一构建的事件 NPC 中，怪物的 5,318 条来源行对应 1,618 个模型，亚人的 6,640 条来源行对应 143 个模型。目录可以按 `ENpcBase` 来源行或 `ENpcResident` 名称行定位合并后的模型。坐骑按 `Mount` 行单独显示，因此共用 `ModelChara #1` 的不同坐骑仍保留各自入口。
+
+只要组内有一个可核对的 `BNpcName`，即可用它作模型目录标题。多个名称会在同一条目列出，显示空间之外的名称仍可搜索并跳转。原始基础行及其名称关系继续供表格查询使用。 [名称证据](../src/FFXIVPatchParser/LocalGameSource.NamedModels.cs)
+
+### 同一模型的多名称审计
+
+对国服简中 `2026.11.03.0000.0000` 的全部非零引用，按 `ModelChara` 比对来源行所有物理字段，浮点按存储位值比较。战斗名称使用固定 Anamnesis、BossMod 白名单、本地狩猎表中有具体行号的配对。事件名称取同 ID 的 `ENpcResident`。不同名称按显示文本计数，保留各自的名称行号。统计包含表内引用了模型但暂无可读 MDL 的记录。
+
+| 来源 | 引用的模型数 | 多条来源行的模型数 | 各来源字段全相同 | 部分来源字段全相同 | 各来源行均有差异 | 多个已知显示名 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| BNpcBase | 3,780 | 2,080 | 375 | 932 | 773 | 51 |
+| ENpcBase | 1,834 | 872 | 91 | 389 | 392 | 189 |
+| BNpcBase，怪物与亚人 | 3,609 | 1,991 | 350 | 902 | 739 | 50 |
+| ENpcBase，怪物与亚人 | 1,761 | 815 | 91 | 366 | 358 | 168 |
+
+仅比较有名称证据的怪物与亚人来源行，50 个战斗组中有 7 组的缩放相同。168 个事件组中有 111 组的缩放相同，外观字段还可能与装备、染剂或定制有关。普通事件参数如 `ENpcData`、事件处理器、气泡和行为也会变化。有 122 个怪物或亚人模型同时关联战斗和事件名称，其中 99 个具有不同显示名。
+
+`ModelChara #126` 的巨蟾蜍对应 `BNpcBase #26` 和 `BNpcName #26`，缩放 1.5。咕尔呱洛斯对应 `BNpcBase #3219` 和 `BNpcName #2963`，缩放 3.0。两者的 `Rank` 和 `ArrayEventHandler` 也不同，定制、装备与部件字段相同。事件名称「蟾诸」来自 `ENpcBase #1041428`，缩放为 1。模型预览使用共用几何和 IMC，目录按模型保留单个预览入口，通过来源行查看缩放和其他参数。
+
+### 角色预览的旋转中心
+
+国服简中 `2026.11.03.0000.0000` 中，用公开的构造函数调用签名定位 `CharaView`，并确认渲染入口读取其初始化状态。国服构造函数 RVA `0x9CCCC0`，虚表 RVA `0x21A0CD8`。槽 5（`0x9CD530`）查询当前角色对象并写回其水平朝向，变化量为第一输入乘以 0.01。槽 3（`0x9CD350`）重置相机时将位置设为 `(0, 1.4 / k, 5)`、注视点为 `(0, 1.4 / k, 0)`，其中 `k` 来自视图偏移 `0xEC`，上游将其标注为 `ZoomRatio`。这两个基类函数未读骨骼和模型包围盒。不同派生窗口的覆盖行为仍待核对。
+
+桌面预览同样以角色装配原点的 X、Z 坐标作为环绕轴。按产品需求取待机包围盒的高度中点作垂直取景中心，最多采样七帧，再用包围盒角的投影计算取景距离。单侧装备不改变水平轴，手动调整过相机后保留当前视角。
+
+FFXIVClientStructs 将游戏角色栏、检查和试穿中的角色视图都定位到 `CharaView`。检查界面的装备数据分别保存投影 ID、染色与投影标记，角色视图的数据分别保存两区染剂与投影染剂。
+
+[角色装配](../src/FFXIVPatchParser/LocalGameSource.CharacterPreview.cs) · [待机采样](../src/FFXIVPatchParser.Desktop/ModelPreview.Playback.cs) · [相机取景](../src/FFXIVPatchParser.Desktop/PreviewCameraController.cs) · [FFXIVClientStructs 的 CharaView](https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/UI/Misc/CharaView.cs#L19-L63) · [检查窗口的装备数据](https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/UI/Agent/AgentInspect.cs#L59-L80)
+
+### 角色装备槽的染色标记与悬停高亮
+
+国服简体中文构建 `2026.11.03.0000.0000` 实测。读取 `ui/uld/character.uld` 的 Icon 组件 1006，节点 2、4 给出两个 18×18 标记的位置，分别为 (27, -2) 和 (27, 11)。装备框在组件内左移 2 像素，换算成相对装备框的位置为 (29, -2) 和 (29, 11)。PartList 7 引用的 `ui/uld/IconA_Frame.tex` 部件 21 是空心黑环，部件 15 是带白色内芯的黑环。染色后对部件 15 乘染色剂 RGB，保留原版黑边与透明度。节点 8 引用部件 16，大小为 72×72，相对装备框偏移 (-12, -12)，供悬停时叠加。[贴图裁切](../src/FFXIVPatchParser/LocalGameSource.CharacterPartIcons.cs) · [染色控件](../src/FFXIVPatchParser.Desktop/ModelPreview.EquipmentStains.cs)
+
+### 人物选择与创建场景
+
+在国服简中客户端进入人物选择、创建角色，再依次切换背景。人物选择日志记录了 `z1c1.lvb`、`terrain.tera`、`bg.lgb` 和 `vfx.lgb`。地面特效使用 `bg/ffxiv/zon_z1/common/vfx/eff/z1c1_yuka01o.avfx` 与 `z1c1_yuka02o.avfx`，随后读取同区域的 `ch_sky1_o.atex`、`ch_sui1_o.atex` 等纹理。切换背景的日志包含 `z1c1` 至 `z1c5` 五套布局。三份日志没有记录构建号、特效实例坐标或角色相机参数。
+
+角色预览从本地布局加载地形和静态模型，按实例变换绘制，并为以太场景读取两组地面特效的纹理和曲线。客户端还加载了 `genv_z1c1.envb`、昼夜及五组灯光配置。当前预览沿用角色视口的光照，尚未验证与客户端逐帧一致。[场景读取](../src/FFXIVPatchParser/LocalGameSource.LobbyStage.cs) · [预览实现](../src/FFXIVPatchParser.Desktop/ModelPreview.LobbyStage.cs)
+
+国服简中构建 `2026.11.03.0000.0000` 实测：`z1c1/vfx.lgb` 的 VFX_001 层在原点放置上述两组特效，两者均启用自动播放及禁用远距裁剪。该场景没有静态模型。预览从布局读入变换，解析出 14 和 2 条可显示轨道，包含天穹纹理 `ch_sky1_o.atex`，尚有 9 和 1 条跳过。`z1c2` 至 `z1c5` 分别读取 786、1090、40、796 个静态实例，四个场景均有位于原点或距原点不足 0.001 游戏单位的地面顶点。
+
+在同一构建的 WPF 角色视口中等待约 2.2 秒，实测天穹、光带及背景云层仍可见。场景按 AVFX 中的无限寿命标记持续播放，天穹轨道此时透明度为 1。WPF 对屏幕和加法混合使用亮度覆盖近似；最终背景的地面着色和部分亮片边缘仍与客户端有差异。

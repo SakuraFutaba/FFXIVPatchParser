@@ -5,9 +5,18 @@ using Lumina.Excel;
 
 namespace FFXIVPatchParser;
 
+public sealed record BattleNpcModelName(uint RowId, string Name);
+public readonly record struct BattleNpcAppearance(string Scale, string Customize, string Equipment, string Parts);
+
 public sealed record NamedModelEntry(string Category, string Name, string SourceSheet, uint SourceRowId,
     uint ModelCharaId, int ModelType, int ModelId, int BodyId, int Variant, string Path, string NameSource,
-    uint? NameRowId = null);
+    uint? NameRowId = null)
+{
+    public IReadOnlyList<BattleNpcModelName> BattleNames { get; init; } = [];
+    public IReadOnlyList<NamedModelEntry> SourceRows { get; init; } = [];
+    public BattleNpcAppearance? BattleAppearance { get; init; }
+    public string? EventScale { get; init; }
+}
 
 public sealed partial class LocalGameSource
 {
@@ -29,6 +38,7 @@ public sealed partial class LocalGameSource
     // Hash covers every physical column's ID, type and offset, not just the fields used below.
     private static readonly IReadOnlyDictionary<string, string> NamedModelSchemas = new Dictionary<string, string>
     {
+        ["NotoriousMonster"] = "FDA3CBBB8E46DDADCE9A6BBC26E0AC6C17EA7DF6A91CDCA2CFF64102CED68382",
         ["ModelChara"] = "74DFEB27907B1E47C8A225B99EE7420EB5FD8B72B971F64A7313219D9AC62054",
         ["Companion"] = "60FAE1DFE0670A758C97140C927D22BAB43684CB2D96148FB91A3A6F20C2B7A7",
         ["Mount"] = "30ACD83F1712DCE7C7E29E8E3057D4B582E4C9214C93442F346288F6DD6B9443",
@@ -70,9 +80,9 @@ public sealed partial class LocalGameSource
             var mounts = Read("Mount", 0, 8);
             var ornaments = Read("Ornament", 8, 0);
             var pets = Read("Pet", 0);
-            var battle = Read("BNpcBase", 5);
+            var battle = Read("BNpcBase", 5, 4, 6, 7, 13);
             var battleNames = Read("BNpcName", 0);
-            var events = Read("ENpcBase", 35);
+            var events = Read("ENpcBase", 35, 34);
             var eventNames = Read("ENpcResident", 0);
             var hints = NpcNameHints.ReadCached();
             var result = new List<NamedModelEntry>();
@@ -90,7 +100,9 @@ public sealed partial class LocalGameSource
                 };
                 return paths[modelRow] = candidates.Where(game.FileExists).ToArray();
             }
-            void Add(string category, string name, string sourceSheet, uint sourceId, uint modelRow, string nameSource, uint? nameRowId = null)
+            void Add(string category, string name, string sourceSheet, uint sourceId, uint modelRow, string nameSource,
+                uint? nameRowId = null, IReadOnlyList<BattleNpcModelName>? sourceNames = null,
+                BattleNpcAppearance? appearance = null, string? eventScale = null)
             {
                 token.ThrowIfCancellationRequested();
                 if (modelRow == 0 || !models.TryGetValue(modelRow, out var row)) return;
@@ -98,7 +110,8 @@ public sealed partial class LocalGameSource
                 foreach (var path in Paths(modelRow, type, model, body).Take(1))
                 {
                     result.Add(new(category, string.IsNullOrWhiteSpace(name) ? $"{sourceSheet} #{sourceId}" : name,
-                        sourceSheet, sourceId, modelRow, type, model, body, variant, path, nameSource, nameRowId));
+                        sourceSheet, sourceId, modelRow, type, model, body, variant, path, nameSource, nameRowId)
+                        { BattleNames = sourceNames ?? [], BattleAppearance = appearance, EventScale = eventScale });
                     referenced.Add(modelRow);
                 }
             }
@@ -120,13 +133,42 @@ public sealed partial class LocalGameSource
                 if (petId != 0 && pets.TryGetValue(petId, out var pet) && pet[0].Length > 0)
                     Add("召唤兽", pet[0], "Pet", petId, id, "TexTools 已验证模型身份 → Pet.Name (本地CHS)");
             }
+            var sourceEvidence = new Dictionary<uint, HashSet<uint>>();
+            var hunts = new Dictionary<uint, HashSet<uint>>();
+            void Record(uint baseId, uint nameId)
+            {
+                if (nameId == 0 || !battle.ContainsKey(baseId) ||
+                    !battleNames.TryGetValue(nameId, out var named) || string.IsNullOrWhiteSpace(named[0])) return;
+                if (!sourceEvidence.TryGetValue(baseId, out var sourceIds)) sourceEvidence[baseId] = sourceIds = [];
+                sourceIds.Add(nameId);
+            }
+            Dictionary<uint, string[]> huntRows = [];
+            if (SheetNames.Contains("NotoriousMonster"))
+            {
+                try { huntRows = Read("NotoriousMonster", 0, 2); }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
+                {
+                    progress?.Report($"已跳过狩猎目标名称表：{ex.Message}");
+                }
+            }
+            foreach (var cells in huntRows.Values)
+            {
+                var baseId = (uint)Number(cells[0]);
+                var nameId = (uint)Number(cells[1]);
+                if (baseId == 0 || nameId == 0 || !battleNames.TryGetValue(nameId, out var named) ||
+                    string.IsNullOrWhiteSpace(named[0])) continue;
+                if (!hunts.TryGetValue(baseId, out var ids)) hunts[baseId] = ids = [];
+                ids.Add(nameId);
+                Record(baseId, nameId);
+            }
+            foreach (var (id, nameId) in BossModNameRows) Record(id, nameId);
             foreach (var (id, row) in battle)
             {
                 var name = ""; var provenance = "无可靠名字映射"; uint? nameRowId = null;
                 if (hints.TryGetValue($"B:{id:D7}", out var hint))
                 {
                     if (hint.StartsWith("N:", StringComparison.Ordinal) && uint.TryParse(hint.AsSpan(2), out var nameId) && battleNames.TryGetValue(nameId, out var named))
-                    { name = named[0]; nameRowId = nameId; provenance = $"Anamnesis BNpcBase→BNpcName #{nameId} (本地CHS)"; }
+                    { Record(id, nameId); name = named[0]; nameRowId = nameId; provenance = $"Anamnesis BNpcBase→BNpcName #{nameId} (本地CHS)"; }
                     else if (hint.StartsWith("E:", StringComparison.Ordinal) && uint.TryParse(hint.AsSpan(2), out var eventId) && eventNames.TryGetValue(eventId, out var eventName))
                     { name = eventName[0]; nameRowId = eventId; provenance = $"Anamnesis BNpcBase→ENpcResident #{eventId} (本地CHS)"; }
                     else if (!hint.Contains(':')) { name = hint; provenance = "Anamnesis 手工名字"; }
@@ -138,10 +180,24 @@ public sealed partial class LocalGameSource
                     nameRowId = bossNameId;
                     provenance = $"BossMod 主目标 → BNpcName #{bossNameId}（本地简中）";
                 }
-                Add("战斗NPC", name, "BNpcBase", id, (uint)Number(row[0]), provenance, nameRowId);
+                if (string.IsNullOrWhiteSpace(name) && hunts.TryGetValue(id, out var huntIds) && huntIds.Count == 1)
+                {
+                    var huntId = huntIds.Single();
+                    name = battleNames[huntId][0];
+                    nameRowId = huntId;
+                    provenance = $"NotoriousMonster → BNpcName #{huntId}（本地简中）";
+                }
+                var sourceNames = sourceEvidence.GetValueOrDefault(id)?.Order()
+                    .Select(nameId => new BattleNpcModelName(nameId, battleNames[nameId][0])).ToArray();
+                Add("战斗NPC", name, "BNpcBase", id, (uint)Number(row[0]), provenance, nameRowId, sourceNames,
+                    new BattleNpcAppearance(row[1], row[2], row[3], row[4]));
             }
             foreach (var (id, row) in events)
-                Add("事件NPC", eventNames.GetValueOrDefault(id)?[0] ?? "", "ENpcBase", id, (uint)Number(row[0]), "ENpcResident 同行ID (本地CHS)", eventNames.ContainsKey(id) ? id : null);
+            {
+                var name = eventNames.GetValueOrDefault(id)?[0];
+                Add("事件NPC", name ?? "", "ENpcBase", id, (uint)Number(row[0]), "ENpcResident 同行ID (本地CHS)",
+                    string.IsNullOrWhiteSpace(name) ? null : id, eventScale: row[1]);
+            }
             foreach (var (id, row) in models)
                 if (!referenced.Contains(id)) Add("其他模型", "", "ModelChara", id, id, "仅模型编号");
             namedModels = result.OrderBy(e => e.Category, StringComparer.Ordinal).ThenBy(e => e.Name, StringComparer.CurrentCulture)

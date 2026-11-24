@@ -82,11 +82,13 @@ public sealed partial class LocalGameSource
         private readonly ModelAnimationClip clip;
         private readonly Vector3[][] positions;
         private readonly (int Bone, float Weight)[][][] influences;
+        private readonly (int Bone, Matrix4x4 Adjustment)[] bodyAdjustments;
 
         internal ModelSkinningBinding(GameModelPreview preview, ModelAnimationClip clip)
         {
             if (preview.Path != clip.ModelPath) throw new ArgumentException("动作与预览模型不匹配。");
             this.clip = clip;
+            bodyAdjustments = ReadBodyAdjustments(preview.CharacterBoneShape, clip);
             var names = clip.BoneNames.Select((name, index) => (name, index))
                 .ToDictionary(p => p.name, p => p.index, StringComparer.Ordinal);
             var assembly = preview.Path.StartsWith("character:", StringComparison.Ordinal);
@@ -140,10 +142,24 @@ public sealed partial class LocalGameSource
             }
         }
 
+        public Vector3[] SkinNormals(int frame, int mesh, Vector3[] normals)
+        {
+            var transforms = GetFrame(frame).Select(matrix => Matrix4x4.Invert(matrix, out var inverse)
+                ? Matrix4x4.Transpose(inverse) : matrix).ToArray();
+            var result = new Vector3[normals.Length];
+            for (var v = 0; v < result.Length; v++)
+            {
+                foreach (var (bone, weight) in influences[mesh][v])
+                    result[v] += (bone == -2 ? normals[v] : Vector3.TransformNormal(normals[v], transforms[bone])) * weight;
+                if (result[v].LengthSquared() > 0) result[v] = Vector3.Normalize(result[v]);
+            }
+            return result;
+        }
+
         public Vector3[][] SkinFrame(int frame)
         {
             if ((uint)frame >= clip.Frames.Length) throw new ArgumentOutOfRangeException(nameof(frame));
-            var matrices = clip.Frames[frame];
+            var matrices = GetFrame(frame);
             var result = new Vector3[positions.Length][];
             for (var m = 0; m < result.Length; m++)
             {
@@ -158,6 +174,38 @@ public sealed partial class LocalGameSource
                 result[m] = output;
             }
             return result;
+        }
+
+        private Matrix4x4[] GetFrame(int frame)
+        {
+            var transforms = clip.Frames[frame];
+            if (bodyAdjustments.Length == 0) return transforms;
+            var adjusted = (Matrix4x4[])transforms.Clone();
+            foreach (var (bone, matrix) in bodyAdjustments) adjusted[bone] = matrix * transforms[bone];
+            return adjusted;
+        }
+
+        private static (int, Matrix4x4)[] ReadBodyAdjustments(GameCharacterBoneShape? shape, ModelAnimationClip clip)
+        {
+            if (shape is not { } body || clip.ModelBindPose is not { } bindPose) return [];
+            var tail = Array.IndexOf(clip.BoneNames, "j_sippo_a");
+            var result = new List<(int, Matrix4x4)>();
+            for (var bone = 0; bone < Math.Min(bindPose.Length, clip.BoneNames.Length); bone++)
+            {
+                var name = clip.BoneNames[bone];
+                if (name.StartsWith("face/", StringComparison.Ordinal)) name = name[5..];
+                if (name is "j_mune_l" or "j_mune_r" && body.Bust != Vector3.One) Adjust(bone, bindPose[bone], body.Bust);
+                if (name.StartsWith("j_sippo_", StringComparison.Ordinal) && body.Tail != 1)
+                    Adjust(bone, bindPose[tail < 0 ? bone : tail], new(body.Tail));
+                if (name is "j_mimi_l" or "j_mimi_r" && body.Ears != 1) Adjust(bone, bindPose[bone], new(body.Ears));
+            }
+            return result.ToArray();
+
+            void Adjust(int index, Matrix4x4 pivot, Vector3 scale)
+            {
+                if (Matrix4x4.Invert(pivot, out var inverse))
+                    result.Add((index, inverse * Matrix4x4.CreateScale(scale) * pivot));
+            }
         }
     }
 

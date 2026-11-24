@@ -4,38 +4,57 @@ using System.Text;
 
 namespace FFXIVPatchParser;
 
-public sealed record AvfxPreview(IReadOnlyList<AvfxTrack> Tracks, int FrameCount, int SkippedTracks);
+public sealed record AvfxPreview(IReadOnlyList<AvfxTrack> Tracks, int FrameCount, int SkippedTracks)
+{
+    public IReadOnlyList<GameTmbAvfxCue> Cues { get; init; } = [];
+}
 public sealed record AvfxTrack(GameTexture Texture, int Start, int Stop, int Interval, int Lifetime,
     AvfxVectorCurve EmitterPosition, AvfxVectorCurve Position, AvfxVectorCurve Scale,
     AvfxCurve Angle, AvfxCurve Alpha, AvfxCurve Color, int DrawMode)
 {
     public GameModelMesh? Model { get; init; }
+    public int? ItemAnchorId { get; init; }
     public Matrix4x4 Anchor { get; init; } = Matrix4x4.Identity;
     public AvfxVectorCurve EmitterScale { get; init; }
     public AvfxVectorCurve Rotation { get; init; }
+    public int[]? BirthOffsets { get; init; }
     public bool SingleBirth { get; init; }
+    public AvfxCurve? AlphaScale { get; init; }
+    public int AtlasColumns { get; init; } = 1;
+    public int AtlasRows { get; init; } = 1;
+    public int AtlasInterval { get; init; }
+    public Vector2 SimpleScale { get; init; } = Vector2.One;
+    public AvfxUvSampling? UvSampling { get; init; }
+    public AvfxTextureStage[] TextureStages { get; init; } = [];
     public bool ColorToAlpha { get; init; }
 }
+
+public sealed record AvfxTextureStage(GameTexture Image, int Set, AvfxVectorCurve Scroll, AvfxVectorCurve Scale,
+    AvfxCurve Rotation, int BorderU, int BorderV, int ColorMode, int AlphaMode, bool ColorToAlpha);
 
 public readonly record struct AvfxVectorCurve(AvfxCurve X, AvfxCurve Y, AvfxCurve Z)
 {
     public Vector3 Sample(double frame) => new(X.Sample(frame), Y.Sample(frame), Z.Sample(frame));
 }
 
-public sealed class AvfxCurve(float fallback, IReadOnlyList<(short Frame, short Type, Vector3 Value)> keys)
+public sealed class AvfxCurve(float fallback, IReadOnlyList<(short Frame, short Type, Vector3 Value)> keys, bool repeatAfter = false)
 {
+    public bool HasMultipleKeys => keys.Count > 1;
+
     public float Sample(double frame)
         => SampleVector(frame).Z;
 
     public Vector3 SampleVector(double frame)
     {
         if (keys.Count == 0) return new(fallback);
+        if (repeatAfter && frame > keys[^1].Frame && keys[^1].Frame > keys[0].Frame)
+            frame = keys[0].Frame + (frame - keys[0].Frame) % (keys[^1].Frame - keys[0].Frame);
         for (var i = 1; i < keys.Count; i++)
         {
             var right = keys[i];
             if (frame >= right.Frame) continue;
             var left = keys[i - 1];
-            if (frame <= left.Frame || left.Type == 2) return left.Value;
+            if (frame <= left.Frame || right.Type == 2) return left.Value;
             return Vector3.Lerp(left.Value, right.Value, (float)((frame - left.Frame) / (right.Frame - left.Frame)));
         }
         return keys[^1].Value;
@@ -68,21 +87,21 @@ public sealed partial class LocalGameSource
                 effects.Add(cue.Path, effect);
             }
             skipped += effect.SkippedTracks;
-            foreach (var track in effect.Tracks.Take(256 - tracks.Count))
+            foreach (var track in effect.Tracks)
             {
                 var start = cue.Frame + track.Start;
-                if (start >= MaxAvfxFrames) break;
+                if (start >= MaxAvfxFrames || tracks.Count >= 256) { skipped++; continue; }
                 tracks.Add(track with { Start = start, Stop = Math.Min(cue.Frame + track.Stop, MaxAvfxFrames) });
             }
         }
         var duration = tracks.Count == 0 ? 1 : Math.Clamp(tracks.Max(track => track.Stop + track.Lifetime), 1, MaxAvfxFrames);
-        return new(tracks, duration, skipped);
+        return new(tracks, duration, skipped) { Cues = cues };
     }
 
     public AvfxPreview ReadAvfxPreview(string path, CancellationToken token = default)
         => ReadAvfxPreview(path, null, token);
 
-    private AvfxPreview ReadAvfxPreview(string path, IReadOnlyDictionary<int, Matrix4x4>? anchors, CancellationToken token)
+    private AvfxPreview ReadAvfxPreview(string path, IReadOnlyDictionary<int, Matrix4x4>? anchors, CancellationToken token, bool sceneModels = false)
     {
         if (NormalizeFileSystemPath(path) is not { } name || !name.EndsWith(".avfx", StringComparison.Ordinal))
             throw new InvalidDataException("请输入 SqPack 中的 AVFX 路径。");
@@ -98,12 +117,12 @@ public sealed partial class LocalGameSource
         var timelines = root.Where(chunk => chunk.Tag == "TmLn").Select(chunk => ReadAvfxChunks(chunk.Data)).ToArray();
         var emitters = root.Where(chunk => chunk.Tag == "Emit").Select(chunk => ReadAvfxChunks(chunk.Data)).ToArray();
         var particles = root.Where(chunk => chunk.Tag == "Ptcl").Select(chunk => ReadAvfxChunks(chunk.Data)).ToArray();
-        var models = anchors == null ? [] : root.Where(chunk => chunk.Tag == "Modl").Select(chunk => ReadEmbeddedAvfxModel(chunk.Data)).ToArray();
+        var models = anchors == null && !sceneModels ? [] : root.Where(chunk => chunk.Tag == "Modl").Select(chunk => ReadEmbeddedAvfxModel(chunk.Data)).ToArray();
         var binders = anchors == null ? [] : root.Where(chunk => chunk.Tag == "Bind").Select(chunk => ReadAvfxChunks(chunk.Data)).ToArray();
         var textures = root.Where(chunk => chunk.Tag == "Tex")
             .Select(chunk => NormalizeFileSystemPath(Encoding.UTF8.GetString(chunk.Data.Span).TrimEnd('\0'))).ToArray();
         var images = new Dictionary<int, GameTexture?>();
-        var bakedModels = new Dictionary<(int Model, int Texture), (GameModelMesh Mesh, GameTexture Texture)>();
+        var bakedModels = new Dictionary<(int Model, int Texture, bool Scroll), (GameModelMesh Mesh, GameTexture Texture, AvfxUvSampling? Sampling)>();
         var tracks = new List<AvfxTrack>();
         var skipped = 0;
         foreach (var scheduler in root.Where(chunk => chunk.Tag == "Schd"))
@@ -123,20 +142,22 @@ public sealed partial class LocalGameSource
                 var relativeEnd = AvfxInt(item, "EdTm", MaxAvfxFrames);
                 var end = timelineStart + Math.Clamp(relativeEnd == -1 ? MaxAvfxFrames : relativeEnd, 0, MaxAvfxFrames);
                 var anchor = Matrix4x4.Identity;
+                int? anchorId = null;
                 var binderIndex = AvfxInt(item, "BdNo", AvfxInt(timelines[timelineIndex], "BnNo", -1));
                 if (anchors != null && binderIndex >= 0 &&
-                    !TryAvfxItemAnchor(binders, binderIndex, anchors, out anchor)) { skipped++; continue; }
-                AddEmitter(emitters[emitterIndex], start, end, anchor);
+                    !TryAvfxItemAnchor(binders, binderIndex, anchors, out anchor, out anchorId)) { skipped++; continue; }
+                AddEmitter(emitters[emitterIndex], start, end, anchor, anchorId);
             }
         }
         var frameCount = tracks.Count == 0 ? 1 : Math.Clamp(tracks.Max(track => track.Stop + track.Lifetime), 1, MaxAvfxFrames);
         return new(tracks, frameCount, skipped);
 
-        void AddEmitter(AvfxChunk[] emitter, int start, int end, Matrix4x4 anchor)
+        void AddEmitter(AvfxChunk[] emitter, int start, int end, Matrix4x4 anchor, int? anchorId)
         {
             if (AvfxInt(emitter, "EVT", -1) != 0) { skipped++; return; }
-            var lifetime = AvfxLife(emitter, 60, anchors != null);
-            var interval = (int)Math.Clamp(AvfxReadCurve(emitter, "CrI", 1).Sample(0), 1, MaxAvfxFrames);
+            var lifetime = AvfxLife(emitter, 60, anchors != null || sceneModels);
+            var intervalCurve = AvfxReadCurve(emitter, "CrI", 1);
+            var interval = (int)Math.Clamp(intervalCurve.Sample(0), 1, MaxAvfxFrames);
             var emitterPosition = AvfxVector(emitter, "Pos", 0);
             var emitterScale = AvfxVector(emitter, "Scl", 1);
             skipped += AvfxItems(emitter, "ItEm", "bEnb").Count(item => AvfxInt(item, "bEnb", 0) != 0);
@@ -150,12 +171,20 @@ public sealed partial class LocalGameSource
                 var type = AvfxInt(particle, "PrVT", -1);
                 var modelIndex = -1;
                 AvfxEmbeddedModel? model = null;
-                if (type == 5 && anchors != null)
+                if ((type == 5 && (anchors != null || sceneModels)) || (type == 13 && sceneModels))
                 {
-                    modelIndex = AvfxInt(ReadAvfxChunks(AvfxData(particle, "Data")), "MdNo", -1);
+                    modelIndex = AvfxInt(ReadAvfxChunks(AvfxData(particle, "Data")), type == 13 ? "MNO" : "MdNo", -1);
                     if ((uint)modelIndex >= models.Length || (model = models[modelIndex]) == null) { skipped++; continue; }
                 }
                 else if (type is not (1 or 8)) { skipped++; continue; }
+                // 这类四边形用扭曲后的纹理查调色板。直接显示第一张纹理会在角色身上画出整块色板。
+                if (anchors != null && type == 8 &&
+                    AvfxInt(ReadAvfxChunks(AvfxData(particle, "TD")), "bEna", 0) != 0 &&
+                    AvfxInt(ReadAvfxChunks(AvfxData(particle, "TP")), "bEna", 0) != 0)
+                {
+                    skipped++;
+                    continue;
+                }
                 var binding = ReadAvfxChunks(AvfxData(particle, "TC1"));
                 var textureIndex = AvfxInt(binding, "TxNo", AvfxInt(binding, "TLst", -1));
                 var textureEnabled = AvfxInt(binding, "bEna", 0) != 0;
@@ -169,31 +198,93 @@ public sealed partial class LocalGameSource
                 }
                 if (image == null) { skipped++; continue; }
                 var mesh = model?.Mesh;
-                if (model is { } embedded && embedded.Alpha.Any(alpha => alpha < 255) && embedded.Mesh.TriangleIndices.Length <= 12288)
+                AvfxUvSampling? sampling = null;
+                var uvSets = particle.Where(field => field.Tag == "UvSt").ToArray();
+                var stages = new List<AvfxTextureStage>();
+                if (model != null && textureEnabled)
                 {
-                    var key = (modelIndex, textureEnabled ? textureIndex : -1);
+                    foreach (var tag in new[] { "TC1", "TC2", "TC3", "TC4" })
+                    {
+                        var fields = ReadAvfxChunks(AvfxData(particle, tag));
+                        if (AvfxInt(fields, "bEna", 0) == 0) continue;
+                        var set = AvfxInt(fields, "UvSN", 0);
+                        var index = AvfxInt(fields, "TxNo", AvfxInt(fields, "TLst", -1));
+                        if ((uint)set >= uvSets.Length || set >= 4 || (uint)index >= textures.Length || textures[index] is not { } stagePath) continue;
+                        if (!images.TryGetValue(index, out var stageImage))
+                        {
+                            try { stageImage = ReadTerritoryTexture(stagePath, 256, token); }
+                            catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { stageImage = null; }
+                            images[index] = stageImage;
+                        }
+                        if (stageImage == null) continue;
+                        var uv = ReadAvfxChunks(uvSets[set].Data);
+                        stages.Add(new(stageImage, set, AvfxVector(uv, "Scr", 0), AvfxVector(uv, "Scl", 1),
+                            AvfxReadCurve(uv, "Rot", 0), AvfxInt(fields, "TBUT", 0), AvfxInt(fields, "TBVT", 0),
+                            AvfxInt(fields, "TCCT", 0), AvfxInt(fields, "TCAT", 0), AvfxInt(fields, "bC2A", 0) != 0));
+                    }
+                }
+                var animatedUv = stages.Count > 1 || stages.Any(stage => stage.Scroll.X.HasMultipleKeys || stage.Scroll.Y.HasMultipleKeys);
+                if (model is { } embedded && (animatedUv || embedded.Rgba.Any(channel => channel < 255)) && embedded.Mesh.TriangleIndices.Length <= 12288)
+                {
+                    var key = (modelIndex, textureEnabled ? textureIndex : -1, animatedUv);
                     if (!bakedModels.TryGetValue(key, out var baked))
                     {
-                        baked = BakeAvfxVertexAlpha(embedded, image, token);
+                        baked = BakeAvfxVertexAlpha(embedded, image, animatedUv, token, titleModel: type == 13 && name.EndsWith("/z2c1_title_o.avfx", StringComparison.OrdinalIgnoreCase));
                         bakedModels.Add(key, baked);
                     }
-                    (mesh, image) = baked;
+                    (mesh, image, sampling) = baked;
                 }
                 var first = start + Math.Clamp(AvfxInt(item, "GenD", 0), 0, MaxAvfxFrames);
                 var stop = Math.Min(Math.Min(end, start + lifetime), MaxAvfxFrames);
                 if (first >= stop) continue;
-                var life = AvfxInt(item, "bOvr", 0) != 0 ? Math.Clamp(AvfxInt(item, "OvrV", 60), 1, MaxAvfxFrames) : AvfxLife(particle, 60, anchors != null);
+                var life = AvfxInt(item, "bOvr", 0) != 0 ? Math.Clamp(AvfxInt(item, "OvrV", 60), 1, MaxAvfxFrames) : AvfxLife(particle, 60, anchors != null || sceneModels);
+                int[]? birthOffsets = null;
+                if (intervalCurve.HasMultipleKeys)
+                {
+                    var births = new List<int>();
+                    for (var frame = first; frame < stop;)
+                    {
+                        births.Add(frame - first);
+                        frame += (int)Math.Clamp(intervalCurve.Sample(frame - start), 1, MaxAvfxFrames);
+                    }
+                    birthOffsets = births.ToArray();
+                }
                 var color = ReadAvfxChunks(AvfxData(particle, "Col"));
+                var simple = anchors != null && type == 1 && AvfxInt(particle, "bSCt", 0) != 0
+                    ? ReadAvfxChunks(AvfxData(particle, "Smpl")) : [];
+                var particleScale = AvfxVector(particle, "Scl", 1);
+                // LightModel 的 ACT=1 将 X 缩放曲线同时绑定至 Y、Z。
+                if (type == 13 && AvfxInt(ReadAvfxChunks(AvfxData(particle, "Scl")), "ACT", 0) == 1)
+                    particleScale = new(particleScale.X, particleScale.X, particleScale.X);
                 tracks.Add(new(image, first, stop, interval, life, emitterPosition, AvfxVector(particle, "Pos", 0),
-                    AvfxVector(particle, "Scl", 1), AvfxReadCurve(ReadAvfxChunks(AvfxData(particle, "Rot")), "Z", 0),
+                    particleScale, AvfxReadCurve(ReadAvfxChunks(AvfxData(particle, "Rot")), "Z", 0),
                     AvfxReadCurve(color, "A", 1), AvfxReadCurve(color, "RGB", 1), AvfxInt(particle, "RMT", 0))
                 {
-                    Model = mesh, Anchor = anchor, EmitterScale = emitterScale, Rotation = AvfxVector(particle, "Rot", 0),
+                    BirthOffsets = birthOffsets, Model = mesh, Anchor = anchor, ItemAnchorId = anchorId, EmitterScale = emitterScale, Rotation = AvfxVector(particle, "Rot", 0),
                     SingleBirth = life == MaxAvfxFrames || AvfxInt(item, "CrTm", 1) == 1,
+                    AlphaScale = AvfxReadCurve(color, "SclA", 1),
+                    AtlasColumns = Math.Clamp(AvfxInt(simple, "UvCU", 1), 1, image.Width),
+                    AtlasRows = Math.Clamp(AvfxInt(simple, "UvCV", 1), 1, image.Height),
+                    AtlasInterval = AvfxInt(simple, "UvIv", 0),
+                    SimpleScale = SimpleParticleScale(simple),
+                    UvSampling = sampling, TextureStages = stages.ToArray(),
                     ColorToAlpha = AvfxInt(binding, "bC2A", 0) != 0
                 });
             }
         }
+    }
+
+    private static Vector2 SimpleParticleScale(AvfxChunk[] fields)
+    {
+        float Value(string tag)
+        {
+            var bits = AvfxInt(fields, tag, BitConverter.SingleToInt32Bits(1));
+            var value = BitConverter.Int32BitsToSingle(bits);
+            return float.IsFinite(value) ? value : 1;
+        }
+        var x = (Value("SRX0") + Value("SRX1")) * .5f;
+        var y = AvfxInt(fields, "bSRL", 0) != 0 ? x : (Value("SRY0") + Value("SRY1")) * .5f;
+        return new(x * Value("SBX"), y * Value("SBY"));
     }
 
     private static AvfxChunk[] ReadAvfxChunks(ReadOnlyMemory<byte> data)
@@ -264,6 +355,6 @@ public sealed partial class LocalGameSource
             if (float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z))
                 keys.Add((BinaryPrimitives.ReadInt16LittleEndian(key), BinaryPrimitives.ReadInt16LittleEndian(key[2..]), value));
         }
-        return new(fallback, keys.OrderBy(key => key.Frame).ToArray());
+        return new(fallback, keys.OrderBy(key => key.Frame).ToArray(), AvfxInt(fields, "BvPo", 0) == 1);
     }
 }

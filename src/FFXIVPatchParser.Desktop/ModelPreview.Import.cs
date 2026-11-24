@@ -18,7 +18,7 @@ public partial class ModelPreview
     internal async Task ImportCharacterAppearance()
     {
         if (source is not { } game) { SetModelStatus("请先选择游戏资源目录。", error: true); return; }
-        var dialog = new OpenFileDialog { Title = "导入角色外观", Filter = "角色外观存档|FFXIV_CHARA_*.dat",
+        var dialog = new OpenFileDialog { Title = "导入角色", Filter = "角色外观存档|FFXIV_CHARA_*.dat",
             InitialDirectory = CharacterSaveDirectory() };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
         try
@@ -36,7 +36,7 @@ public partial class ModelPreview
             {
                 TribeColors.SelectedItem = tribe;
                 SetTribeColors(tribe, preset.SkinColor, preset.HairColor);
-                EyeColors.SelectedIndex = preset.EyeColor;
+                EyeColors.SelectedIndex = preset.RightEyeColor ?? preset.EyeColor;
                 HighlightColors.SelectedIndex = preset.Highlights is byte h ? h + 1 : 0;
             }
             finally { changingAppearance = false; }
@@ -44,12 +44,18 @@ public partial class ModelPreview
             var hair = options.FirstOrDefault(p => p.Slot == "hir" && p.Path.Contains($"/h{preset.Hair:D4}/", StringComparison.Ordinal));
             if (face != null) desiredParts["fac"] = face;
             if (hair != null) desiredParts["hir"] = hair;
+            await LoadCreatorOptionsAsync();
+            if (partCode != preset.Code || source != game || current != scene) return;
+            ApplyCreatorPreset(preset);
             UpdatePartChoices();
             RefreshSlotButtons();
             await UpdateEquippedPreview();
             if (partCode == preset.Code && PartStatus.Text.Length == 0)
-                SetModelStatus($"已导入角色外观 · 脸型{(face == null ? "未匹配" : "已匹配")}，发型{(hair == null ? "未匹配" : "已匹配")}。");
+            {
+                MapRiderSettings.SaveAppearance(preset);
+                SetModelStatus($"已导入角色 · 脸型{(face == null ? "未匹配" : "已匹配")}，发型{(hair == null ? "未匹配" : "已匹配")}。");
+            }
         }
-        catch (Exception ex) { SetModelStatus($"无法导入角色外观 · {ex.Message}", error: true); }
+        catch (Exception ex) { SetModelStatus($"无法导入角色 · {ex.Message}", error: true); }
     }
 }

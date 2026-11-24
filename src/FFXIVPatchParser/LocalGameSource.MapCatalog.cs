@@ -123,11 +123,31 @@ public sealed partial class LocalGameSource
                     });
                 }
 
+                AddLobbyMaps(result);
                 namedMaps = Array.AsReadOnly(result.OrderBy(entry => entry.TerritoryId).ToArray());
                 return namedMaps;
             }
         }
 
+    private void AddLobbyMaps(List<NamedMapEntry> result)
+    {
+        string[] environments = ["以太空间", "森林", "沙都", "室内", "海岸"];
+        for (var i = 1; i <= environments.Length; i++)
+            Add($"ffxiv/zon_z1/chr/z1c{i}/level/z1c{i}", environments[i - 1], "角色创建");
+        for (var expansion = 1; expansion <= 5; expansion++)
+        {
+            var zone = $"z{expansion + 1}c1";
+            Add($"ex{expansion}/05_zon_z{expansion + 1}/chr/{zone}/level/{zone}",
+                $"{expansion + 2}.0 标题场景", "标题场景");
+        }
+
+        void Add(string bg, string name, string category)
+        {
+            var path = $"bg/{bg}.lvb";
+            if (result.Exists(entry => entry.ScenePath == path) || !game.FileExists(path)) return;
+            result.Add(new(0, 0, name, "", "", "", 0, category, category, bg, path, "", null, 0, 0, 0, true));
+        }
+    }
     private string? FindMapTexture(string mapCode)
     {
         if (!IsMapCatalogPath(mapCode) || mapCode == "default/00") return null;

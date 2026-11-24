@@ -23,6 +23,7 @@ public partial class ModelPreview
             NpcColors.Visibility = Visibility.Collapsed;
             NpcColorItems.ItemsSource = null;
             CharacterAppearance.Visibility = palette == null ? Visibility.Collapsed : Visibility.Visible;
+            CharacterDetails.Visibility = CharacterAppearance.Visibility;
             AppearanceStatus.Text = "";
             TribeColors.ItemsSource = palette?.Tribes;
             TribeColors.IsEnabled = palette?.Tribes.Count > 1;
@@ -44,6 +45,7 @@ public partial class ModelPreview
         ShowCharacterAppearance(null);
         PlayerColors.Visibility = Visibility.Collapsed;
         NpcColors.Visibility = CharacterAppearance.Visibility = Visibility.Visible;
+        CharacterDetails.Visibility = Visibility.Visible;
         NpcTribeName.Text = tribe ?? $"部族 #{preset.TribeId}";
         var colors = preset.Colors;
         NpcColorItems.ItemsSource = new[]
@@ -103,6 +105,9 @@ public partial class ModelPreview
 
     private async Task ApplySelectedTribeAsync(GameCharacterTribe tribe)
     {
+        await LoadCreatorOptionsAsync();
+        if (!ReferenceEquals(TribeColors.SelectedItem, tribe)) return;
+        CopyCreatorPartChoice();
         var currentPath = desiredParts.GetValueOrDefault("fac")?.Path ?? scene?.SourceModel.FaceModelPath;
         if (activePalette != null && currentPath != null)
         {
@@ -129,7 +134,7 @@ public partial class ModelPreview
         }
         UpdatePartChoices();
         RefreshSlotButtons();
-        await RecolorCharacterAsync();
+        await UpdateEquippedPreview();
     }
 
     private GameCharacterColors? ReadSelectedCharacterColors()
@@ -137,7 +142,7 @@ public partial class ModelPreview
         if (SkinColors.SelectedItem is not CharacterColorItem { Value: { } skin } ||
             HairColors.SelectedItem is not CharacterColorItem { Value: { } hair } ||
             EyeColors.SelectedItem is not CharacterColorItem { Value: { } eyes }) return null;
-        return new(skin, hair, (HighlightColors.SelectedItem as CharacterColorItem)?.Value, eyes);
+        return ApplyCreatorColors(new(skin, hair, (HighlightColors.SelectedItem as CharacterColorItem)?.Value, eyes));
     }
 
     private async Task RecolorCharacterAsync()
@@ -185,8 +190,8 @@ public partial class ModelPreview
     {
         var brush = new SolidColorBrush(Color.FromRgb(value.Swatch.R, value.Swatch.G, value.Swatch.B));
         brush.Freeze();
-        return new($"#{value.Index:D3}", brush, value.Color, value.Swatch.Hex);
+        return new($"#{value.Index:D3}", brush, value.Color, value.Swatch.Hex, value.Opacity);
     }
 
-    private sealed record CharacterColorItem(string Label, Brush Brush, GameRgb? Value, string Tooltip);
+    private sealed record CharacterColorItem(string Label, Brush Brush, GameRgb? Value, string Tooltip, byte Opacity = 255);
 }

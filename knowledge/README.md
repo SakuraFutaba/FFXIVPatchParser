@@ -27,6 +27,9 @@ flowchart LR
 | EXL、EXH、EXD 各保存什么，Raw 快照怎样保留字段和子行？ | [Excel 表格与 Raw 快照](excel.md) |
 | 新旧表的数据来自哪里，字段关联和行列差异怎样比较？ | [表格 Diff 与关联](table-diff.md) |
 | 如何用中文名字找宠物、坐骑、配饰或 NPC 的模型？ | [模型目录与 NPC 名称](model-catalog.md) |
+| 角色创建菜单、身高范围、五官和彩绘来自哪些资源？ | [角色创建数据与预览](character-creation.md) |
+| 7.0 标题过场的机位和视场角如何读取？ | [标题过场与镜头时间轴](title-cutscene-camera.md) |
+| 角色动作中的皮肤阴影和发丝边缘由哪些数据决定？ | [角色动作预览的皮肤光照](character-preview-lighting.md) · [发丝和装备材质](shaders.md#发丝轮廓和初装金属) |
 | MDL 的外观由哪些文件决定，怪物的 Idle 藏在哪里？ | [模型、材质与动作](models-animation.md) |
 | 角色肤色与发色从哪读，PAP 怎样查到技能和情感动作名称？ | [角色配色](models-animation.md#角色配色与装备基色) · [PAP 动作名称](models-animation.md#从-pap-路径查动作名称) |
 | 地图名称、区域 ID、3D 布局和二维贴图怎样对应？ | [地图目录与场景](territories.md) |

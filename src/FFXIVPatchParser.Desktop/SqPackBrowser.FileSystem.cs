@@ -18,7 +18,8 @@ public partial class SqPackBrowser
     private SqPackFileSystemEntry? fileEntry;
     private SqPackFileSystemPreview? fileBytePage;
     private FileTarget? fileTarget;
-    private bool showFileHex, filePreviewSuspended;
+    private string? fileTexturePath;
+    private bool showFileHex, filePreviewSuspended, fileDetailsReady;
     private bool copyingFilePath;
     private CancellationTokenSource? fileRequest;
     private CancellationTokenSource? fileExport;
@@ -36,14 +37,11 @@ public partial class SqPackBrowser
         FileTreeColumn.Width = show ? fileTreeWidth : new(0);
         FileDividerColumn.Width = new(show ? 8 : 0);
         TableTreeColumn.Width = new(show ? 0 : 196);
-        ImageTreeColumn.Width = new(show ? 0 : 310);
-        TableTreeDivider.Width = ImageTreeDivider.Width = new(show ? 0 : 8);
-        TableTreePanel.Visibility = LocalImageTreePanel.Visibility = LocalImagePathPanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        TableTreeDivider.Width = new(show ? 0 : 8);
+        TableTreePanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         (show ? FooterTableToolbar : InlineTableToolbar).Content = null;
         TableToolbar.Margin = show ? new(0, 4, 0, 6) : new(0, 6, 0, 0);
         (show ? InlineTableToolbar : FooterTableToolbar).Content = TableToolbar;
-        LocalModelsPanel.ShowBrowser = LocalAudioPanel.ShowBrowser = !show;
-        LocalMapsPanel.ShowMapBrowser(!show);
         if (show && fileEntry == null) ResetFilePreview();
     }
 
@@ -61,18 +59,27 @@ public partial class SqPackBrowser
             statusHost.Content = BrowserStatusBar;
         }
         var browseImages = currentPage == SqPackPage.Images;
-        LocalImagesPanel.Visibility = files || imagePage == ImagePage.Textures ? Visible(SqPackPage.Images) : Visibility.Collapsed;
+        LocalImagesPanel.Visibility = browseImages && imagePage == ImagePage.Textures ? Visibility.Visible : Visibility.Collapsed;
         LocalIconBrowser.Visibility = browseImages && imagePage == ImagePage.Icons ? Visibility.Visible : Visibility.Collapsed;
         LocalUldBrowser.Visibility = browseImages && imagePage == ImagePage.Uld ? Visibility.Visible : Visibility.Collapsed;
-        LocalModelsPanel.Visibility = Visible(SqPackPage.Models);
-        LocalMapsPanel.Visibility = Visible(SqPackPage.Maps);
-        LocalAudioPanel.Visibility = Visible(SqPackPage.Audio);
+        LocalModelsPanel.Visibility = currentPage == SqPackPage.Models && !showCharacterPreview
+            ? Visibility.Visible : Visibility.Collapsed;
+        LocalCharacterPanel.Visibility = currentPage == SqPackPage.Models && showCharacterPreview
+            ? Visibility.Visible : Visibility.Collapsed;
+        LocalMapsPanel.Visibility = PageVisible(SqPackPage.Maps);
+        LocalAudioPanel.Visibility = PageVisible(SqPackPage.Audio);
+        FileTexturePreview.Visibility = FileVisible(SqPackPage.Images);
+        FileModelPreview.Visibility = FileVisible(SqPackPage.Models);
+        FileMapPreview.Visibility = FileVisible(SqPackPage.Maps);
+        FileAudioPreview.Visibility = FileVisible(SqPackPage.Audio);
         PatchImagesPanel.Visibility = Visible(SqPackPage.PatchImages);
         PatchModelsPanel.Visibility = Visible(SqPackPage.PatchModels);
         PatchAudioPanel.Visibility = Visible(SqPackPage.PatchAudio);
         FileHexPanel.Visibility = files && previewPage == null ? Visibility.Visible : Visibility.Collapsed;
 
         Visibility Visible(SqPackPage target) => previewPage == target ? Visibility.Visible : Visibility.Collapsed;
+        Visibility PageVisible(SqPackPage target) => currentPage == target ? Visibility.Visible : Visibility.Collapsed;
+        Visibility FileVisible(SqPackPage target) => files ? Visible(target) : Visibility.Collapsed;
     }
 
     internal void SuspendFilePreview()
@@ -93,16 +100,15 @@ public partial class SqPackBrowser
         if (fileRequest == null) return;
         fileRequest.Cancel();
         if (workPage == SqPackPage.Files) operation?.Cancel();
-        if (fileTarget?.Page == SqPackPage.Models) LocalModelsPanel.CancelFileOpen();
-        if (fileTarget?.Page == SqPackPage.Audio) LocalAudioPanel.CancelFileOpen();
-        if (fileTarget?.Page == SqPackPage.Maps) _ = LocalMapsPanel.StopLoadingAsync();
+        if (fileTarget?.Page == SqPackPage.Models) FileModelPreview.CancelFileOpen();
+        if (fileTarget?.Page == SqPackPage.Audio) FileAudioPreview.CancelFileOpen();
     }
 
     private async Task StopFileWorkAsync()
     {
         CancelFilePreview();
         fileExport?.Cancel();
-        await Task.WhenAll(fileExportTask, filePreviewTask, FileTree.StopLoadingAsync());
+        await Task.WhenAll(fileExportTask, filePreviewTask, FileTree.StopLoadingAsync(), FileMapPreview.StopPreviewLoadingAsync());
     }
 
     private void ResetFilePreview()
@@ -110,6 +116,9 @@ public partial class SqPackBrowser
         fileEntry = null;
         fileBytePage = null;
         fileTarget = null;
+        fileTexturePath = null;
+        FileTexturePreview.SetImage(null);
+        fileDetailsReady = false;
         showFileHex = false;
         FileInfo.Text = "";
         SetFilePreviewIssue(null);
@@ -128,6 +137,7 @@ public partial class SqPackBrowser
         fileEntry = entry;
         fileTarget = null;
         fileBytePage = null;
+        fileDetailsReady = false;
         showFileHex = false;
         FileSourcePath.Text = entry.Path;
         ShaderDetails.Visibility = Visibility.Collapsed;
@@ -161,7 +171,7 @@ public partial class SqPackBrowser
             // 导航先显示宿主，再启动需要可见视口的预览。
             await Dispatcher.Yield(DispatcherPriority.Background);
             token.ThrowIfCancellationRequested();
-            var first = fileBytePage == null;
+            var first = !fileDetailsReady && offset == 0;
             var page = reuse && fileBytePage is { } cached ? cached : await Task.Run(
                 () => source.ReadFileSystemFile(entry, FileHexPageSize, token, offset), token);
             token.ThrowIfCancellationRequested();
@@ -197,11 +207,13 @@ public partial class SqPackBrowser
                     if (!token.IsCancellationRequested) SetFilePreviewIssue("无法读取 PAP 槽 · " + ex.Message);
                 }
             }
+            token.ThrowIfCancellationRequested();
+            if (first) fileDetailsReady = true;
             UpdateVisiblePanels();
             UpdateFileButtons();
             if (!showFileHex && target != null)
             {
-                var opened = await OpenFileTarget(target);
+                var opened = await OpenFileTarget(target, embedded: true, token);
                 token.ThrowIfCancellationRequested();
                 if (!opened) ShowFilePreviewFailure($"此文件暂时无法显示{FilePreviewName(target.Page)}预览。");
             }
@@ -294,7 +306,7 @@ public partial class SqPackBrowser
         return sheets.FirstOrDefault(sheet => string.Equals(sheet, name, StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task<bool> OpenFileTarget(FileTarget target)
+    private async Task<bool> OpenFileTarget(FileTarget target, bool embedded = false, CancellationToken token = default)
     {
         switch (target.Page)
         {
@@ -302,17 +314,36 @@ public partial class SqPackBrowser
                 await OpenLocalTableAsync(target.Path);
                 return CurrentTableName == target.Path && tablePage != null;
             case SqPackPage.Images:
+                if (embedded)
+                {
+                    if (fileTexturePath != target.Path && game is { } source)
+                    {
+                        FileTexturePreview.SetImage(null);
+                        fileTexturePath = null;
+                        var bitmap = await Task.Run(() => CreateBitmap(source.ReadTexture(target.Path)), token);
+                        token.ThrowIfCancellationRequested();
+                        FileTexturePreview.SetImage(bitmap, target.Path);
+                        fileTexturePath = target.Path;
+                    }
+                    return fileTexturePath == target.Path;
+                }
                 if (CurrentTexturePath != target.Path) await ShowLocalTexture(target.Path, remember: false);
                 return CurrentTexturePath == target.Path;
             case SqPackPage.Audio:
-                if (!LocalAudioPanel.IsPreviewingPath(target.Path)) await LocalAudioPanel.OpenAsync(target.Path);
-                return LocalAudioPanel.IsPreviewingPath(target.Path);
+                var audio = embedded ? FileAudioPreview : LocalAudioPanel;
+                if (embedded) audio.SetSource(game);
+                if (!audio.IsPreviewingPath(target.Path)) await audio.OpenAsync(target.Path);
+                return audio.IsPreviewingPath(target.Path);
             case SqPackPage.Models:
-                if (!LocalModelsPanel.IsPreviewingPath(target.Path)) await LocalModelsPanel.OpenIndexedFileAsync(target.Path);
-                return LocalModelsPanel.IsPreviewingPath(target.Path);
+                var model = embedded ? FileModelPreview : LocalModelsPanel;
+                if (embedded) model.SetSource(game);
+                if (!model.IsPreviewingPath(target.Path)) await model.OpenIndexedFileAsync(target.Path);
+                return model.IsPreviewingPath(target.Path);
             case SqPackPage.Maps:
-                await LocalMapsPanel.OpenMapFileAsync(target.Map!, target.MapImage);
-                return LocalMapsPanel.HasFilePreview;
+                var map = embedded ? FileMapPreview : LocalMapsPanel;
+                if (embedded) map.SetSource(game);
+                await map.OpenMapFileAsync(target.Map!, target.MapImage);
+                return map.HasFilePreview;
             default:
                 return false;
         }

@@ -89,6 +89,7 @@ internal sealed class AvfxPreviewWindow : Window
         play.IsChecked = false;
         play.IsEnabled = seek.IsEnabled = false;
         surface.SetEffect(null);
+        status.ToolTip = null;
         status.Text = "正在读取调度器、发射器和贴图…";
         try
         {
@@ -97,13 +98,16 @@ internal sealed class AvfxPreviewWindow : Window
                 : source.ReadAvfxPreview(path, request.Token), request.Token);
             if (request.IsCancellationRequested) return;
             surface.SetEffect(result);
+            if (timeline && result.Cues.Count > 0)
+                status.ToolTip = string.Join(Environment.NewLine, result.Cues.Select(cue =>
+                    $"第 {cue.Frame} 帧 · 演员块 {cue.ActorId} → 轨道 {cue.TrackId} → C012 {cue.EntryId} · {cue.Path}"));
             seek.Maximum = result.FrameCount;
             seek.Value = offset = 0;
             play.IsEnabled = seek.IsEnabled = result.Tracks.Count > 0;
             play.IsChecked = play.IsEnabled;
             status.Text = result.Tracks.Count == 0 ? "没有支持的点发射器纹理粒子。"
                 : $"已载入 {result.Tracks.Count} 条纹理粒子轨道，跳过 {result.SkippedTracks} 条不支持的引用。使用近似混合和 60 帧／秒的预览时钟。"
-                + (timeline ? "按 TMB 触发帧合成，采用同一局部坐标原点。" : "");
+                + (timeline ? "按 TMB 触发帧合成，采用同一局部坐标原点。悬停可查看各次触发的来源。" : "");
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex)
@@ -161,9 +165,15 @@ internal sealed class AvfxPreviewWindow : Window
             {
                 var last = Math.Min((int)Frame, track.Stop - 1);
                 if (last < track.Start) continue;
-                var latest = track.Start + (last - track.Start) / track.Interval * track.Interval;
-                for (var birth = latest; birth >= track.Start && latest - birth < track.Interval * 24 && pixelBudget > 0; birth -= track.Interval)
+                var latest = (last - track.Start) / track.Interval;
+                if (track.BirthOffsets is { } offsets)
                 {
+                    var index = Array.BinarySearch(offsets, last - track.Start);
+                    latest = index >= 0 ? index : ~index - 1;
+                }
+                for (var index = latest; index >= 0 && latest - index < 24 && pixelBudget > 0; index--)
+                {
+                    var birth = track.Start + (track.BirthOffsets?[index] ?? index * track.Interval);
                     var age = Frame - birth;
                     if (age >= track.Lifetime) break;
                     var position = track.EmitterPosition.Sample(birth - track.Start) + track.Position.Sample(age);

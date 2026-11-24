@@ -3,7 +3,12 @@ using Lumina.Data;
 
 namespace FFXIVPatchParser;
 
-public sealed record GameTmbAvfxCue(int Frame, string Path);
+public sealed record GameTmbAvfxCue(int Frame, string Path)
+{
+    public short ActorId { get; init; }
+    public short TrackId { get; init; }
+    public short EntryId { get; init; }
+}
 
 public sealed partial class LocalGameSource
 {
@@ -91,7 +96,7 @@ public sealed partial class LocalGameSource
                     if (end <= start) continue;
                     var asset = NormalizeFileSystemPath(Encoding.UTF8.GetString(data, start, end - start));
                     if (asset != null && asset.EndsWith(".avfx", StringComparison.OrdinalIgnoreCase))
-                        result.Add(new(S(entry + 10), asset));
+                        result.Add(new(S(entry + 10), asset) { ActorId = actorId, TrackId = trackId, EntryId = entryId });
                 }
             }
         }

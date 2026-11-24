@@ -32,6 +32,8 @@ public partial class IconBrowser : UserControl
     private int imageWidth = 64;
     private int imageHeight = 64;
     private int columns = 1;
+    private int[] rowStarts = [];
+    private bool rowLayoutChanged = true;
     private double rowHeight;
     private bool gridUpdatePending;
     private bool loadingThumbnails;
@@ -88,14 +90,15 @@ public partial class IconBrowser : UserControl
             return;
         }
 
-        catalogCancellation?.Cancel();
         hoverCancellation?.Cancel();
         ClearTiles();
     }
 
-    private void StartCatalog()
+    internal void PreloadCatalogue() => StartCatalog(preload: true);
+
+    private void StartCatalog(bool preload = false)
     {
-        if (!IsVisible || game is not { } source || icons is not null || catalogFailed ||
+        if ((!preload && !IsVisible) || game is not { } source || icons is not null || catalogFailed ||
             catalogCancellation is { IsCancellationRequested: false }) return;
         Track(LoadCatalog(source));
     }
@@ -139,7 +142,11 @@ public partial class IconBrowser : UserControl
             // 优先读取无语言的高清图标，其次是简体中文的高清和普通图标，最后是无语言的普通图标。
             var priority = highResolution && !localized ? 0 : localized ? highResolution ? 1 : 2 : 3;
             if (!entries.TryGetValue(id, out var existing) || priority < existing.Priority)
-                entries[id] = new(id, path, priority);
+            {
+                // 语言和高清版本仍属于同一个编号目录。
+                var directory = path.AsSpan("ui/icon/".Length);
+                entries[id] = new(id, path, priority, directory[..directory.IndexOf('/')].ToString());
+            }
         }
         return entries.Values.OrderBy(entry => entry.Id).ToArray();
     }
@@ -197,6 +204,8 @@ public partial class IconBrowser : UserControl
     {
         firstMatch = FindFirstIcon(rangeStart);
         matchCount = Math.Max(0, FindFirstIcon(rangeEnd) - firstMatch);
+        rowStarts = [];
+        rowLayoutChanged = true;
         IconScroll.ScrollToTop();
         ClearTiles();
         ScheduleGridUpdate();
@@ -204,14 +213,39 @@ public partial class IconBrowser : UserControl
         {
             ShowEmpty(rangeStart >= rangeEnd ? "结束 ID 必须大于起始 ID。" : "此编号范围内没有图标。");
             EmptyPanel.Visibility = matchCount == 0 ? Visibility.Visible : Visibility.Collapsed;
-            CountLabel.Text = $"显示 {matchCount:N0} / {icons.Length:N0} 个图标";
         }
         else
         {
             if (!catalogFailed)
                 ShowEmpty(game is null ? "连接本地游戏后即可浏览图标" : "正在读取图标目录…");
-            CountLabel.Text = "";
         }
+    }
+
+    private void DirectoryWrappingChanged(object sender, RoutedEventArgs e)
+    {
+        rowLayoutChanged = true;
+        ScheduleGridUpdate();
+    }
+
+    private void RebuildRows(IconEntry[] entries, int columnCount)
+    {
+        var starts = new List<int>();
+        var wrap = WrapByDirectory.IsChecked == true;
+        var tilesInRow = 0;
+        for (var index = 0; index < matchCount; index++)
+        {
+            var current = firstMatch + index;
+            if (tilesInRow == 0 || tilesInRow == columnCount ||
+                (wrap && entries[current].Directory != entries[current - 1].Directory))
+            {
+                starts.Add(index);
+                tilesInRow = 0;
+            }
+            tilesInRow++;
+        }
+        starts.Add(matchCount);
+        rowStarts = starts.ToArray();
+        rowLayoutChanged = false;
     }
 
     private int FindFirstIcon(int id)
@@ -259,22 +293,26 @@ public partial class IconBrowser : UserControl
         var columnWidth = imageWidth + TileGap;
         var newColumns = Math.Max(1, (int)((IconScroll.ViewportWidth - ScrollbarSpace) / columnWidth));
         var newHeight = imageHeight + TileGap;
-        var rowCount = (matchCount + newColumns - 1) / newColumns;
+        var layoutChanged = rowLayoutChanged || newColumns != columns || newHeight != rowHeight;
+        var scroll = IconScroll.VerticalOffset;
+        var anchor = rowStarts.Length > 1
+            ? rowStarts[Math.Min((int)(scroll / rowHeight), rowStarts.Length - 2)] : 0;
+        if (rowLayoutChanged || newColumns != columns) RebuildRows(entries, newColumns);
+        var rowCount = rowStarts.Length - 1;
         var extent = rowCount * newHeight + TileGap;
-        var offset = Math.Min(IconScroll.VerticalOffset, Math.Max(0, extent - IconScroll.ViewportHeight));
-        if (rowHeight > 0 && (columns != newColumns || rowHeight != newHeight))
-        {
-            var anchor = (int)(IconScroll.VerticalOffset / rowHeight) * columns;
-            offset = Math.Min(anchor / newColumns * newHeight, Math.Max(0, extent - IconScroll.ViewportHeight));
-            IconScroll.ScrollToVerticalOffset(offset);
-        }
+        var anchorRow = Array.BinarySearch(rowStarts, anchor);
+        if (anchorRow < 0) anchorRow = ~anchorRow - 1;
+        var offset = Math.Min(layoutChanged ? anchorRow * newHeight : scroll, Math.Max(0, extent - IconScroll.ViewportHeight));
         columns = newColumns;
         rowHeight = newHeight;
         IconSurface.Height = extent;
+        if (layoutChanged && offset != scroll) IconScroll.ScrollToVerticalOffset(offset);
 
         // 只保留视口内的格子和前后各一行。滚动范围由全部匹配项的行高决定。
-        var start = Math.Max(0, (int)(offset / rowHeight) - 1) * columns;
-        var end = Math.Min(matchCount, ((int)Math.Ceiling((offset + IconScroll.ViewportHeight) / rowHeight) + 1) * columns);
+        var firstRow = Math.Max(0, (int)(offset / rowHeight) - 1);
+        var lastRow = Math.Min(rowCount, (int)Math.Ceiling((offset + IconScroll.ViewportHeight) / rowHeight) + 1);
+        var start = rowStarts[firstRow];
+        var end = rowStarts[lastRow];
         foreach (var index in tiles.Keys.Where(index => index < start || index >= end).ToArray())
         {
             var tile = tiles[index];
@@ -284,8 +322,10 @@ public partial class IconBrowser : UserControl
         }
         var dpi = VisualTreeHelper.GetDpi(IconSurface);
         var thumbnailSize = Math.Min(256, (int)Math.Ceiling(Math.Max(imageWidth * dpi.DpiScaleX, imageHeight * dpi.DpiScaleY)));
+        var row = firstRow;
         for (var index = start; index < end; index++)
         {
+            if (index == rowStarts[row + 1]) row++;
             if (!tiles.TryGetValue(index, out var tile))
             {
                 tile = AddTile(entries[firstMatch + index]);
@@ -293,8 +333,8 @@ public partial class IconBrowser : UserControl
             }
             tile.Button.Width = imageWidth;
             tile.Button.Height = imageHeight;
-            Canvas.SetLeft(tile.Button, TileGap + index % columns * columnWidth);
-            Canvas.SetTop(tile.Button, TileGap + index / columns * rowHeight);
+            Canvas.SetLeft(tile.Button, TileGap + (index - rowStarts[row]) * columnWidth);
+            Canvas.SetTop(tile.Button, TileGap + row * rowHeight);
             var key = new ThumbnailKey(tile.Icon.Path, thumbnailSize);
             if (tile.Key == key) continue;
             tile.Key = key;
@@ -427,12 +467,12 @@ public partial class IconBrowser : UserControl
             var image = await DecodeOriginal(source, icon.Path, token);
             token.ThrowIfCancellationRequested();
             var saved = await TexturePreview.ExportPngAsync(image, icon.Path, Window.GetWindow(this));
-            if (!token.IsCancellationRequested && saved is not null) CountLabel.Text = $"已保存 {saved}";
+            if (!token.IsCancellationRequested && saved is not null) MainWindow.Notify(this, $"已保存 {saved}");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested) CountLabel.Text = $"无法保存图标 {icon.Id:D6}：{ex.Message}";
+            if (!token.IsCancellationRequested) MainWindow.Notify(this, $"无法保存图标 {icon.Id:D6} · {ex.Message}");
         }
     }
 
@@ -538,7 +578,7 @@ public partial class IconBrowser : UserControl
         if (ReferenceEquals(e.OriginalSource, IconScroll)) dragStart = null;
     }
 
-    private sealed record IconEntry(int Id, string Path, int Priority);
+    private sealed record IconEntry(int Id, string Path, int Priority, string Directory);
     private readonly record struct ThumbnailKey(string Path, int Size);
     private sealed record ThumbnailResult(BitmapSource? Image, string? Error);
     private sealed record TileContent(BitmapSource? Image, string Indicator);

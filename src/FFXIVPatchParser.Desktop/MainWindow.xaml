@@ -106,7 +106,7 @@
     <DockPanel Height="28" Margin="0,0,0,10">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
         <StackPanel x:Name="CharacterImportToolbar" Orientation="Horizontal" Visibility="Collapsed">
-          <Button Content="导入外观" Click="ImportModelAppearance"/>
+          <Button Content="导入角色" Click="ImportModelAppearance" Margin="0"/>
           <Button Content="导入套装" Click="ImportModelGearset" Margin="6,0,0,0"/>
           <Button Content="导入模板码" Click="ImportModelTemplate" Margin="6,0,0,0"/>
         </StackPanel>
@@ -122,8 +122,8 @@
           <StackPanel x:Name="DiffTableTabStrip" Orientation="Horizontal"/>
         </ScrollViewer>
         <StackPanel x:Name="ModelPageTabs" Orientation="Horizontal" Visibility="Collapsed">
+          <RadioButton x:Name="ResourceModelTab" Style="{StaticResource WorkspacePageTab}" GroupName="ModelPage" Content="按资源类型" Tag="ResourceType" Checked="ModelPageChanged" IsChecked="True"/>
           <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ModelPage" Content="按模型编号" Tag="Number" Checked="ModelPageChanged"/>
-          <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ModelPage" Content="按资源类型" Tag="ResourceType" Checked="ModelPageChanged" IsChecked="True"/>
           <RadioButton x:Name="CharacterPageTab" Style="{StaticResource WorkspacePageTab}" GroupName="ModelPage" Content="角色预览" Tag="Character" Checked="ModelPageChanged"/>
         </StackPanel>
         <StackPanel x:Name="ImagePageTabs" Orientation="Horizontal" Visibility="Collapsed">
@@ -141,6 +141,18 @@
       </Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto" SharedSizeGroup="PatchFooter"/></Grid.RowDefinitions>
       <TreeView x:Name="ResourcesTree" Style="{StaticResource CompactPathTree}" SelectedItemChanged="ResourceSelected">
+        <TreeView.Resources>
+          <Style x:Key="CompactTreeHeaderPosition" TargetType="Border">
+            <Setter Property="Grid.Column" Value="1"/>
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsDirectory}" Value="False">
+                <Setter Property="Grid.Column" Value="0"/>
+                <Setter Property="Grid.ColumnSpan" Value="2"/>
+                <Setter Property="Margin" Value="7,0,0,0"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TreeView.Resources>
         <TreeView.ItemTemplate>
           <HierarchicalDataTemplate ItemsSource="{Binding Children}">
             <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" ToolTipService.ShowDuration="20000">

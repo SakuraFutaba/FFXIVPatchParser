@@ -8,16 +8,20 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class ModelPreview
 {
+    private sealed record PosedMesh(Point3DCollection Positions, Vector3DCollection? Normals);
+
     private readonly Stopwatch playbackTime = new();
     private CancellationTokenSource? playbackBake;
+    private Task playbackPreparation = Task.CompletedTask;
+    private bool resumePlaybackOnShow;
     private GameAnimationMetadata? loadedAction;
     private ModelAnimationClip? playbackClip;
     private MeshGeometry3D[]? animatedGeometry;
     private int lastFrame = -1;
-    private Point3DCollection[][]? poseCache;
+    private PosedMesh[][]? poseCache;
     private bool framePending;
     private LocalGameSource.ModelSkinningBinding? skinningBinding;
-    private readonly Dictionary<int, Point3DCollection[]> recentPoses = new();
+    private readonly Dictionary<int, PosedMesh[]> recentPoses = new();
     private readonly Queue<int> recentPoseOrder = new();
     private int recentPoseLimit;
     private double playbackOffset;
@@ -26,6 +30,7 @@ public partial class ModelPreview
     private int playbackGeneration;
     private bool settingPlaybackSlots;
     private double? renderClockOrigin;
+    private bool loopPlayback = true;
 
     private async void PlaybackSlotChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -56,11 +61,9 @@ public partial class ModelPreview
             }
             else
             {
-                playbackOffset = PlaybackPosition.Value;
-                renderClockOrigin = null;
-                playbackTime.Restart();
-                CompositionTarget.Rendering += PlaybackTick;
-                UpdatePlaybackStatus("循环播放");
+                playbackOffset = !loopPlayback && PlaybackPosition.Value >= playbackClip.Duration ? 0 : PlaybackPosition.Value;
+                RunPlaybackWhenVisible(running: true);
+                UpdatePlaybackStatus(loopPlayback ? "循环播放" : "单次播放");
             }
             UpdatePlaybackControls();
             return;
@@ -68,11 +71,15 @@ public partial class ModelPreview
         await StartPlaybackAsync();
     }
 
-    private async Task StartPlaybackAsync(double position = 0, bool running = true)
+    private Task StartPlaybackAsync(double position = 0, bool running = true, bool loop = true, bool frameIdle = false)
+        => playbackPreparation = PreparePlaybackAsync(position, running, loop, frameIdle);
+
+    private async Task PreparePlaybackAsync(double position, bool running, bool loop, bool frameIdle)
     {
-        if (!IsVisible || source is not { } game || scene is not { } preview || loadedAction is not { } action ||
+        if (source is not { } game || scene is not { } preview || loadedAction is not { } action ||
             PlaybackSlot.SelectedItem is not GameAnimationSlot slot) return;
         StopPlayback();
+        loopPlayback = loop;
         using var pending = new CancellationTokenSource();
         playbackBake = pending;
         UpdatePlaybackControls();
@@ -90,41 +97,56 @@ public partial class ModelPreview
                 return;
             }
             PlaybackStatus.Text = "正在用 Godbert 采样动作…";
-            var clip = await game.BakeModelAnimationAsync(preview.Path, action.Path, slot.Index, directory, pending.Token, samplingRate: 120, previewVertexCount: preview.Vertices, faceModelPath: preview.SourceModel.FaceModelPath);
+            var clip = await BakePlaybackAsync(game, preview, action, slot, directory, loop, pending.Token);
             pending.Token.ThrowIfCancellationRequested();
-            if (!IsVisible || !ReferenceEquals(scene, preview) || !ReferenceEquals(loadedAction, action)) return;
+            if (!ReferenceEquals(scene, preview) || !ReferenceEquals(loadedAction, action)) return;
             // 先计算起播位置的姿势，后续按实际显示的帧填充缓存。
-            var cacheAllFrames = (preview.Meshes.Sum(mesh => (long)mesh.Geometry.Positions.Count) * 24L + preview.Meshes.Count * 128L) * clip.Frames.Length <= 64L * 1024 * 1024;
+            var cacheAllFrames = (EstimatePoseBytes(preview)) * clip.Frames.Length <= 64L * 1024 * 1024;
             PlaybackStatus.Text = "正在准备动作帧…";
             var offset = Math.Clamp(position, 0, clip.Duration);
             var firstFrame = Math.Clamp((int)(offset * clip.FramesPerSecond), 0, clip.Frames.Length - 1);
-            var (binding, firstPose) = await Task.Run(() =>
+            var (binding, firstPose, idleBounds) = await Task.Run(() =>
             {
                 var skinning = LocalGameSource.CreateModelSkinningBinding(preview.SourceModel, clip);
                 pending.Token.ThrowIfCancellationRequested();
-                return (skinning, PreparePose(preview, clip, firstFrame, skinning));
+                var pose = PreparePose(preview, clip, firstFrame, skinning);
+                var bounds = Rect3D.Empty;
+                if (frameIdle)
+                {
+                    var count = Math.Min(7, clip.Frames.Length);
+                    for (var sample = 0; sample < count; sample++)
+                    {
+                        pending.Token.ThrowIfCancellationRequested();
+                        var frame = sample * (clip.Frames.Length - 1) / Math.Max(1, count - 1);
+                        var sampled = frame == firstFrame ? pose : PreparePose(preview, clip, frame, skinning);
+                        foreach (var mesh in sampled)
+                            foreach (var point in mesh.Positions) bounds.Union(point);
+                    }
+                }
+                return (skinning, pose, bounds);
             }, pending.Token);
             pending.Token.ThrowIfCancellationRequested();
-            if (!IsVisible || !ReferenceEquals(scene, preview) || !ReferenceEquals(loadedAction, action)) return;
+            if (!ReferenceEquals(scene, preview) || !ReferenceEquals(loadedAction, action)) return;
             PrepareAnimatedGeometry(preview);
             playbackClip = clip;
+            if (!idleBounds.IsEmpty)
+            {
+                idleBounds = ModelVisual.Transform.TransformBounds(idleBounds);
+                camera.SetBounds(idleBounds, idleBounds, preview.Path.StartsWith("character:", StringComparison.Ordinal));
+            }
             skinningBinding = binding;
             PlaybackPosition.Maximum = clip.Duration;
             PlaybackPosition.IsEnabled = true;
             playbackOffset = offset;
             UpdatePlaybackPosition(playbackOffset);
             // 仅为能完整容纳的片段缓存顶点，避免长动作无限占用内存。
-            poseCache = cacheAllFrames ? new Point3DCollection[clip.Frames.Length][] : null;
+            poseCache = cacheAllFrames ? new PosedMesh[clip.Frames.Length][] : null;
             lastFrame = firstFrame;
             RememberPose(firstFrame, firstPose);
             ApplyPose(firstPose);
             RenderScene();
-            if (running)
-            {
-                playbackTime.Restart();
-                CompositionTarget.Rendering += PlaybackTick;
-            }
-            UpdatePlaybackStatus(running ? "循环播放" : "已暂停");
+            RunPlaybackWhenVisible(running);
+            UpdatePlaybackStatus(running ? (loop ? "循环播放" : "单次播放") : "已暂停");
         }
         catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
         catch (Exception ex)
@@ -142,6 +164,50 @@ public partial class ModelPreview
         }
     }
 
+    private void RunPlaybackWhenVisible(bool running)
+    {
+        resumePlaybackOnShow = running && !IsVisible;
+        if (!running || !IsVisible) return;
+        renderClockOrigin = null;
+        playbackTime.Restart();
+        CompositionTarget.Rendering += PlaybackTick;
+    }
+
+    private void UpdatePlaybackVisibility()
+    {
+        if (IsVisible)
+        {
+            if (resumePlaybackOnShow && playbackClip != null) RunPlaybackWhenVisible(running: true);
+        }
+        else if (playbackTime.IsRunning)
+        {
+            playbackOffset = PlaybackPosition.Value;
+            playbackTime.Stop();
+            CompositionTarget.Rendering -= PlaybackTick;
+            resumePlaybackOnShow = true;
+        }
+        UpdatePlaybackControls();
+    }
+
+    private static async Task<ModelAnimationClip> BakePlaybackAsync(LocalGameSource game, PreviewScene preview,
+        GameAnimationMetadata action, GameAnimationSlot slot, string directory, bool loop, CancellationToken token)
+    {
+        Task<ModelAnimationClip> Bake(GameAnimationSlot phase) => game.BakeModelAnimationAsync(preview.Path, action.Path,
+            phase.Index, directory, token, previewVertexCount: preview.Vertices, faceModelPath: preview.SourceModel.FaceModelPath);
+
+        var first = await Bake(slot);
+        if (loop || slot.Name != "cbnm_jump_1") return first;
+        var frames = first.Frames.ToList();
+        foreach (var name in new[] { "cbnm_jump_2", "cbnm_jump_3" })
+        {
+            if (action.Slots.FirstOrDefault(candidate => candidate.Name == name) is not { } phase) continue;
+            var clip = await Bake(phase);
+            if (!clip.BoneNames.SequenceEqual(first.BoneNames)) continue;
+            frames.AddRange(clip.Frames);
+        }
+        return first with { Frames = frames.ToArray(), Duration = frames.Count / first.FramesPerSecond };
+    }
+
     private async void PlaybackTick(object? sender, EventArgs e)
     {
         if (!playbackTime.IsRunning || scene is not { } preview || playbackClip is not { } clip) return;
@@ -152,11 +218,16 @@ public partial class ModelPreview
             renderClockOrigin ??= rendering.RenderingTime.TotalSeconds - seconds;
             seconds = Math.Max(0, rendering.RenderingTime.TotalSeconds - renderClockOrigin.Value);
         }
-        var elapsed = seconds % clip.Duration;
+        var finished = !loopPlayback && seconds >= clip.Duration;
+        var elapsed = loopPlayback ? seconds % clip.Duration : Math.Min(clip.Duration, seconds);
         if (!PlaybackPosition.IsMouseCaptureWithin) UpdatePlaybackPosition(elapsed, forceTimeLabel: false);
         if (framePending) return;
-        var frame = Math.Clamp((int)(elapsed * clip.FramesPerSecond), 0, clip.Frames.Length - 1);
-        if (frame == lastFrame) return;
+        var frame = finished ? clip.Frames.Length - 1 : Math.Clamp((int)(elapsed * clip.FramesPerSecond), 0, clip.Frames.Length - 1);
+        if (frame == lastFrame)
+        {
+            if (finished) CompletePlayback(clip.Duration);
+            return;
+        }
         var generation = playbackGeneration;
         framePending = true;
         try
@@ -171,6 +242,7 @@ public partial class ModelPreview
             RememberPose(frame, positions);
             ApplyPose(positions);
             lastFrame = frame;
+            if (finished) CompletePlayback(clip.Duration);
         }
         catch (Exception ex)
         {
@@ -186,10 +258,20 @@ public partial class ModelPreview
         }
     }
 
-    private static Point3DCollection[] PreparePose(PreviewScene preview, ModelAnimationClip clip, int frame, LocalGameSource.ModelSkinningBinding? binding = null)
+    private void CompletePlayback(double duration)
     {
-        var meshPositions = binding?.SkinFrame(frame) ?? LocalGameSource.SkinModelFrame(preview.SourceModel, clip, frame);
-        var result = new Point3DCollection[meshPositions.Length];
+        playbackTime.Stop();
+        CompositionTarget.Rendering -= PlaybackTick;
+        UpdatePlaybackPosition(duration);
+        UpdatePlaybackStatus("播放完毕");
+        UpdatePlaybackControls();
+    }
+
+    private static PosedMesh[] PreparePose(PreviewScene preview, ModelAnimationClip clip, int frame, LocalGameSource.ModelSkinningBinding? binding = null)
+    {
+        binding ??= LocalGameSource.CreateModelSkinningBinding(preview.SourceModel, clip);
+        var meshPositions = binding.SkinFrame(frame);
+        var result = new PosedMesh[meshPositions.Length];
         for (var mesh = 0; mesh < result.Length; mesh++)
         {
             var vertices = meshPositions[mesh];
@@ -203,12 +285,26 @@ public partial class ModelPreview
             }
             var positions = new Point3DCollection(points);
             positions.Freeze();
-            result[mesh] = positions;
+            Vector3DCollection? normals = null;
+            var sourceMesh = preview.SourceModel.Meshes[mesh];
+            if (sourceMesh.Normals.Length == vertices.Length &&
+                vertices.Length > 0)
+            {
+                var skinned = binding.SkinNormals(frame, mesh, sourceMesh.Normals);
+                normals = new Vector3DCollection(points.Length);
+                for (var i = 0; i < points.Length; i++)
+                {
+                    var normal = sources == null ? skinned[i] : sources[i].Position(skinned);
+                    normals.Add(new Vector3D(normal.X, normal.Y, normal.Z));
+                }
+                normals.Freeze();
+            }
+            result[mesh] = new(positions, normals);
         }
         return result;
     }
 
-    private void RememberPose(int frame, Point3DCollection[] positions)
+    private void RememberPose(int frame, PosedMesh[] positions)
     {
         if (poseCache != null)
         {
@@ -271,21 +367,30 @@ public partial class ModelPreview
         }
     }
 
-    private void ApplyPose(Point3DCollection[] positions)
+    private void ApplyPose(PosedMesh[] positions)
     {
         if (animatedGeometry is not { } geometries) return;
-        for (var mesh = 0; mesh < geometries.Length; mesh++) geometries[mesh].Positions = positions[mesh];
+        for (var mesh = 0; mesh < geometries.Length; mesh++)
+        {
+            geometries[mesh].Positions = positions[mesh].Positions;
+            if (positions[mesh].Normals is { } normals) geometries[mesh].Normals = normals;
+        }
+        foreach (var (source, solid) in animatedHairInteriors)
+        {
+            solid.Positions = source.Positions;
+            solid.Normals = source.Normals;
+        }
     }
 
     private async Task LoadDefaultAnimationAsync(PreviewScene preview)
     {
         try
         {
-            if (source is not { } game || !IsVisible || GodbertAnimationSettings.ReadDirectory() == null) return;
+            if (source is not { } game || GodbertAnimationSettings.ReadDirectory() == null) return;
             var playerPose = usePlayerPose;
             var path = await Task.Run(() => game.FindDefaultModelAnimation(preview.Path, playerPose: playerPose));
-            if (path != null && IsVisible && ReferenceEquals(scene, preview) && requestedActionPath == null)
-                await OpenAnimation(path);
+            if (path != null && ReferenceEquals(scene, preview) && requestedActionPath == null)
+                await OpenAnimation(path, frameIdle: true);
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
@@ -294,61 +399,70 @@ public partial class ModelPreview
         finally { if (IsVisible && ReferenceEquals(scene, preview)) ActionListExpanded(ActionList, new RoutedEventArgs()); }
     }
 
+    private static long EstimatePoseBytes(PreviewScene preview) => preview.Meshes.Select((mesh, index) =>
+        128L + mesh.Geometry.Positions.Count * 24L +
+        (preview.SourceModel.Meshes[index].Normals.Length > 0 ? mesh.Geometry.Positions.Count * 24L : 0L)).Sum();
+
     private void PrepareAnimatedGeometry(PreviewScene preview)
     {
-        animatedGeometry = preview.Meshes.Select(mesh =>
-        {
-            var geometry = mesh.Geometry.CloneCurrentValue();
-            geometry.Normals = new Vector3DCollection();
-            return geometry;
-        }).ToArray();
-        var poseBytes = preview.Meshes.Sum(mesh => (long)mesh.Geometry.Positions.Count) * 24L + preview.Meshes.Count * 128L;
+        animatedGeometry = preview.Meshes.Select(mesh => mesh.Geometry.CloneCurrentValue()).ToArray();
+        var poseBytes = EstimatePoseBytes(preview);
         recentPoseLimit = (int)Math.Max(1, 64L * 1024 * 1024 / Math.Max(1L, poseBytes));
     }
-    private void ShowCharacterSceneWithPlayback(PreviewScene preview)
+    private async Task<bool> SwapCharacterSceneAsync(LocalGameSource game, PreviewScene previous, PreviewScene preview, CancellationToken token)
     {
-        var clip = playbackClip;
-        var running = playbackTime.IsRunning;
-        var seconds = PlaybackPosition.Value;
-        var loading = playbackBake != null;
-        var faceChanged = scene?.SourceModel.FaceModelPath != preview.SourceModel.FaceModelPath;
-        StopPlayback(restoreScene: false);
-        ShowScene(preview, startIdle: false);
-        if (clip != null && faceChanged)
+        while (ReferenceEquals(scene, previous))
         {
-            _ = StartPlaybackAsync(seconds, running);
-            return;
-        }
-        if (clip == null)
-        {
-            if (loading) _ = StartPlaybackAsync();
-            return;
-        }
-        try
-        {
-            skinningBinding = LocalGameSource.CreateModelSkinningBinding(preview.SourceModel, clip);
+            token.ThrowIfCancellationRequested();
+            if (playbackBake != null)
+            {
+                await playbackPreparation.WaitAsync(token);
+                continue;
+            }
+            var oldClip = playbackClip;
+            if (oldClip == null)
+            {
+                ShowScene(preview, startIdle: false, frameCamera: false);
+                return true;
+            }
+
+            var loop = loopPlayback;
+            var clip = oldClip;
+            if (previous.SourceModel.FaceModelPath != preview.SourceModel.FaceModelPath && loadedAction is { } action &&
+                PlaybackSlot.SelectedItem is GameAnimationSlot slot && GodbertAnimationSettings.ReadDirectory() is { } directory)
+                clip = await BakePlaybackAsync(game, preview, action, slot, directory, loop, token);
+            var seconds = Math.Clamp(PlaybackPosition.Value, 0, clip.Duration);
+            var frame = Math.Clamp((int)(seconds * clip.FramesPerSecond), 0, clip.Frames.Length - 1);
+            var (binding, pose) = await Task.Run(() =>
+            {
+                var skinning = LocalGameSource.CreateModelSkinningBinding(preview.SourceModel, clip);
+                token.ThrowIfCancellationRequested();
+                return (skinning, PreparePose(preview, clip, frame, skinning));
+            }, token);
+            token.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(scene, previous)) return false;
+            if (!ReferenceEquals(playbackClip, oldClip)) continue;
+
+            var running = playbackTime.IsRunning || resumePlaybackOnShow;
+            StopPlayback(restoreScene: false);
             PrepareAnimatedGeometry(preview);
+            skinningBinding = binding;
             playbackClip = clip;
+            loopPlayback = loop;
             playbackOffset = seconds;
-            lastFrame = Math.Clamp((int)(seconds * clip.FramesPerSecond), 0, clip.Frames.Length - 1);
-            ApplyPose(PreparePose(preview, clip, lastFrame, skinningBinding));
-            RenderScene();
+            lastFrame = frame;
+            RememberPose(frame, pose);
+            ApplyPose(pose);
+            ShowScene(preview, startIdle: false, frameCamera: false);
             PlaybackPosition.Maximum = clip.Duration;
             PlaybackPosition.IsEnabled = true;
             UpdatePlaybackPosition(seconds);
-            if (running)
-            {
-                playbackTime.Restart();
-                CompositionTarget.Rendering += PlaybackTick;
-            }
-            UpdatePlaybackStatus(running ? "循环播放" : "已暂停");
+            RunPlaybackWhenVisible(running);
+            UpdatePlaybackStatus(running ? (loop ? "循环播放" : "单次播放") : "已暂停");
             UpdatePlaybackControls();
+            return true;
         }
-        catch (Exception ex)
-        {
-            StopPlayback();
-            PlaybackStatus.Text = "无法将动作应用到新装配 · " + ex.Message;
-        }
+        return false;
     }
     private void StopAnimation(object sender, RoutedEventArgs e)
     {
@@ -377,6 +491,7 @@ public partial class ModelPreview
             PlaybackPositionText.Text = "0.00 / 0.00 秒";
         }
         playbackTime.Reset();
+        resumePlaybackOnShow = false;
         renderClockOrigin = null;
         playbackClip = null;
         var wasAnimated = animatedGeometry != null;

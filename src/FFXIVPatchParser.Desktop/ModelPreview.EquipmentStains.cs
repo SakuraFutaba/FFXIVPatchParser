@@ -9,6 +9,7 @@ namespace FFXIVPatchParser.Desktop;
 public partial class ModelPreview
 {
     private Task<BitmapSource?>? dyeGlyph;
+    private readonly Dictionary<uint, Task<BitmapSource?>> filledDyeGlyphs = new();
 
     private CancellationTokenSource? itemDyeCancellation;
 
@@ -50,20 +51,29 @@ public partial class ModelPreview
     private void AddDyeControls(Grid sprite, GameCharacterPartOption part, Func<GameCharacterPartOption, Task>? standalone = null)
     {
         if (source is not { } game || part.DyeCount == 0) return;
-        dyeGlyph ??= Task.Run(() => game.ReadCharacterDyeGlyph() is { } glyph ? CreateBitmap(glyph, PixelFormats.Bgra32) : null);
-        for (int index = 0; index < Math.Min(2, (int)part.DyeCount); index++)
+        for (int index = 0; index < Math.Clamp((int)part.DyeCount, 1, 2); index++)
         {
             var channel = index;
             var current = channel == 0 ? part.Stain0Id : part.Stain1Id;
             var image = new Image { Width = 18, Height = 18 };
-            _ = SetSlotFrame(image, dyeGlyph);
+
             var selectedStain = current == 0 ? null : game.ListCharacterStains().FirstOrDefault(stain => stain.Id == current);
+            Task<BitmapSource?> glyph;
+            if (selectedStain == null) glyph = dyeGlyph ??= LoadGlyph(null);
+            else if (!filledDyeGlyphs.TryGetValue(selectedStain.Color, out glyph!))
+            {
+                var rgb = selectedStain.Color;
+                filledDyeGlyphs[rgb] = glyph = LoadGlyph(new GameRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+            }
+            _ = SetSlotFrame(image, glyph);
             var button = new Button
             {
                 Content = image, Width = 18, Height = 18, Padding = new Thickness(0), BorderThickness = new Thickness(0),
-                Background = selectedStain == null ? Brushes.Transparent : StainBrush(selectedStain), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = standalone == null ? new Thickness(0, channel * 16, 0, 0) : new Thickness(0, 0, (part.DyeCount - channel - 1) * 23, 0), ToolTip = $"选择染色区 {channel + 1}（{selectedStain?.Name ?? "原色"}）"
+                Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = standalone == null ? new Thickness(0, -2 + channel * 13, 1, 0) : new Thickness(0, 0, (part.DyeCount - channel - 1) * 23, 0), ToolTip = $"选择染色区 {channel + 1}（{selectedStain?.Name ?? "原色"}）"
             };
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            button.Template = new ControlTemplate(typeof(Button)) { VisualTree = presenter };
             button.Click += (_, e) =>
             {
                 e.Handled = true;
@@ -89,5 +99,8 @@ public partial class ModelPreview
             };
             sprite.Children.Add(button);
         }
+
+        Task<BitmapSource?> LoadGlyph(GameRgb? color) => Task.Run(() => game.ReadCharacterDyeGlyph(color) is { } texture
+            ? CreateBitmap(texture, PixelFormats.Bgra32) : null);
     }
 }

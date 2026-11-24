@@ -225,17 +225,21 @@ public partial class MapPreview
         EnvironmentHint.ToolTip = null;
     }
 
+    private const int SkySampleWidth = 64;
+    private static readonly float[] SkySampleDirections = Enumerable.Range(0, SkySampleWidth)
+        .Select(x => MathF.Cos(MathF.Tau * x / (SkySampleWidth - 1))).ToArray();
+
     private static BitmapSource SampleSky(GameSkyTexture texture, float seconds)
     {
-        const int width = 64, height = 64;
+        const int width = SkySampleWidth, height = 64;
         var pixels = new byte[width * height * 4];
         for (var y = 0; y < height; y++)
         {
             var elevation = MathF.Cos(MathF.PI * y / (height - 1));
+            var radius = MathF.Sin(MathF.PI * y / (height - 1));
             for (var x = 0; x < width; x++)
             {
-                var direction = MathF.Cos(MathF.Tau * x / (width - 1));
-                var color = texture.SampleExperimental(direction * MathF.Sin(MathF.PI * y / (height - 1)), elevation, seconds);
+                var color = texture.SampleExperimental(SkySampleDirections[x] * radius, elevation, seconds);
                 var index = (y * width + x) * 4;
                 pixels[index] = (byte)(255 * color.Z);
                 pixels[index + 1] = (byte)(255 * color.Y);
@@ -265,7 +269,7 @@ public partial class MapPreview
         var material = new EmissiveMaterial(brush); material.Freeze();
         if (EnvironmentSkyVisual.Content is GeometryModel3D existing)
         {
-            existing.Material = existing.BackMaterial = material;
+            existing.Material = material;
         }
         else
         {
@@ -286,7 +290,8 @@ public partial class MapPreview
                 foreach (var index in new[] { a, b, a + 1, a + 1, b, b + 1 }) mesh.TriangleIndices.Add(index);
             }
             mesh.Freeze();
-            EnvironmentSkyVisual.Content = new GeometryModel3D(mesh, material) { BackMaterial = material };
+            // 天空相机固定位于球心，三角形正面朝内。
+            EnvironmentSkyVisual.Content = new GeometryModel3D(mesh, material);
         }
         EnvironmentSkyViewport.Visibility = Visibility.Visible;
     }

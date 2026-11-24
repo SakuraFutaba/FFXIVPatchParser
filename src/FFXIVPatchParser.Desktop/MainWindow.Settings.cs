@@ -20,6 +20,7 @@ public partial class MainWindow
             if (Path.IsPathFullyQualified(saved)) configuredPatchDirectory = Path.GetFullPath(saved);
         }
         RefreshPathSettings();
+        ReadGodbertLibrarySetting();
     }
 
     private void RefreshPathSettings()
@@ -28,6 +29,10 @@ public partial class MainWindow
         try { GameDirectorySetting.Text = SqPackView.ConnectedGamePath ?? SqPackBrowser.RememberedGamePath() ?? ""; }
         catch (IOException ex) { SetStatus("无法读取游戏路径：" + ex.Message, true); }
         catch (UnauthorizedAccessException ex) { SetStatus("无法读取游戏路径：" + ex.Message, true); }
+    }
+
+    private void ReadGodbertLibrarySetting()
+    {
         try
         {
             GodbertLibrarySetting.Text = GodbertAnimationSettings.ReadDirectory() is { } directory

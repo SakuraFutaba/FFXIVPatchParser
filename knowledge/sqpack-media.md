@@ -118,6 +118,8 @@ ADD、RUN 和 COPY 写出的区间都参与筛选。只有从旧文件复制到�
 
 国服简中构建 `2026.11.03.0000.0000` 的妖星乱舞绝境战样本可从「地图 → 战斗时间线与特效资源」导入 ResLogger2 清单后打开，也可在 SqPack 文件系统按 AVFX 路径打开。读取从 `XFVA` 开头的反序标签和四字节对齐区块。调度器的最后一个 `Item`、时间线的最后一个 `Item` 以及发射器的最后一个 `ItPr` 保存各自的累积条目。用其中的启用标识、编号和起止时间串起调度器、时间线、点发射器和粒子。`TC1` 通过纹理索引连接 `Tex` 路径，实测部分样本使用 `TLst` 的第一项。标量关键帧的末尾 float 为值，另外两个 float 与曲线切线有关。 [AVFX 区块结构](https://github.com/xivdev/docs/blob/master/content/game-data/visual-effects/avfx-files.md) · [VFXEditor 纹理字段](https://github.com/0ceal0t/Dalamud-VFXEditor/blob/main/VFXEditor/Formats/AvfxFormat/Particle/Texture/AvfxParticleTextureColor1.cs)
 
+地图与独立窗口的点发射器预览按每次生成时的发射器帧号读取 `CrI` 间隔曲线。国服同批样本中，`z3oy_b0_g27c0c.avfx` 的一条曲线从第 0 帧的 1 变到第 8 帧的 2；`z3oy_b0_g08c0c.avfx` 还有第 15 帧为 0 的键。两条多键样本的发射器类型均为 5，验证了曲线数据布局。当前预览支持类型 0，仍缺少多键点发射器的画面对照。预览沿用整数帧步进，最短间隔取 1 帧，零值和小数在客户端的精确调度仍待核对。
+
 实测 `z3oy_b0_g04c0c.avfx` 可播放 5 条轨道，预览长度 96 帧。`z3oy_b0_g04t0c.avfx` 可播放 2 条轨道，共 116 帧。播放使用真实纹理、发射时间、寿命和可读取的位移、缩放、旋转、RGB 与 Alpha 曲线。当前以 60 帧／秒的时钟展示局部 XY 投影，使用线性或阶跃采样，执行常规、乘法、加法与滤色的预览混合。绑定到地图或角色、游戏原生混合与深度、完整粒子动力学、其他发射／粒子类型和运行时触发器仍待接入。 [读取实现](../src/FFXIVPatchParser/LocalGameSource.Avfx.cs) · [预览控件](../src/FFXIVPatchParser.Desktop/MapPreview.Avfx.cs)
 
 `z3oy_boss_gimmick04.tmb` 的无条件轨道中，两条 C012 分别在第 0 帧和第 28 帧引用上述两个 AVFX。打开 TMB 可按这两个真实触发帧播放 7 条已支持的粒子轨道。当前合成使用局部坐标原点，TMB 的目标挂点、变换、条件脚本及其他指令尚未应用。同一构建的 EXE 中已由 C012 命令表定位实例初始化与上下文回退分支，后续可继续确认不同目标怎样绑定。 [TMB 读取](../src/FFXIVPatchParser/LocalGameSource.TmbAvfx.cs) · [TMB 与 AVFX 客户端核对](client-runtime.md#tmb-命令与-avfx-实例)
@@ -130,7 +132,16 @@ ADD、RUN 和 COPY 写出的区间都参与筛选。只有从旧文件复制到�
 
 从「模型 → 按资源类型 → 武器」打开安忒亚·改时，独立物品预览按 IMC 子集找到 `vw0002.avfx`。点发射器的 `PrVT=5` 通过 `Data.MdNo` 选择内嵌 `Modl`，`VDrw` 每顶点 36 字节，`VIdx` 每三角形 6 字节。时间线的 `BdNo` 定位点绑定，`PrpS.BPID` 与武器 MDL 的 Element ID 匹配。此样本使用 `n_hara` 下的挂点 3、4，Y 偏移分别为 0.13751、0.51718。样本共读出 9 条模型粒子和 1 条面向镜头的纹理粒子轨道，离屏 WPF 验证光效进入模型画面，PAP 保持停止。切换到同模型的安忒亚时，IMC 不提供附加光效。 [AVFX 读取](../src/FFXIVPatchParser/LocalGameSource.Avfx.cs) · [装备光效与挂点](../src/FFXIVPatchParser/LocalGameSource.ItemEffects.cs) · [VFXEditor 顶点读法](https://github.com/0ceal0t/Dalamud-VFXEditor/blob/main/VFXEditor/Formats/AvfxFormat/Model/AvfxVertexes.cs)
 
+在同一构建的角色预览中，给 `c0101` 穿戴安忒亚·改，10 条轨道均能按 Element ID 关联武器，再通过 ATCH 接到角色骨骼。拔刀与收纳分别使用 `n_buki_r` 和 `j_buki_kosi_l`，预览使用当前 PAP 的角色骨矩阵，已有自身武器姿势时也应用该姿势。WPF 探针验证两个姿势的挂点变换不同，切换收刀时光效沿收纳位置淡出，约 0.25 秒后完成。该淡出时长是预览交互参数。这个检查只覆盖附加 AVFX，材质渲染中的自发光需用独立样本验证。 [角色装配](../src/FFXIVPatchParser/LocalGameSource.CharacterPreview.cs) · [角色光效](../src/FFXIVPatchParser.Desktop/ModelPreview.ItemEffects.cs)
+
+副手艾瓦拉克血十字盾·常风（Item #22005）使用 IMC 子集 2。`c0101` 拔盾时由 `n_buki_tate_l` 驱动，收盾时改用 `j_buki_sebo_l`。两次装备读取均解出 7 条引用 MDL Element 4 的轨道。防具入口已接到角色基础骨骼，头饰和上衣的附加骨仍待样本验证。
+
 当前独立预览沿用 WPF 的发光材质，按资源轨道更新透明度与局部变换。带透明顶点的模型将插值后的 Alpha 烘到贴图。混合、颜色取样和粒子生成采用近似，部分叠层会显出三角边界。武器收拔过渡、非静止骨骼挂点和角色装备上的光效仍待接入。 [独立物品光效渲染](../src/FFXIVPatchParser.Desktop/ModelPreview.ItemEffects.cs)
+
+同一国服版本给拉拉菲尔女性装备幻境魔导书·秘影（`Item #51007`），通过 `w1767/b0001` 的 IMC 读取 `vw0002.avfx`。粒子透明度包含 `Col.SclA`，简易粒子的图集需按帧分格。侧后方 150°、第 1799 帧的逐轨对照定位到 `fir_16_1v.atex` 所在四边形。它还要求扭曲纹理与调色板，直接绘制原料贴图时出现遮住背部的青色矩形。装备预览跳过这一组合、继续绘制其余 12 条轨道。同相机同帧与关闭特效的对照中，高色差像素从 40,733 降至 3,228。复合材质的原生效果仍需实现。[粒子解析](../src/FFXIVPatchParser/LocalGameSource.Avfx.cs) · [装备渲染](../src/FFXIVPatchParser.Desktop/ModelPreview.ItemEffects.cs)
+
+同一件书的第 0 号模型粒子启用了四个颜色纹理槽，分别引用纹理 6、1、8、12，选择 UV 组 0、1、3、2。只绘制首张纹理会丢失后续乘色与透明遮罩。离线模型预览读取四组顶点 UV、顶点 RGBA 和各槽的缩放、旋转、滚动曲线。曲线的 `BvPo=1` 表示末键后循环。国服中文样本在固定角色姿态和镜头下，从第 120 帧推进到第 240 帧，696×670 离屏画面中，正面有 537 个像素、侧后方 150° 有 1,639 个像素的最大通道差超过 16。此测量验证纹理持续变化；WPF 发光材质对场景的混合、随机 UV 值、扭曲和调色板仍与游戏渲染有差异。[上游纹理枚举](https://github.com/0ceal0t/Dalamud-VFXEditor/blob/49012104303caae373ac4b37b385a3affedca472/VFXEditor/Formats/AvfxFormat/Base/Enums.cs) · [曲线求值](https://github.com/0ceal0t/Dalamud-VFXEditor/blob/49012104303caae373ac4b37b385a3affedca472/VFXEditor/Formats/AvfxFormat/Curve/AvfxCurveEvaluator.cs)
+
 
 ## 待研究
 

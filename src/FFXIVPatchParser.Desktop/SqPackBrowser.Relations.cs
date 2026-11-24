@@ -307,7 +307,8 @@ public partial class SqPackBrowser
     {
         NavigationStarting?.Invoke();
         PageRequested?.Invoke(SqPackPage.Tables);
-        if (!await EnsureGameForNavigation() || game is not { } source) return;
+        if (!await EnsureGameForNavigation() || game is not { } source || TableSession == fileTableSession) return;
+        var session = TableSession;
         var name = source.SheetNames.FirstOrDefault(name => name.Equals(sheet, StringComparison.OrdinalIgnoreCase));
         if (name == null)
         {
@@ -325,6 +326,7 @@ public partial class SqPackBrowser
             var pageIndex = rowOffset / RowsPerPage;
             var page = await ReadTablePage(source, name, pageIndex * RowsPerPage, [], token);
             token.ThrowIfCancellationRequested();
+            if (session != TableSession) return "";
             if (columnPosition < -1 || columnPosition >= page.Columns.Count)
                 throw new ArgumentOutOfRangeException(nameof(columnPosition), $"本地 {name} 中找不到列 {columnPosition}。");
             targetRow = page.Rows.FirstOrDefault(row => row.Id == key)

@@ -2,8 +2,10 @@ namespace FFXIVPatchParser;
 
 public sealed partial class LocalGameSource
 {
-    private readonly record struct CharacterPartCacheKey(string Code, string Path, int Variant, int? Mask, GameCharacterColors Colors, byte First, byte Second);
+    private readonly record struct CharacterPartCacheKey(string Code, string Path, int Variant, int? Mask,
+        GameCharacterColors Colors, byte First, byte Second, GameFaceShape? Face);
     private Dictionary<CharacterPartCacheKey, GameModelPreview> previousCharacterParts = new();
+    private readonly LinkedList<(CharacterPartCacheKey Key, GameModelPreview Part)> recentAppearanceParts = new();
     private sealed record CharacterParts(string Equipment, string? Gloves = null, string Face = "f0001", string Hair = "h0001", string? Extra = null);
     private static readonly Dictionary<string, CharacterParts> CharacterSamples = new(StringComparer.Ordinal)
     {
@@ -110,16 +112,22 @@ public sealed partial class LocalGameSource
 
     public GameModelPreview ReadCharacterPreview(string code, GameCharacterColors colors,
         IReadOnlyList<GameCharacterPartOption> overrides, int materialVariant = 1, CancellationToken token = default,
-        string? godbertDirectory = null, bool sheathed = false, bool useStartingEquipment = true)
+        string? godbertDirectory = null, bool sheathed = false, bool useStartingEquipment = true,
+        GameFaceShape? faceShape = null, GameCharacterBoneShape? boneShape = null)
     {
         var parts = !useStartingEquipment ? [] : DefaultCharacterPaths(code, token).Select(path => (Slot: CharacterPartSlot(code, path) ?? Path.GetFileNameWithoutExtension(path).Split('_').Last(), Path: path)).ToList();
         var variants = new Dictionary<string, (int Material, int? Mask)>(StringComparer.Ordinal);
+        var equippedOptions = new Dictionary<string, GameCharacterPartOption>(StringComparer.Ordinal);
 
         if (useStartingEquipment && materialVariant == 1)
         {
             var starting = ReadStartingEquipment(code, token);
             foreach (var (slot, path) in parts)
-                if (starting.TryGetValue(path, out var option)) variants[slot] = CharacterPartVariant(option, token);
+                if (starting.TryGetValue(path, out var option))
+                {
+                    variants[slot] = CharacterPartVariant(option, token);
+                    equippedOptions[slot] = option;
+                }
         }
 
         var stains = new Dictionary<string, (byte First, byte Second)>();
@@ -133,12 +141,14 @@ public sealed partial class LocalGameSource
             else parts.Add((option.Slot, option.Path));
             stains[option.Slot] = (option.DyeCount >= 1 ? option.Stain0Id : (byte)0, option.DyeCount >= 2 ? option.Stain1Id : (byte)0);
             variants[option.Slot] = CharacterPartVariant(option, token);
+            equippedOptions[option.Slot] = option;
         }
         var materials = new List<GameModelMaterial>();
         var previousParts = Volatile.Read(ref previousCharacterParts);
         var currentParts = new Dictionary<CharacterPartCacheKey, GameModelPreview>();
         var meshes = new List<GameModelMesh>();
         var bones = new List<string>();
+        var effectPlacements = new List<GameEquippedItemEffect>();
         var warnings = new HashSet<string>(StringComparer.Ordinal);
         var textures = new Dictionary<string, GameTexture?>(StringComparer.Ordinal);
         var sharedMaterials = new Dictionary<(string Path, string Reference), GameModelMaterial>();
@@ -163,14 +173,22 @@ public sealed partial class LocalGameSource
         foreach (var (slot, path) in parts)
         {
             token.ThrowIfCancellationRequested();
+            var face = slot == "fac";
             var (variant, imcMask) = variants.GetValueOrDefault(slot, (path.StartsWith("chara/human/") ? 1 : materialVariant, null));
             var dye = stains.GetValueOrDefault(slot);
             GameModelMaterial Material(string reference)
                 => ReadModelMaterial(path, reference, variant, token, Texture, colors, dye == default ? sharedMaterials : null, dye);
-            var key = new CharacterPartCacheKey(code, path, variant, imcMask, colors, dye.First, dye.Second);
-            if (!currentParts.TryGetValue(key, out var part) && !previousParts.TryGetValue(key, out part))
+            var partColors = face ? colors : colors with
             {
-                part = ReadModelPreviewCore(path, variant, true, token, materialReader: Material, imcMask: imcMask, hideOptionalFaceFeatures: path.Contains("/face/", StringComparison.Ordinal));
+                LeftEye = null, Lip = null, FacePaintColor = null, FacePaintMask = null, FacePaintOpacity = 255, Tattoo = null
+            };
+            var key = new CharacterPartCacheKey(code, path, variant, imcMask, partColors, dye.First, dye.Second, face ? faceShape : null);
+            if (!currentParts.TryGetValue(key, out var part) && !previousParts.TryGetValue(key, out part) &&
+                !TryGetRecentAppearancePart(key, out part))
+            {
+                part = ReadModelPreviewCore(path, variant, true, token, materialReader: Material, imcMask: imcMask,
+                    hideOptionalFaceFeatures: face, faceShape: face ? faceShape : null);
+                if (face) part = PrepareFaceProjection(part, colors, token);
                 if (AccessorySlots.Contains(slot) || EquipmentSlots.Contains(slot))
                 {
                     var wearable = (AccessorySlots.Contains(slot) ? AccessoryPartPath : EquipmentPartPath).Match(path);
@@ -180,15 +198,17 @@ public sealed partial class LocalGameSource
                 }
             }
             currentParts[key] = part;
+            if (slot is "fac" or "hir") RememberAppearancePart(key, part);
+            ModelAnimationClip? weaponPose = null;
             if (slot is "weapon" or "offhand")
-                part = ApplyWeaponIdlePose(part, godbertDirectory, sheathed, token, warnings);
-            var face = path.Contains("/face/", StringComparison.Ordinal);
+                part = ApplyWeaponIdlePose(part, godbertDirectory, sheathed, token, warnings, out weaponPose);
             var partBones = slot is "met" or "top"
                 ? ResolveEquipmentBoneNames(code, slot, path, part.BoneNames, godbertDirectory, token, warnings)
                 : part.BoneNames.Select(name => face ? "face/" + name : name);
             var map = partBones.Select(Bone).ToArray();
             var offset = materials.Count;
             materials.AddRange(part.Materials);
+            var leftIrisMaterials = new Dictionary<int, int>();
             warnings.UnionWith(part.Warnings);
             var headAttachment = path.Contains("/hair/") || path.Contains("/zear/");
             var attachment = slot switch { "weapon" => sheathed ? "j_kosi" : "n_buki_r", "offhand" => sheathed ? "j_sebo_b" : "n_buki_l", _ => null };
@@ -202,6 +222,12 @@ public sealed partial class LocalGameSource
             }
             var weaponGrip = attachment == null ? (System.Numerics.Matrix4x4?)null
                 : offsetTransform * ReadWeaponGrip(code, attachment, godbertDirectory, token);
+            if (equippedOptions.GetValueOrDefault(slot) is { ImcSubset: not null } equipped && IsItemEffectModel(equipped.Path))
+            {
+                var effectAttachment = attachment != null && weaponGrip is { } reference
+                    ? new GameEffectAttachment(attachment, offsetTransform, reference) : null;
+                effectPlacements.Add(new(code, equipped, sheathed && effectAttachment != null, effectAttachment, weaponPose));
+            }
             foreach (var mesh in part.Meshes)
             {
                 int[][] indices;
@@ -225,13 +251,73 @@ public sealed partial class LocalGameSource
                 }
                 else
                     indices = mesh.BoneIndices.Select(vertex => vertex.Select(index => map[index]).ToArray()).ToArray();
-                meshes.Add(mesh with { Positions = positions, Normals = normals, MaterialIndex = mesh.MaterialIndex + offset, BoneIndices = indices, BoneWeights = weights });
+                var assembled = mesh with { Positions = positions, Normals = normals, MaterialIndex = mesh.MaterialIndex + offset, BoneIndices = indices, BoneWeights = weights };
+                if (face && part.Materials[mesh.MaterialIndex] is { ShaderPackage: "iris.shpk", CharacterTint: { } tint } iris)
+                {
+                    var left = new List<int>();
+                    var right = new List<int>();
+                    for (var i = 0; i < mesh.TriangleIndices.Length; i += 3)
+                    {
+                        var a = mesh.TriangleIndices[i];
+                        var b = mesh.TriangleIndices[i + 1];
+                        var c = mesh.TriangleIndices[i + 2];
+                        var side = positions[a].X + positions[b].X + positions[c].X > 0 ? left : right;
+                        side.Add(a); side.Add(b); side.Add(c);
+                    }
+                    if (left.Count > 0)
+                    {
+                        if (!leftIrisMaterials.TryGetValue(mesh.MaterialIndex, out var index))
+                        {
+                            leftIrisMaterials[mesh.MaterialIndex] = index = materials.Count;
+                            materials.Add(RenderCharacterTint(iris with { LeftIris = true }, tint, colors, token));
+                        }
+                        meshes.Add(assembled with { MaterialIndex = index, TriangleIndices = left.ToArray() });
+                    }
+                    if (right.Count > 0) meshes.Add(assembled with { TriangleIndices = right.ToArray() });
+                }
+                else meshes.Add(assembled);
             }
         }
         warnings.Add("同体型组合；头发与独立耳部件随头骨运动。");
         token.ThrowIfCancellationRequested();
         Volatile.Write(ref previousCharacterParts, currentParts);
-        return new("character:" + code, meshes, materials, bones, warnings.ToArray()) { FaceModelPath = parts.First(p => p.Slot == "fac").Path };
+        return new("character:" + code, meshes, materials, bones, warnings.ToArray())
+        {
+            FaceModelPath = parts.First(p => p.Slot == "fac").Path,
+            EquippedItemEffects = effectPlacements,
+            CharacterBoneShape = boneShape
+        };
+    }
+
+    private bool TryGetRecentAppearancePart(CharacterPartCacheKey key,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out GameModelPreview? preview)
+    {
+        lock (recentAppearanceParts)
+        {
+            for (var node = recentAppearanceParts.First; node != null; node = node.Next)
+            {
+                if (node.Value.Key != key) continue;
+                preview = node.Value.Part;
+                return true;
+            }
+        }
+        preview = null;
+        return false;
+    }
+
+    private void RememberAppearancePart(CharacterPartCacheKey key, GameModelPreview preview)
+    {
+        lock (recentAppearanceParts)
+        {
+            for (var node = recentAppearanceParts.First; node != null; node = node.Next)
+            {
+                if (node.Value.Key != key) continue;
+                recentAppearanceParts.Remove(node);
+                break;
+            }
+            recentAppearanceParts.AddFirst((key, preview));
+            if (recentAppearanceParts.Count > 6) recentAppearanceParts.RemoveLast();
+        }
     }
 
     private bool IsCharacterPartForBody(string code, GameCharacterPartOption option)
@@ -252,8 +338,9 @@ public sealed partial class LocalGameSource
     }
 
     private GameModelPreview ApplyWeaponIdlePose(GameModelPreview part, string? decoder, bool sheathed,
-        CancellationToken token, HashSet<string> warnings)
+        CancellationToken token, HashSet<string> warnings, out ModelAnimationClip? weaponPose)
     {
+        weaponPose = null;
         if (string.IsNullOrWhiteSpace(decoder)) return part;
         var owner = AnimationOwner(part.Path);
         var pap = owner + "/animation/a0001/wp_common/resident/weapon.pap";
@@ -287,6 +374,7 @@ public sealed partial class LocalGameSource
                 }
                 return mesh with { Positions = positions[i], Normals = normals };
             }).ToArray();
+            weaponPose = clip with { Frames = [clip.Frames[0]] };
             return part with { Meshes = meshes };
         }
         catch (Exception ex) when (ex is NotSupportedException or IOException or InvalidDataException or InvalidOperationException or TimeoutException)

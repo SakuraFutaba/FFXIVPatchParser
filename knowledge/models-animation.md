@@ -305,3 +305,23 @@ NPC 名称取自 `ENpcResident`，对应同行 ID 的 `ENpcBase`。预览筛选�
 ### 玩家角色的初始站姿
 
 国服简中构建 `2026.11.03.0000.0000` 实测，依次将 `c0101` 至 `c1801` 的体型代码代入 `chara/human/{体型}/animation/a0001/bt_common/emote/pose01_loop.pap`，用 `ReadAnimationMetadata` 读取本地 SqPack。18 个文件均只有槽 0，槽名均为 `cbem_pose01_2lp`。自选角色预览按当前体型加载这份 PAP，动作列表也将它置顶。NPC 预览仍使用其待机动作。[动作路径解析](../src/FFXIVPatchParser/LocalGameSource.Animations.cs)
+
+国服简体中文构建 `2026.11.03.0000.0000` 实测，打开 `chara/demihuman/d1049/obj/equipment/e0001/model/d1049e0001_top.mdl` 时，默认动作解析器选中同属主的 `animation/a0001/bt_common/resident/idle.pap`。读取 PAP 得到唯一动作槽 0（`cbnm_id0`），以 60 Hz 对该模型烘焙得到 200 帧。亚人优先使用此待机路径，缺少时继续查找同目录的 `demihuman.pap`。见[默认动作解析](../src/FFXIVPatchParser/LocalGameSource.Animations.cs)。
+
+### 地图预览中的陆行鸟骑乘
+
+国服简中构建 `2026.11.03.0000.0000` 中，Mount #1「专属陆行鸟」对应 ModelChara #1，模型属主为 `d0001`。在该属主的 `a0001/bt_common/resident/mount.pap` 中，分别选取 `cbnm_id0` 和 `cbnm_02f_lp0`，再用中原之民男性 `c0101` 的 `a0001/mt_d0001/resident/mount01.pap` 选取 `cbnm_mt_id0` 和 `cbnm_mt_02f_lp0`。使用 Godbert 解码库以 60 Hz 烘焙，前一对待机槽各得到 140 帧，后一对前进槽各得到 45 帧。专属陆行鸟骨架含 `n_mount` 和 `n_mount_second`。地图预览把骑手放在第一根挂点骨骼上，通过该骨骼的模型空间绑定矩阵与当前帧蒙皮矩阵恢复其姿势。见[地图骑乘预览](../src/FFXIVPatchParser.Desktop/MapPreview.Rider.cs)和[模型空间骨骼变换](../src/FFXIVPatchParser/LocalGameSource.Havok.cs)。
+
+国服简中构建 `2026.11.03.0000.0000` 的 Mount 表共 451 行，其中 434 行引用 ModelChara，合计 220 个模型属主。按 Mount 行去重，逐一读取本体和中原之民男性骑手（c0101）的已知 resident PAP，本体有 434 行找到待机槽 `cbnm_id0`，432 行找到前进槽 `cbnm_02f_lp0`。骑手分别有 429 行找到 `cbnm_mt_id0`、395 行找到 `cbnm_mt_02f_lp0`。以 Godbert 60 Hz 对标准槽的 1,016 个不同模型、PAP 与槽组合实际烘焙，全部产生非零帧。按属主去重，本体待机、前进分别成功 220、219 个，骑手待机、前进分别成功 218、205 个。这些数字统计槽名命中，其他属主、槽名或共享资源仍可能提供动作。骑手包名随属主变化，例如 Mount #263 的 m0722 使用 `resident/mount.pap`，m0685 的 `resident/mount01.pap` 则同时包含上述两个骑手槽。
+
+再按地图预览实际使用的模型、IMC 变体、亚人组装和 PAP 查找顺序逐行验证，1,690 个已有槽均能完成烘焙、骨骼绑定和首帧蒙皮。395 行有完整的四个动作槽，另外 39 行共缺 46 个槽，全都缺骑手前进槽，其中 5 行也缺骑手待机、2 行也缺坐骑前进。单独检查 593 个独立的坐骑动作首帧，均能读取有限的 `n_mount` 挂点矩阵。验证范围为默认 c0101 骑手和标准待机、前进槽。见[地图动作加载顺序](../src/FFXIVPatchParser.Desktop/MapPreview.Rider.cs)。
+
+在 c0101 的 `bt_common/event_base` 目录，`event_base_fly_mount_d0001_id0.pap` 内槽名为 `cbfm_base_fly_mount_d0001_id0`，`event_base_wed_mount_d0001_f.pap` 内槽名为 `cbfm_base_wed_mount_d0001_f`。两者均与普通骑乘循环的槽名不同。另在同一角色的 `bt_common/mount_sp/d0002/mon_sp004.pap` 读取到零个动作槽。表引用可确认对应技能：MountAction #23、#54 分别列出 Action #7621、#26232「魔导加农散弹炮」，两行的结束动画均指向 ActionTimeline #5343（`mount_sp/d0002/mon_sp004`），其中 #7621 的命中动画指向 #5345。
+
+同一构建用 Godbert 以 60 Hz 解码，默认角色在 `bt_common/resident/move_a.pap` 的 `cbnm_jump_1/2/3` 分别得到 7、58、29 帧，陆行鸟在 `bt_common/resident/mount.pap` 对应槽得到 7、58、30 帧。坐骑的 `cbnm_fmt_takeoff` 得到 70 帧，双方的 `cbnm_fmt_id0` 与 `cbnm_fmt_02f_lp0` 分别为 149、120 帧。模型视口按空格依次播放可用的跳跃阶段。地图按起飞、空中待机或前进、触地状态选动作，缺少专用动作槽时使用已有姿势。 [地图动作](../src/FFXIVPatchParser.Desktop/MapPreview.Rider.cs) · [模型跳跃](../src/FFXIVPatchParser/LocalGameSource.Animations.cs)
+
+### 捏脸模型的形态与可选面部特征
+
+国服简中构建 `2026.11.03.0000.0000` 中，读取 `c1201` 与 `c0201` 的 `f0001` 面部 MDL，选择 LOD 0，再按形态表的网格起始索引找到对应网格。每条替换记录给出网格索引缓冲区中的位置和替换顶点编号。预览按原顶点累计各形态的位置、法线和纹理坐标差值，同一形态内重复引用同一原顶点只累计一次。见[模型读取](../src/FFXIVPatchParser/LocalGameSource.Models.cs)和[面部形态实现](../src/FFXIVPatchParser/LocalGameSource.FaceShapes.cs)。
+
+将眉、颌、眼、口、鼻及模型可用的附加形态由基础形态切至第一组替换，并开启虹膜形态，两份模型分别有 1,553 和 623 个顶点位置变化。另将七项面部特征全部开启，两份面部模型的绘制索引分别从 11,004 增至 13,647、从 10,818 增至 12,186。以上为离线几何实测；各形态与游戏选项的顺序尚待逐项画面对照。

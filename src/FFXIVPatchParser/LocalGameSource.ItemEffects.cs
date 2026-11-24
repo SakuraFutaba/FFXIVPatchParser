@@ -1,23 +1,43 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Text;
 using Lumina.Data.Parsing;
 using Lumina.Data.Structs;
 
 namespace FFXIVPatchParser;
 
-public sealed record GameItemEffect(string Path, AvfxPreview Preview);
+public sealed record AvfxUvSampling(Vector2[][] Coordinates, byte[] VertexBgra);
+
+public sealed record GameEffectAttachment(string Bone, Matrix4x4 Offset, Matrix4x4 Reference);
+
+public sealed record GameEquippedItemEffect(string CharacterCode, GameCharacterPartOption Option, bool Sheathed,
+    GameEffectAttachment? WeaponAttachment, ModelAnimationClip? WeaponPose);
+
+public sealed record GameItemEffect(string Path, AvfxPreview Preview)
+{
+    public IReadOnlyDictionary<int, GameEffectAttachment> Attachments { get; init; } = new Dictionary<int, GameEffectAttachment>();
+}
 
 public sealed partial class LocalGameSource
 {
     private static readonly GameTexture SolidAvfxTexture = new("", 1, 1, [255, 255, 255, 255]);
-    private sealed record AvfxEmbeddedModel(GameModelMesh Mesh, byte[] Alpha);
+    private sealed record AvfxEmbeddedModel(GameModelMesh Mesh, byte[] Rgba, Vector2[][] UvSets);
 
-    public GameItemEffect? ReadItemEffect(GameCharacterPartOption option, CancellationToken token = default)
+    private static bool IsItemEffectModel(string path) => path.StartsWith("chara/weapon/", StringComparison.Ordinal)
+        || path.StartsWith("chara/accessory/", StringComparison.Ordinal) || path.StartsWith("chara/equipment/", StringComparison.Ordinal);
+
+    public GameItemEffect? ReadItemEffect(GameCharacterPartOption option, CancellationToken token = default) =>
+        ReadItemEffect(option, null, null, token);
+
+    public GameItemEffect? ReadEquippedItemEffect(GameEquippedItemEffect equipped, string? decoder, CancellationToken token = default) =>
+        ReadItemEffect(equipped.Option, equipped, decoder, token);
+
+    private GameItemEffect? ReadItemEffect(GameCharacterPartOption option, GameEquippedItemEffect? equipped,
+        string? decoder, CancellationToken token)
     {
-        if (option.ImcSubset is not { } subset) return null;
+        if (option.ImcSubset is not { } subset || !IsItemEffectModel(option.Path)) return null;
         var weapon = option.Path.StartsWith("chara/weapon/", StringComparison.Ordinal);
         var accessory = option.Path.StartsWith("chara/accessory/", StringComparison.Ordinal);
-        if (!weapon && !accessory && !option.Path.StartsWith("chara/equipment/", StringComparison.Ordinal)) return null;
         var variant = ReadModelImcChange(option.Path, subset, !weapon, token);
         if (variant is not { VfxId: > 0 } change) return null;
         var id = change.VfxId;
@@ -30,11 +50,31 @@ public sealed partial class LocalGameSource
             token.ThrowIfCancellationRequested();
             if (!game.FileExists(path)) return null;
         }
-        var anchors = ReadItemAnchors(option.Path, token);
-        return new(path, ReadAvfxPreview(path, anchors, token));
+        var anchors = new Dictionary<int, Matrix4x4>();
+        var attachments = new Dictionary<int, GameEffectAttachment>();
+        foreach (var (element, bone, offset) in ReadItemAnchors(option.Path, token))
+        {
+            if (equipped?.WeaponAttachment is { } attachment)
+            {
+                var ownBone = equipped.WeaponPose?.GetBoneTransform(bone, 0);
+                if (ownBone == null && bone is not ("n_hara" or "n_root")) continue;
+                anchors.TryAdd(element, offset * (ownBone ?? Matrix4x4.Identity));
+                attachments.TryAdd(element, attachment);
+            }
+            else if (equipped != null && !string.IsNullOrWhiteSpace(decoder))
+            {
+                Matrix4x4 reference;
+                try { reference = ReadWeaponGrip(equipped.CharacterCode, bone, decoder, token); }
+                catch (NotSupportedException) { continue; }
+                anchors.TryAdd(element, offset);
+                attachments.TryAdd(element, new(bone, Matrix4x4.Identity, reference));
+            }
+            else if (bone is "n_hara" or "n_root") anchors.TryAdd(element, offset);
+        }
+        return new(path, ReadAvfxPreview(path, anchors, token)) { Attachments = attachments };
     }
 
-    private Dictionary<int, Matrix4x4> ReadItemAnchors(string path, CancellationToken token)
+    private List<(int Id, string Bone, Matrix4x4 Offset)> ReadItemAnchors(string path, CancellationToken token)
     {
         var model = ReadModelFile(path, token);
         using var reader = model.Reader;
@@ -45,7 +85,7 @@ public sealed partial class LocalGameSource
         if (stringsLength > 16 * 1024 * 1024) throw new InvalidDataException("模型字符串表过大。");
         var strings = reader.ReadBytes((int)stringsLength);
         var modelHeader = reader.ReadStructure<MdlStructs.ModelHeader>();
-        var anchors = new Dictionary<int, Matrix4x4>();
+        var anchors = new List<(int, string, Matrix4x4)>();
         for (var i = 0; i < modelHeader.ElementIdCount; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -54,23 +94,26 @@ public sealed partial class LocalGameSource
             var position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
             var rotation = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()) * (MathF.PI / 180);
             if (bone >= strings.Length || !Finite(position) || !Finite(rotation)) continue;
-            // 独立武器的 n_hara 处于模型原点。其他骨骼需取得对应的武器姿势。
-            if (!strings.AsSpan((int)bone).StartsWith("n_hara\0"u8) &&
-                !strings.AsSpan((int)bone).StartsWith("n_root\0"u8)) continue;
-            anchors.TryAdd(id, RotationMatrix(rotation) * Matrix4x4.CreateTranslation(position));
+            var name = strings.AsSpan((int)bone);
+            var end = name.IndexOf((byte)0);
+            if (end <= 0) continue;
+            anchors.Add((id, Encoding.UTF8.GetString(name[..end]), RotationMatrix(rotation) * Matrix4x4.CreateTranslation(position)));
         }
         return anchors;
     }
 
-    private static bool TryAvfxItemAnchor(AvfxChunk[][] binders, int index, IReadOnlyDictionary<int, Matrix4x4> anchors, out Matrix4x4 result)
+    private static bool TryAvfxItemAnchor(AvfxChunk[][] binders, int index, IReadOnlyDictionary<int, Matrix4x4> anchors,
+        out Matrix4x4 result, out int? anchorId)
     {
         result = Matrix4x4.Identity;
+        anchorId = null;
         if ((uint)index >= binders.Length || AvfxInt(binders[index], "BnVr", -1) != 0) return false;
         var properties = ReadAvfxChunks(AvfxData(binders[index], "PrpS"));
         var type = AvfxInt(properties, "BPTP", -1);
-        if (type == 3 && AvfxInt(properties, "BPT", -1) == 0)
-            return anchors.TryGetValue(AvfxInt(properties, "BPID", -1), out result);
-        return false;
+        var id = AvfxInt(properties, "BPID", -1);
+        if (type != 3 || AvfxInt(properties, "BPT", -1) != 0 || !anchors.TryGetValue(id, out result)) return false;
+        anchorId = id;
+        return true;
     }
 
     private static AvfxEmbeddedModel? ReadEmbeddedAvfxModel(ReadOnlyMemory<byte> data)
@@ -83,16 +126,22 @@ public sealed partial class LocalGameSource
             vertices.Length / stride is < 3 or > 32768 || indices.Length is < 6 or > 393216) return null;
         var positions = new Vector3[vertices.Length / stride];
         var texcoords = new Vector2[positions.Length];
-        var alpha = new byte[positions.Length];
+        var uvSets = new[] { texcoords, new Vector2[positions.Length], new Vector2[positions.Length], new Vector2[positions.Length] };
+        var rgba = new byte[positions.Length * 4];
         for (var i = 0; i < positions.Length; i++)
         {
             var vertex = vertices.Slice(i * stride, stride);
             var position = new Vector3(AvfxHalf(vertex), AvfxHalf(vertex[2..]), AvfxHalf(vertex[4..]));
-            var texcoord = new Vector2(AvfxHalf(vertex[20..]), AvfxHalf(vertex[22..]));
-            if (!Finite(position) || !float.IsFinite(texcoord.X) || !float.IsFinite(texcoord.Y)) return null;
+            if (!Finite(position)) return null;
+            for (var set = 0; set < uvSets.Length; set++)
+            {
+                var offset = 20 + set * 4;
+                var uv = new Vector2(AvfxHalf(vertex[offset..]), AvfxHalf(vertex[(offset + 2)..]));
+                if (!float.IsFinite(uv.X) || !float.IsFinite(uv.Y)) return null;
+                uvSets[set][i] = uv + new Vector2(.5f);
+            }
             positions[i] = position;
-            texcoords[i] = texcoord + new Vector2(.5f);
-            alpha[i] = vertex[19];
+            vertex.Slice(16, 4).CopyTo(rgba.AsSpan(i * 4));
         }
         var triangles = new int[indices.Length / 2];
         for (var i = 0; i < triangles.Length; i++)
@@ -101,21 +150,24 @@ public sealed partial class LocalGameSource
             if (index >= positions.Length) return null;
             triangles[i] = index;
         }
-        return new(new GameModelMesh(positions, triangles) { TextureCoordinates = texcoords }, alpha);
+        return new(new GameModelMesh(positions, triangles) { TextureCoordinates = texcoords }, rgba, uvSets);
     }
 
     // WPF 网格不能直接传顶点 Alpha。为三角形分配独立贴图区域，保留插值后的透明度。
-    private static (GameModelMesh Mesh, GameTexture Texture) BakeAvfxVertexAlpha(
-        AvfxEmbeddedModel model, GameTexture texture, CancellationToken token)
+    private static (GameModelMesh Mesh, GameTexture Texture, AvfxUvSampling? Sampling) BakeAvfxVertexAlpha(
+        AvfxEmbeddedModel model, GameTexture texture, bool animatedUv, CancellationToken token, bool titleModel = false)
     {
-        const int tile = 10;
-        const int inner = 5;
         var source = model.Mesh;
         var count = source.TriangleIndices.Length / 3;
+        var tile = count <= 64 && animatedUv ? 56 : 10;
+        // 小型光效模型铺满标题画面，为静态图保留细节，滚动 UV 还需控制逐帧采样量。
+        if (titleModel && count <= 128) tile = animatedUv ? 32 : 96;
+        var inner = tile - 5;
         var columns = (int)Math.Ceiling(Math.Sqrt(count));
         var width = columns * tile;
         var height = (count + columns - 1) / columns * tile;
         var pixels = new byte[width * height * 4];
+        var sampling = animatedUv ? new AvfxUvSampling(model.UvSets.Select(set => set == model.UvSets[0] || !set.AsSpan().SequenceEqual(model.UvSets[0]) ? new Vector2[width * height] : Array.Empty<Vector2>()).ToArray(), new byte[pixels.Length]) : null;
         var positions = new Vector3[count * 3];
         var uv = new Vector2[positions.Length];
         var indices = new int[positions.Length];
@@ -151,12 +203,27 @@ public sealed partial class LocalGameSource
                 var ty = (int)(Math.Clamp(sample.Y, 0, 1) * (texture.Height - 1) + .5f);
                 var offset = (ty * texture.Width + tx) * 4;
                 var pixel = ((y0 + y) * width + x0 + x) * 4;
-                texture.Bgra32.AsSpan(offset, 3).CopyTo(pixels.AsSpan(pixel, 3));
-                var alpha = wa * model.Alpha[a] + wb * model.Alpha[b] + wc * model.Alpha[c];
-                pixels[pixel + 3] = (byte)Math.Clamp(MathF.Round(texture.Bgra32[offset + 3] * alpha / 255), 0, 255);
+                if (sampling != null)
+                {
+                    sampling.Coordinates[0][pixel / 4] = sample;
+                    for (var set = 1; set < sampling.Coordinates.Length; set++)
+                    {
+                        if (sampling.Coordinates[set].Length == 0) continue;
+                        var coords = model.UvSets[set];
+                        sampling.Coordinates[set][pixel / 4] = wa * coords[a] + wb * coords[b] + wc * coords[c];
+                    }
+                }
+                for (var channel = 0; channel < 4; channel++)
+                {
+                    var sourceChannel = channel == 3 ? 3 : 2 - channel;
+                    var value = wa * model.Rgba[a * 4 + sourceChannel] + wb * model.Rgba[b * 4 + sourceChannel]
+                        + wc * model.Rgba[c * 4 + sourceChannel];
+                    if (sampling != null) sampling.VertexBgra[pixel + channel] = (byte)Math.Clamp(MathF.Round(value), 0, 255);
+                    pixels[pixel + channel] = (byte)Math.Clamp(MathF.Round(texture.Bgra32[offset + channel] * value / 255), 0, 255);
+                }
             }
         }
-        return (new(positions, indices) { TextureCoordinates = uv }, new(texture.Path, width, height, pixels));
+        return (new(positions, indices) { TextureCoordinates = uv }, new(texture.Path, width, height, pixels), sampling);
     }
 
     private static float AvfxHalf(ReadOnlySpan<byte> data) =>

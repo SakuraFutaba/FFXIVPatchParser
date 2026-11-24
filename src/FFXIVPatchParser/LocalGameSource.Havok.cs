@@ -9,6 +9,15 @@ namespace FFXIVPatchParser;
 public sealed record ModelAnimationClip(string ModelPath, string PapPath, int Slot, float Duration,
     float FramesPerSecond, string[] BoneNames, Matrix4x4[][] Frames)
 {
+    internal Matrix4x4[]? ModelBindPose { get; init; }
+
+    public Matrix4x4? GetBoneTransform(string name, int frame)
+    {
+        var index = Array.IndexOf(BoneNames, name);
+        if (ModelBindPose == null || (uint)index >= ModelBindPose.Length) return null;
+        return ModelBindPose[index] * Frames[frame][index];
+    }
+
     public bool IsFaceAnimation { get; init; }
     public string? FaceLayerStatus { get; init; }
     internal int[]? ReferenceParents { get; init; }
@@ -183,7 +192,7 @@ public sealed partial class LocalGameSource
         var names = new string[bones]; var parents = new int[bones]; var reference = new Matrix4x4[bones];
         for (var b = 0; b < bones; b++) { names[b] = reader.ReadString(); parents[b] = reader.ReadInt32(); reference[b] = ReadHavokTransform(reader); }
         var inverse = new Matrix4x4[bones];
-        var bindPose = referenceOnly ? new Matrix4x4[bones] : null;
+        var bindPose = new Matrix4x4[bones];
         for (var b = 0; b < bones; b++)
         {
             var global = reference[b]; var parent = parents[b]; var visited = 0;
@@ -192,10 +201,10 @@ public sealed partial class LocalGameSource
                 if (parent >= bones || ++visited > bones) throw new InvalidDataException("骨架父子层级无效。");
                 global *= reference[parent]; parent = parents[parent];
             }
-            if (bindPose != null) bindPose[b] = global;
+            bindPose[b] = global;
             if (!Matrix4x4.Invert(global, out inverse[b])) throw new InvalidDataException("骨架绑定矩阵不可逆。");
         }
-        if (bindPose != null) return new(modelPath, "", 0, 1, 1, names, [bindPose]) { ReferenceParents = parents };
+        if (referenceOnly) return new(modelPath, "", 0, 1, 1, names, [bindPose]) { ReferenceParents = parents };
         if (sharedTarget != null && (!names.SequenceEqual(sharedTarget.BoneNames) || !parents.SequenceEqual(sharedTarget.ReferenceParents!)))
             throw new NotSupportedException("共享待机动作与当前角色的骨骼顺序或层级不匹配。");
         var attachment = Matrix4x4.Identity;
@@ -261,7 +270,7 @@ public sealed partial class LocalGameSource
                 result[f][b] = baseSkeleton == null ? delta : toLocal * delta * attachment;
             }
         }
-        return new(modelPath, papPath, slot, duration, fps, names, result) { IsFaceAnimation = baseSkeleton != null };
+        return new(modelPath, papPath, slot, duration, fps, names, result) { IsFaceAnimation = baseSkeleton != null, ModelBindPose = baseSkeleton == null ? sharedBind ?? bindPose : null };
         }
         finally
         {

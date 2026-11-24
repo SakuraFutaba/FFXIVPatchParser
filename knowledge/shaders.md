@@ -44,6 +44,8 @@ Penumbra 的 `ProcessCharacterNormalOperation` 也读取法线蓝色作为角色
 
 模型和地图共用 UV 遮罩裁切。模型预览中，新顶点保存原三角形的重心坐标，播放动作时先蒙皮原顶点，再更新裁切边界。希瓦样本由 23,386 增至 26,425 个顶点，完整覆盖的三角形直接复用。`m0001` 的法线蓝色全为 255，修复前后离屏图逐像素一致。发丝轮廓仍用 64 格遮罩近似，半透明区域受 WPF 混合限制。 [预览裁切与重心映射](../src/FFXIVPatchParser.Desktop/PreviewAlphaGeometry.cs) · [模型预览](../src/FFXIVPatchParser.Desktop/ModelPreview.xaml.cs)
 
+同一构建打开树妖 `m0027b0001.mdl`，叶片材质 `b` 的 3,549 个顶点经 64 格遮罩裁切生成 1,546,175 个顶点和 543,388 个三角面，单次裁切约 931 毫秒。动画网格的裁切顶点数超过预算时保留原网格，并用全分辨率透明纹理应用阈值。同一材质保留 3,549 个顶点、1,183 个三角面，准备耗时 30–37 毫秒，其他两个遮罩材质仍用裁切。回退网格中重叠细叶的深度遮挡可能与游戏不同。以上是网格准备时间，桌面呈现帧率需单独测量。[顶点预算与回退](../src/FFXIVPatchParser.Desktop/PreviewAlphaGeometry.cs)
+
 ## 预览与游戏渲染
 
 WPF 的 `GeometryModel3D` 提供漫反射、高光和自发光材质。`ShaderEffect` 提供单个 PS 2.0 或 PS 3.0 像素程序作为位图效果，无法挂接本地包的 DX11 顶点程序或 Shader Model 5 像素程序。 [Microsoft WPF 三维材质](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/3-d-graphics-overview) · [Microsoft WPF ShaderEffect](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.effects.shadereffect)
@@ -95,3 +97,41 @@ WPF 的 `GeometryModel3D` 提供漫反射、高光和自发光材质。`ShaderEf
 桌面预览保留了 `_d` 原图的 512 × 1,024 分辨率供单独查看，三维视口使用的合成基色为 1,024 × 2,048。同坐标对照时，两个结果的 RGB 与透明度均逐像素一致。
 
 国服简中 7.58（`2026.11.03.0000.0000`）中，通过 `ReadModelPreview` 打开 `d1009e0001_top.mdl` 的变体 1，选 `mt_d1009e0001_top_a.mtrl`。材质使用 `characterlegacy.shpk`，四个采样器分别绑定漫反射 `_d`、法线 `_n`、遮罩 `_s` 与色表索引 `id_16.tex`。32 行色表的漫反射 RGB 均为 (1,1,1)，法线蓝通道恒为 255。逐像素统计，原漫反射 RGB 均值为 (86.07,81.44,55.22)，遮罩蓝通道均值为 21.89。旧版将遮罩蓝通道作为遮蔽系数乘入基色，输出均值降至 (8.65,8.27,5.55)。保留色表、漫反射和法线透明度组合，移除基色中的遮蔽后，输出均值与原漫反射一致。这些数值度量的是光照前的预览图。Penumbra 的导出实现也标记了将遮蔽改为独立材质属性的待办。[项目合成实现](../src/FFXIVPatchParser/LocalGameSource.CharacterSurface.cs) · [Penumbra 材质导出](https://github.com/xivdev/Penumbra/blob/testing/Penumbra/Import/Models/Export/MaterialExporter.cs#L54-L76)
+
+## 静态地图遮罩与贴地查询
+
+国服中文客户端构建 `2026.11.03.0000.0000` 的区域 134 中，按 100 万个源三角面上限、LOD 2 和 256 像素贴图载入 3,873 个实例。52 个遮罩网格按实例展开后共有 93,715 个源三角面。沿每行实心区间合并矩形并直接裁剪四条边，提交的遮罩三角面从 1,512,194 降至 1,208,277。两种算法使用相同的遮罩采样分辨率。合成样本的中央透明带占宽度四分之一，裁剪后剩余面积均为 0.75。[地图遮罩裁剪](../src/FFXIVPatchParser.Desktop/PreviewAlphaGeometry.cs)
+
+同一区域加载完成后，沿地图包围盒的 X、Z 方向取 120 个不同位置，从场景上方向下投射。WPF 命中测试与按 16 单位地面网格筛选三角面的查询全部命中，对应高度差均小于 0.0001。一次同进程测试中，120 次查询累计用时分别为 818.59 毫秒和 37.66 毫秒。该计时仅覆盖地面查询。[预览贴地索引](../src/FFXIVPatchParser.Desktop/MapPreview.Ground.cs)
+
+### 发片裁剪后的光照
+
+简体中文构建 `2026.11.03.0000.0000`，拉拉菲尔女性 `c1201` 发型 `h0008`。在 WPF 中以相同的侧前视角、纹理和方向光绘制发型，原网格的 2,059 个顶点经过遮罩裁剪后生成 15,395 个顶点。让 WPF 从裁剪后的三角面计算法线时，侧面刘海出现连续的三角形暗块。按裁剪顶点的重心权重插值 MDL 顶点法线后，暗块消失。播放动作时先用绑定骨骼的逆转置矩阵变换原始法线，再插值到裁剪顶点。[模型预览](../src/FFXIVPatchParser.Desktop/ModelPreview.xaml.cs) · [动作播放](../src/FFXIVPatchParser.Desktop/ModelPreview.Playback.cs) · [骨骼蒙皮](../src/FFXIVPatchParser/LocalGameSource.Skinning.cs)
+
+### 发丝轮廓和初装金属
+
+国服简中构建 `2026.11.03.0000.0000`，以相同角度和法线绘制 c1201 的 h0008。64 × 64 网格按半数覆盖裁剪时产生 15,395 个顶点。发片改为只裁掉完全透明的格子，由原分辨率贴图决定格内发丝轮廓，得到 12,405 个顶点，两次均未触发顶点数上限。[发片裁剪实现](../src/FFXIVPatchParser.Desktop/PreviewAlphaGeometry.cs)
+
+同构建读取 e0093 的 v0002 初装，手环和上衣的 character.shpk 材质按索引贴图混合色表两行后，金属度最大值均为 1。色表每行 64 字节，金属度位于第 18 个 Half（从 0 起算）。桌面模型视口按此分布降低漫反射并添加有色镜面高光。WPF 使用固定高光指数 32，保留部分漫反射近似环境反射；目前仅覆盖未染色的现代 character.shpk 材质。[材质读取](../src/FFXIVPatchParser/LocalGameSource.CharacterSurface.cs) · [桌面光照](../src/FFXIVPatchParser.Desktop/PreviewSurfaceMaterial.cs)
+
+### 面妆的第二组纹理坐标
+
+国服简中构建 `2026.11.03.0000.0000`，读取 c1201 和 c0101 的 f0001 脸模型。MDL 的 UV.xy 用于肤色基图，UV.zw 独立定位面妆。c1201 的左右脸共享基色纹理区域，面妆的 U 坐标分居 0.5 两侧；模型另有 (-1, 2) 等无面妆坐标。组合预览按脸的两侧分别合成材质，在每个三角形中插值 UV.zw，跳过遮罩边界外的采样。
+
+在 c1201 组合上，以相同肤色更换红色 10 号面妆。两个半脸材质分别改变 0 和 3,402 个像素；水平反转后分别改变 3,401 和 0 个像素。同样操作下，1 号面妆原向分别改变 6,229 和 6,227 个像素。合并 1 和 2 号后逐像素核对，反向遮罩与原向遮罩的水平镜像一致。[面妆合成与投影](../src/FFXIVPatchParser/LocalGameSource.FaceTints.cs) · [脸部形态](../src/FFXIVPatchParser/LocalGameSource.FaceShapes.cs)
+
+### 刘海下方眉毛的透明遮挡
+
+国服简中构建 `2026.11.03.0000.0000`，c1201、f0101、灰色 h0008，WPF 正面略偏侧视角，选 `bt_common/emote/bow.pap` 的 60 Hz 第 6 帧。相同的顶点、法线、贴图、背面设置和灯光下，先画刘海再画眉毛，右眉只剩一小块独立色斑；先画脸部半透明细节再画刘海，发丝之间露出连续的眉形。768 × 768 两图有 254 个 RGB 像素不同，全部位于眉区的 (402,230) 到 (518,245)。模型视口在组装场景时调整批次顺序，不增加顶点、绘制批数或逐帧排序。[预览绘制顺序](../src/FFXIVPatchParser.Desktop/ModelPreview.xaml.cs)
+
+### 面妆的颜色与透明度
+
+对同一国服构建的 `skin.shpk` 像素程序 0 调用 `D3DDisassemble`。程序取面妆纹理的 R 通道乘以 `g_DecalColor.w`，再用该权重在线性空间混合肤色与 `g_DecalColor.rgb`，输出开平方。原离线实现丢弃调色盘的 Alpha，并将面妆颜色乘到肤色底图上。在 c1201、f0101、h0008 的 1 号面妆样本中，眼皮变成明显的棕色块。浓艳色号 33 在 `human.cmp` 中是 RGBA `133,94,71,64`。离线合成现保留 Alpha，按 64/255 计算权重，并对面妆贴图作双线性采样。与同姿势、同灯光的旧版预览对照，眼周色差明显减小。国服实际上传的常量数值和角色创建场景的光照仍待验证。[调色盘](../src/FFXIVPatchParser/LocalGameSource.CharacterColors.cs) · [面妆合成](../src/FFXIVPatchParser/LocalGameSource.CharacterSurface.cs) · [Glamourer 的常量读写](https://github.com/Ottermandias/Glamourer/blob/e165910345b17b99d9aa35990005b5e0f73ae65b/Glamourer/GameData/CustomizeParameterValue.cs)
+
+### 外眼角睫毛后的发片
+
+国服简中构建 `2026.11.03.0000.0000`，组合 c1201、f0101 和 h0008 灰发，在 `bt_common/emote/pose01_loop.pap` 的 60 Hz 第 13 帧检查。统一先绘眉睫、后绘头发可以露出刘海下的眉毛，但眼角的透明睫毛片也会先写深度，在后方头发上留下背景色缺口。现按 32 × 32 网格从发片中提取完全通过材质 Alpha 阈值的区域，先绘这些区域，再绘眉睫和原发片。两个头发批次共用顶点、法线和骨骼插值结果。
+
+在 768 × 768 近景以两个侧前视角绘制同一帧，再隐藏眉睫，取得后方头发的覆盖参考。眼角 175 × 165 区域内，参考图 Alpha 大于 240 而可见眉睫时 Alpha 小于 10 的像素，修复前分别为 947、810，修复后两处均为 0。第三个近正面视角中，右眉区域与隐藏眉睫相比 RGB 至少相差 13 的 658 个像素，修复前后的 RGB 全部相同。
+
+该帧的发片顶点从 12,403 增至 15,571，新增一次包含 2,696 个三角形的绘制。两个侧前近景分别做 9 次 WPF 离屏渲染，耗时中位数从 105、108 毫秒增至 123、123 毫秒。此测量包含软件离屏绘制，不代表桌面 GPU 的播放帧率。[发片区域裁剪](../src/FFXIVPatchParser.Desktop/PreviewAlphaGeometry.cs) · [预览绘制顺序](../src/FFXIVPatchParser.Desktop/ModelPreview.xaml.cs)

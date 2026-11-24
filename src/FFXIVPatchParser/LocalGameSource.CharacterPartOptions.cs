@@ -5,6 +5,7 @@ namespace FFXIVPatchParser;
 
 public sealed record GameCharacterPartOption(string Slot, string Path, string Label, int MaterialVariant = 1)
 {
+    public bool IsGlamoured { get; init; }
     public byte DyeCount { get; init; }
     public byte Stain0Id { get; init; }
     public byte Stain1Id { get; init; }

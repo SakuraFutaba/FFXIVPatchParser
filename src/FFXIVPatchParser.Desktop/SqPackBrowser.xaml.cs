@@ -24,10 +24,14 @@ public partial class SqPackBrowser : UserControl
     private (string Message, bool Error) connectionStatus;
     private readonly Dictionary<SqPackPage, (string Message, bool Error)> pageStatuses = new();
     private Task? autoConnectTask, runningWork;
+    private DispatcherOperation? cataloguePreload;
+    private Task? localCatalogueStop;
     private string? autoConnectFailure;
     private bool patchWork, initialized, closing;
     private SqPackPage currentPage = SqPackPage.Tables;
+    private bool showCharacterPreview;
     private string? selectedTable;
+    private IReadOnlyList<PathTreeNode>? unfilteredTableTree;
     private TablePage? tablePage;
     private int firstTableOffset, editingColumn;
     private bool loadingTableRows;
@@ -47,6 +51,7 @@ public partial class SqPackBrowser : UserControl
     public SqPackBrowser()
     {
         InitializeComponent();
+        FileMapPreview.ShowMapBrowser(false);
         FileTree.FileSelected += OpenFileFromTree;
         LocalIconBrowser.TextureRequested += ShowTextureAsync;
         initialized = true;
@@ -77,14 +82,27 @@ public partial class SqPackBrowser : UserControl
         CloseTablePopups();
         if (currentPage == SqPackPage.Files && page != SqPackPage.Files) SuspendFilePreview();
         var openingFiles = page == SqPackPage.Files && (currentPage != SqPackPage.Files || filePreviewSuspended);
+        var switchingTableSession = (currentPage == SqPackPage.Files) != (page == SqPackPage.Files);
+        if (switchingTableSession) SaveTableSession();
         currentPage = page;
         UpdateFileLayout(page == SqPackPage.Files);
+        if (switchingTableSession) RestoreTableSession();
         if (openingFiles) ResumeFilePreview();
         UpdateVisiblePanels();
         StartImageCatalogIfVisible();
         DisplayBrowserStatus();
         MediaControlsChanged?.Invoke();
     }
+
+    internal void ShowModelMode(ModelCatalogueMode mode)
+    {
+        var character = mode == ModelCatalogueMode.Character;
+        if (showCharacterPreview == character) return;
+        showCharacterPreview = character;
+        UpdateVisiblePanels();
+    }
+
+    internal bool IsCharacterModelMode => showCharacterPreview;
 
     public void SetPatch(LoadedPatch? loaded, string[] archivePaths)
     {
@@ -171,11 +189,9 @@ public partial class SqPackBrowser : UserControl
         FileTree.SetPathCoverageAvailable(false);
         operation?.Cancel();
         patchCatalogueCancellation?.Cancel();
-        imageCatalogCancellation?.Cancel();
         textureSearchCancellation?.Cancel();
-        await Task.WhenAll(LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync());
         await StopFileWorkAsync();
-        await LocalMapsPanel.StopLoadingAsync();
+        await StopLocalCatalogueWorkAsync();
         await StopTablePresentation();
         await StopThumbnails();
         await patchCatalogueTask;
@@ -197,25 +213,27 @@ public partial class SqPackBrowser : UserControl
         {
             imageCatalogCancellation?.Cancel();
             await StopFileWorkAsync();
-            await LocalMapsPanel.StopLoadingAsync();
+            await LocalMapsPanel.StopPreviewLoadingAsync();
             await StopTablePresentation();
             await StopThumbnails();
-            var source = await Task.Run(() => new LocalGameSource(path), token);
-            patchCatalogueCancellation?.Cancel();
-            await patchCatalogueTask;
-            if (token.IsCancellationRequested)
+            var (source, tables) = await Task.Run(() => LoadLocalSource(path, token), token);
+            try
             {
-                source.Dispose();
+                patchCatalogueCancellation?.Cancel();
+                await patchCatalogueTask;
                 token.ThrowIfCancellationRequested();
+                await StopLocalCatalogueWorkAsync();
+                if (closing) throw new OperationCanceledException(token);
             }
-            await Task.WhenAll(LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync());
-            if (closing)
+            catch
             {
                 source.Dispose();
-                throw new OperationCanceledException(token);
+                throw;
             }
             DisposeGame();
             game = source;
+            localCatalogueStop = null;
+            unfilteredTableTree = tables;
             pageStatuses.Clear();
             ResetFilePreview();
             FileTree.SetSource(source);
@@ -224,15 +242,13 @@ public partial class SqPackBrowser : UserControl
             ResetTableRelations();
             GameVersionLabel = GetGameVersionLabel(source);
             GameVersionChanged?.Invoke();
-            localTableTabs.Clear();
-            RenderLocalTableTabs();
-            selectedTable = null;
-            ResetTable();
+            ClearTableSessions();
             PathTreeView.Reset(TablesList);
             ApplyTableSearch();
             ResetLocalImages();
             ResetPatchImages();
             ResetPatchMedia();
+            ScheduleLocalCataloguePreload(source);
             if (remember)
             {
                 try
@@ -245,6 +261,39 @@ public partial class SqPackBrowser : UserControl
             return $"已连接 SqPack · {source.SheetNames.Count:N0} 张表";
         }, connectionWork: true);
         StartPatchCatalogue();
+    }
+
+    private static (LocalGameSource Source, IReadOnlyList<PathTreeNode> Tables) LoadLocalSource(string path, CancellationToken token)
+    {
+        var source = new LocalGameSource(path);
+        try { return (source, PathTree.Build(source.SheetNames, name => name, token: token)); }
+        catch { source.Dispose(); throw; }
+    }
+
+    private void ScheduleLocalCataloguePreload(LocalGameSource source)
+    {
+        cataloguePreload = Dispatcher.InvokeAsync(() =>
+        {
+            if (closing || localCatalogueStop != null || !ReferenceEquals(game, source)) return;
+            _ = LocalMapsPanel.PreloadCatalogueAsync();
+            _ = LocalModelsPanel.PreloadCatalogueAsync();
+            _ = PreloadImageCatalogueAsync();
+            LocalAudioPanel.PreloadCatalogue();
+            LocalIconBrowser.PreloadCatalogue();
+            LocalUldBrowser.PreloadCatalogue();
+        }, DispatcherPriority.Background);
+    }
+
+    private Task StopLocalCatalogueWorkAsync() => localCatalogueStop ??= StopLocalCatalogueWork();
+
+    private Task StopLocalCatalogueWork()
+    {
+        cataloguePreload?.Abort();
+        cataloguePreload = null;
+        var work = Task.WhenAll(StopImageCatalogueAsync(), LocalModelsPanel.StopCatalogueAsync(), LocalMapsPanel.StopLoadingAsync(),
+            LocalAudioPanel.StopCatalogueAsync(), LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync());
+        SetMediaSource(null);
+        return work;
     }
 
     private static async Task SavePath(string sqPackPath, CancellationToken token)
@@ -302,8 +351,8 @@ public partial class SqPackBrowser : UserControl
             patchWork = false;
             if (closing)
             {
-                await Task.WhenAll(LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync());
                 await StopFileWorkAsync();
+                await StopLocalCatalogueWorkAsync();
                 await StopTablePresentation();
                 await StopThumbnails();
                 await patchCatalogueTask;
@@ -323,9 +372,10 @@ public partial class SqPackBrowser : UserControl
         FileTree.SetPathCoverageAvailable(!closing && (idle || workPage != null));
         TablesPanel.IsEnabled = game != null && (idle || localTableTabs.Opening != null);
         TableToolbar.IsEnabled = TableGrid.IsEnabled = idle;
-        LocalImagesPanel.IsEnabled = idle && game != null;
-        LocalModelsPanel.IsEnabled = idle && game != null;
-        LocalAudioPanel.IsEnabled = idle && game != null;
+        LocalImagesPanel.IsEnabled = FileTexturePreview.IsEnabled = idle && game != null;
+        LocalModelsPanel.IsEnabled = FileModelPreview.IsEnabled = idle && game != null;
+        LocalCharacterPanel.IsEnabled = idle && game != null;
+        LocalAudioPanel.IsEnabled = FileAudioPreview.IsEnabled = idle && game != null;
         PatchImagesPanel.IsEnabled = PatchModelsPanel.IsEnabled = PatchAudioPanel.IsEnabled = idle;
         DisplayBrowserStatus();
         MediaControlsChanged?.Invoke();
@@ -358,7 +408,9 @@ public partial class SqPackBrowser : UserControl
         BrowserStatus.Text = message;
         BrowserStatus.Foreground = error ? Brushes.Firebrick : (Brush)FindResource("Muted");
         CancelBrowserButton.Visibility = BrowserProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        BrowserStatusBar.Visibility = busy || !string.IsNullOrEmpty(message) ? Visibility.Visible : Visibility.Collapsed;
+        var inIconBrowser = currentPage == SqPackPage.Images && imagePage == ImagePage.Icons;
+        BrowserStatusBar.Visibility = busy || (!inIconBrowser && !string.IsNullOrEmpty(message))
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CancelBrowser(object sender, RoutedEventArgs e) => operation?.Cancel();
@@ -371,8 +423,10 @@ public partial class SqPackBrowser : UserControl
     private void ApplyTableSearch()
     {
         var names = game?.SheetNames ?? [];
-        var tree = PathTree.Build(names, name => name, TableSearch.Text);
-        PathTreeView.SetItems(TablesList, tree, TableSearch.Text);
+        var query = TableSearch.Text;
+        var tree = string.IsNullOrWhiteSpace(query) && unfilteredTableTree != null ? unfilteredTableTree
+            : PathTree.Build(names, name => name, query);
+        PathTreeView.SetItems(TablesList, tree, query);
         TableCount.Text = $"{tree.Sum(node => node.LeafCount):N0} / {names.Count:N0} 张表";
     }
 
@@ -403,13 +457,21 @@ public partial class SqPackBrowser : UserControl
     {
         if (game is not { } source || selectedTable is not { } name) return;
         var filters = columnFilters.ToArray();
+        var session = TableSession;
         await Work($"正在读取 {name}…", async token =>
         {
             tablePresentationCancellation?.Cancel();
             pendingTableView = null;
             var result = await ReadTablePage(source, name, 0, filters, token);
             token.ThrowIfCancellationRequested();
-            if (selectedTable != name || !ReferenceEquals(game, source)) return "";
+            if (!ReferenceEquals(game, source)) return "";
+            if (session != TableSession)
+            {
+                if (session.Tabs.State(name) is { } state)
+                    session.Tabs[name] = state with { Page = result, Offset = 0 };
+                return $"已读取 {name}";
+            }
+            if (selectedTable != name) return "";
             firstTableOffset = 0;
             tablePage = result;
             RenderTable();

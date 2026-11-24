@@ -19,7 +19,8 @@ public sealed partial class LocalGameSource
             if (!game.FileExists(path)) continue;
             var change = ReadModelImcChange(path, entry.Variant, true, token, skipMissingSlot: true);
             if (change?.MaterialId == 0) continue;
-            var part = ReadModelPreview(path, change?.MaterialId ?? Math.Max(1, entry.Variant), token,
+            var material = ResolveUnlinkedMaterial(entry, path, change?.MaterialId ?? Math.Max(1, entry.Variant), token);
+            var part = ReadModelPreview(path, material, token,
                 change is { } imc ? imc.AttributeMask & 0x3ff : null);
             var map = new int[part.BoneNames.Count];
             for (int i = 0; i < map.Length; i++)

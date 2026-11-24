@@ -24,7 +24,7 @@ public static class TreeStickyScroll
 
     private sealed class State
     {
-        private readonly record struct PinnedRow(TreeViewItem Item, IPathTreeRow Node, double Height, double Left, double HeaderLeft);
+        private readonly record struct PinnedRow(TreeViewItem Item, IPathTreeRow Node, double Height, double VisibleHeight, double Left, double GuideLeft);
 
         private readonly TreeView tree;
         private StackPanel? layer;
@@ -69,21 +69,33 @@ public static class TreeStickyScroll
             }
 
             var rows = new List<PinnedRow>();
-            if (GetEnabled(tree) && viewport.VerticalOffset > 0 && FindFirstRow(viewport, viewport) is { } first)
+            if (GetEnabled(tree) && viewport.VerticalOffset > 0)
             {
-                var chain = new Stack<TreeViewItem>();
-                for (TreeViewItem? item = first; item != null; item = ItemsControl.ItemsControlFromItemContainer(item) as TreeViewItem)
-                    chain.Push(item);
                 double height = 0;
-                foreach (var item in chain)
+                TreeViewItem? parent = null;
+                while (FindFirstRow(viewport, viewport, height) is { } item)
                 {
+                    var owner = ItemsControl.ItemsControlFromItemContainer(item) as TreeViewItem;
+                    while (owner != parent && owner != null)
+                    {
+                        item = owner;
+                        owner = ItemsControl.ItemsControlFromItemContainer(item) as TreeViewItem;
+                    }
+                    if (owner != parent) break;
                     if (item.Header is not IPathTreeRow { IsDirectory: true } node || !item.IsExpanded ||
-                        Header(item) is not { } header) continue;
+                        Header(item) is not { } header ||
+                        item.Template?.FindName("IndentGuide", item) is not Border guide) break;
                     var position = header.TranslatePoint(new Point(), viewport);
                     if (position.Y >= height || height + header.ActualHeight > viewport.ViewportHeight - header.ActualHeight)
                         break;
-                    rows.Add(new(item, node, header.ActualHeight, item.TranslatePoint(new Point(), viewport).X, position.X));
-                    height += header.ActualHeight;
+                    var bottom = item.TranslatePoint(new Point(0, item.ActualHeight), viewport).Y;
+                    var visibleHeight = Math.Min(header.ActualHeight, bottom - height);
+                    if (visibleHeight <= 0) break;
+                    rows.Add(new(item, node, header.ActualHeight, visibleHeight, item.TranslatePoint(new Point(), host).X,
+                        guide.TranslatePoint(new Point(), host).X));
+                    height += visibleHeight;
+                    parent = item;
+                    if (visibleHeight < header.ActualHeight) break;
                 }
             }
 
@@ -109,7 +121,8 @@ public static class TreeStickyScroll
                     row.Item.BringIntoView(new Rect(0, 0, Math.Min(row.Item.ActualWidth, viewport.ViewportWidth), row.Height));
                     Schedule();
                 };
-                var container = new Grid();
+                var container = new Grid { Height = row.Height, VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, row.VisibleHeight - row.Height, 0, 0) };
                 container.Children.Add(button);
                 for (var ancestorIndex = 0; ancestorIndex < index; ancestorIndex++)
                 {
@@ -117,12 +130,14 @@ public static class TreeStickyScroll
                     var guide = new Border
                     {
                         HorizontalAlignment = HorizontalAlignment.Left,
-                        Margin = new Thickness((ancestor.Left + ancestor.HeaderLeft - 1) / 2, 0, 0, 0)
+                        RenderTransform = new TranslateTransform(ancestor.GuideLeft, 0)
                     };
                     guide.SetResourceReference(FrameworkElement.StyleProperty, "TreeIndentGuide");
                     container.Children.Add(guide);
                 }
-                layer.Children.Add(container);
+                var clip = new Grid { Height = row.VisibleHeight, ClipToBounds = true };
+                clip.Children.Add(container);
+                layer.Children.Add(clip);
             }
             layer.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -130,19 +145,19 @@ public static class TreeStickyScroll
         private static FrameworkElement? Header(TreeViewItem item) =>
             item.Template?.FindName("HeaderBorder", item) as FrameworkElement;
 
-        private static TreeViewItem? FindFirstRow(DependencyObject root, ScrollViewer viewport)
+        private static TreeViewItem? FindFirstRow(DependencyObject root, ScrollViewer viewport, double y)
         {
             if (root is TreeViewItem item)
             {
                 var top = item.TranslatePoint(new Point(), viewport).Y;
-                if (top + item.ActualHeight <= 0 || top >= viewport.ViewportHeight) return null;
-                if (Header(item) is { } header && header.TranslatePoint(new Point(0, header.ActualHeight), viewport).Y > 0)
+                if (top + item.ActualHeight <= y || top >= viewport.ViewportHeight) return null;
+                if (Header(item) is { } header && header.TranslatePoint(new Point(0, header.ActualHeight), viewport).Y > y)
                     return item;
                 if (!item.IsExpanded) return null;
             }
 
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-                if (FindFirstRow(VisualTreeHelper.GetChild(root, i), viewport) is { } row) return row;
+                if (FindFirstRow(VisualTreeHelper.GetChild(root, i), viewport, y) is { } row) return row;
             return null;
         }
     }

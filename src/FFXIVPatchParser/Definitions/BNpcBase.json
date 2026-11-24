@@ -1,0 +1,11 @@
+{
+  "sheet": "BNpcBase",
+  "schemaHash": "A83C5C3201F0905C8CE24CF6ABDE8954A19F8E5D7706349784D8B1D6DE1E0919",
+  "definitions": [
+    { "index": 4, "name": "Scale" },
+    { "index": 5, "name": "ModelChara", "converter": { "type": "link", "target": "ModelChara" } },
+    { "index": 6, "name": "BNpcCustomize", "converter": { "type": "link", "target": "BNpcCustomize" } },
+    { "index": 7, "name": "NpcEquip", "converter": { "type": "link", "target": "NpcEquip" } },
+    { "index": 13, "name": "BNpcParts", "converter": { "type": "link", "target": "BNpcParts" } }
+  ]
+}

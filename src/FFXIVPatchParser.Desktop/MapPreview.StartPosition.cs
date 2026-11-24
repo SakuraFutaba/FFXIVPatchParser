@@ -15,8 +15,6 @@ public partial class MapPreview
     private StartPosition? startPosition;
     private StartPosition? capturedStartPosition;
     private Point3D? sceneEntrance;
-    private Point3D? EffectiveStart => startPosition?.Position ??
-        (sceneEntrance is { } entrance ? entrance + new Vector3D(0, 1.65, 0) : null);
     private static string StartPositionsPath => Path.Combine(Workspace.Temp, "ui", "map-start-positions.json");
 
     private void ShowStartPosition(uint territoryId)
@@ -43,7 +41,8 @@ public partial class MapPreview
     {
         var view = camera.CaptureView();
         var point = view.Position;
-        capturedStartPosition = new(point.X, point.Y, point.Z, view.Yaw, view.Pitch, WritePivot(view.Pivot));
+        capturedStartPosition = new(point.X, point.Y, point.Z, view.Yaw, view.Pitch, WritePivot(view.Pivot),
+            WritePivot(view.Rider), view.Rider.HasValue ? view.RiderYaw : null, view.FollowRider);
         StartPositionInput.Text = FormatPosition(point);
         StartPositionStatus.Text = "已取得当前镜头位置和朝向，请保存起点";
     }
@@ -66,8 +65,10 @@ public partial class MapPreview
             point = new(point.X == displayed.X ? preset.X : point.X, point.Y == displayed.Y ? preset.Y : point.Y,
                 point.Z == displayed.Z ? preset.Z : point.Z);
         var pivot = ReadPivot(preset.Pivot);
-        if (pivot is { } center) pivot = center + (point - preset.Position);
-        UpdateStartPosition(preset with { X = point.X, Y = point.Y, Z = point.Z, Pivot = WritePivot(pivot) });
+        var rider = ReadPivot(preset.Rider);
+        var offset = point - preset.Position;
+        UpdateStartPosition(preset with { X = point.X, Y = point.Y, Z = point.Z,
+            Pivot = WritePivot(pivot + offset), Rider = WritePivot(rider + offset) });
     }
 
     private void ClearStartPosition(object sender, RoutedEventArgs e) => UpdateStartPosition(null);
@@ -79,10 +80,17 @@ public partial class MapPreview
 
     private bool ApplyStartPosition()
     {
-        if (EffectiveStart is not { } point || sceneBounds.IsEmpty) return false;
-        if (startPosition is { Yaw: { } yaw, Pitch: { } pitch } && double.IsFinite(yaw) && double.IsFinite(pitch))
-            camera.RestoreView(new(point, yaw, pitch, ReadPivot(startPosition.Pivot)));
-        else camera.GoTo(point);
+        if (sceneBounds.IsEmpty || (startPosition == null && sceneEntrance == null)) return false;
+        groundSample = null;
+        if (startPosition is { Yaw: { } yaw, Pitch: { } pitch } saved && double.IsFinite(yaw) && double.IsFinite(pitch))
+        {
+            var rider = ReadPivot(saved.Rider) ?? GroundRiderPosition(DefaultRiderPosition());
+            var pivot = ReadPivot(saved.Pivot);
+            camera.RestoreView(new(saved.Position, yaw, pitch, pivot, rider, saved.RiderYaw ?? yaw + Math.PI,
+                saved.FollowRider == true && pivot.HasValue));
+        }
+        else if (startPosition != null) camera.GoTo(startPosition.Position, GroundRiderPosition(DefaultRiderPosition()));
+        else camera.FollowRiderAt(DefaultRiderPosition());
         return true;
     }
 
@@ -94,7 +102,7 @@ public partial class MapPreview
         UpdateStartButton();
     }
 
-    private void UpdateStartButton() => GoToStartButton.Visibility = !sceneBounds.IsEmpty && EffectiveStart != null
+    private void UpdateStartButton() => GoToStartButton.Visibility = !sceneBounds.IsEmpty && (startPosition != null || sceneEntrance != null)
         ? Visibility.Visible : Visibility.Collapsed;
 
     private void UpdateStartPosition(StartPosition? preset)
@@ -112,7 +120,7 @@ public partial class MapPreview
             ClearStartPositionButton.IsEnabled = preset != null;
             StartPositionStatus.Text = preset != null ? "已保存此区域的预览起点"
                 : sceneEntrance != null ? "已恢复出生圈起点" : "已恢复自动视角";
-            if (!ApplyStartPosition()) camera.Reset();
+            FrameInitialRider();
             UpdateStartButton();
             if (MapSurface.IsVisible && !sceneBounds.IsEmpty) MapSurface.Focus();
         }
@@ -177,7 +185,10 @@ public partial class MapPreview
     private sealed record StartPosition(double X, double Y, double Z,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Yaw = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Pitch = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Pivot = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Pivot = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Rider = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RiderYaw = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FollowRider = null)
     {
         [JsonIgnore]
         public Point3D Position => new(X, Y, Z);

@@ -34,8 +34,15 @@ public partial class SqPackBrowser
         LocalIconBrowser.SetSource(source);
         LocalUldBrowser.SetSource(source);
         LocalModelsPanel.SetSource(source);
+        LocalCharacterPanel.SetSource(source);
         LocalMapsPanel.SetSource(source);
         LocalAudioPanel.SetSource(source);
+        if (source is null)
+        {
+            FileModelPreview.SetSource(null);
+            FileMapPreview.SetSource(null);
+            FileAudioPreview.SetSource(null);
+        }
         PatchModelPreview.SetSource(source);
         PatchAudioPreview.SetSource(source);
     }

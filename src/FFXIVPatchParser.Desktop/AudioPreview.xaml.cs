@@ -19,6 +19,8 @@ public partial class AudioPreview : UserControl
     private CancellationTokenSource? request;
     private bool playAfterRead;
     private CancellationTokenSource? listRequest;
+    private readonly HashSet<Task> catalogueLoads = [];
+    private Task? namedCatalogueLoad;
     private CancellationTokenSource? conversion;
     private GameAudio? audio;
     private MediaPlayer? player;
@@ -30,7 +32,9 @@ public partial class AudioPreview : UserControl
     private bool playerConverted;
     private IReadOnlyList<string>? catalogPaths;
     private IReadOnlyDictionary<string, MusicTrackText>? catalogTitles;
+    private IReadOnlyList<PathTreeNode>? preparedCatalogTree;
     private bool catalogScanned;
+    private bool catalogNeedsRefresh;
     private int catalogRevision = -1;
     private CancellationTokenSource? catalogFilter;
     private int playbackVersion;
@@ -146,6 +150,7 @@ public partial class AudioPreview : UserControl
         request?.Cancel();
         listRequest?.Cancel();
         listRequest = null;
+        namedCatalogueLoad = null;
         this.source = source;
         selectedPath = null;
         pendingReveal = null;
@@ -156,10 +161,12 @@ public partial class AudioPreview : UserControl
         catalogFilter?.Cancel();
         catalogPaths = null;
         catalogTitles = null;
+        preparedCatalogTree = null;
         AudioSearch.Text = "";
         PathTreeView.Reset(AudioTree);
         CatalogStatus.Text = "";
         catalogScanned = false;
+        catalogNeedsRefresh = false;
         AudioPath.Text = "";
         Status.Text = "";
         if (IsVisible && ShowBrowser) _ = LoadNamedPathsAsync();
@@ -289,10 +296,46 @@ public partial class AudioPreview : UserControl
         finally { updatingControls = false; }
     }
 
-    private Task LoadNamedPathsAsync() => (catalogPaths is null || catalogRevision != source?.MediaCatalogRevision) && listRequest is not { IsCancellationRequested: false }
-        ? LoadCatalogAsync(false) : Task.CompletedTask;
+    internal void PreloadCatalogue() => _ = EnsureNamedCatalogueAsync();
 
-    public Task ScanUnknownAsync(CancellationToken token = default) => LoadCatalogAsync(true, token);
+    internal async Task StopCatalogueAsync()
+    {
+        listRequest?.Cancel();
+        catalogFilter?.Cancel();
+        try { await Task.WhenAll(catalogueLoads.ToArray()); }
+        catch (OperationCanceledException) { }
+    }
+
+    private Task EnsureNamedCatalogueAsync()
+    {
+        if (source is null || (catalogPaths is not null && catalogRevision == source.MediaCatalogRevision))
+            return Task.CompletedTask;
+        if (listRequest is { IsCancellationRequested: false })
+            return namedCatalogueLoad ?? Task.CompletedTask;
+
+        return namedCatalogueLoad = TrackCatalogueLoadAsync(LoadCatalogAsync(false));
+    }
+
+    private async Task LoadNamedPathsAsync()
+    {
+        var game = source;
+        var load = EnsureNamedCatalogueAsync();
+        if (!load.IsCompleted && ShowBrowser && (IsVisible || KeepPlaybackAlive))
+            CatalogStatus.Text = "正在读取已知音频目录…";
+        await load;
+        if (ReferenceEquals(game, source) && ShowBrowser && (IsVisible || KeepPlaybackAlive) && catalogNeedsRefresh)
+            await RefreshCatalogAsync();
+    }
+
+    public Task ScanUnknownAsync(CancellationToken token = default) =>
+        TrackCatalogueLoadAsync(LoadCatalogAsync(true, token));
+
+    private async Task TrackCatalogueLoadAsync(Task load)
+    {
+        catalogueLoads.Add(load);
+        try { await load; }
+        finally { catalogueLoads.Remove(load); }
+    }
 
     private async Task LoadCatalogAsync(bool scanUnknown, CancellationToken token = default)
     {
@@ -301,11 +344,11 @@ public partial class AudioPreview : UserControl
         using var current = CancellationTokenSource.CreateLinkedTokenSource(token);
         listRequest = current;
         var revision = game.MediaCatalogRevision;
-        CatalogStatus.Text = scanUnknown ? "正在扫描音频索引…" : "正在读取已知音频目录…";
-        var progress = new Progress<string>(message =>
+        if (scanUnknown) CatalogStatus.Text = "正在扫描音频索引…";
+        var progress = scanUnknown ? new Progress<string>(message =>
         {
             if (ReferenceEquals(listRequest, current) && !current.IsCancellationRequested) CatalogStatus.Text = message;
-        });
+        }) : null;
         try
         {
             var result = await Task.Run(() =>
@@ -322,25 +365,28 @@ public partial class AudioPreview : UserControl
                 {
                     // 曲名资料缺失时保留可打开的 SCD 文件目录。
                 }
-                return (paths, titles);
+                return (paths, titles, tree: BuildCatalogTree(paths, titles, null, current.Token));
             }, current.Token);
             token.ThrowIfCancellationRequested();
             if (current.IsCancellationRequested || !ReferenceEquals(source, game)) return;
             catalogPaths = result.paths;
             catalogTitles = result.titles;
+            preparedCatalogTree = result.tree;
             catalogScanned = scanUnknown;
             catalogRevision = revision;
-            await RefreshCatalogAsync();
+            catalogNeedsRefresh = true;
+            if (scanUnknown) await RefreshCatalogAsync();
         }
         catch (OperationCanceledException) when (current.IsCancellationRequested)
         {
-            if (ReferenceEquals(listRequest, current)) await RefreshCatalogAsync();
+            if (scanUnknown && ReferenceEquals(listRequest, current)) await RefreshCatalogAsync();
             if (scanUnknown && token.IsCancellationRequested) throw;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or NotSupportedException or ArgumentException)
         {
-            if (!current.IsCancellationRequested) CatalogStatus.Text = $"读取音频目录失败：{ex.Message}";
+            if (!current.IsCancellationRequested && (scanUnknown || (ShowBrowser && (IsVisible || KeepPlaybackAlive))))
+                CatalogStatus.Text = $"读取音频目录失败：{ex.Message}";
             if (scanUnknown) throw;
         }
         finally
@@ -349,8 +395,15 @@ public partial class AudioPreview : UserControl
         }
     }
 
+    private static IReadOnlyList<PathTreeNode> BuildCatalogTree(IReadOnlyList<string> paths,
+        IReadOnlyDictionary<string, MusicTrackText>? titles, string? search, CancellationToken token) =>
+        PathTreeView.CompactDirectories(PathTree.Build(paths, path => path, search,
+            path => titles?.GetValueOrDefault(path)?.SearchText ?? "", token,
+            leafLabelSelector: path => MusicMetadata.DirectoryLabel(path, titles?.GetValueOrDefault(path))));
+
     private async Task RefreshCatalogAsync()
     {
+        catalogNeedsRefresh = false;
         catalogFilter?.Cancel();
         using var current = new CancellationTokenSource();
         catalogFilter = current;
@@ -359,11 +412,13 @@ public partial class AudioPreview : UserControl
         var search = AudioSearch.Text;
         try
         {
-            var tree = await Task.Run(() => PathTree.Build(paths, path => path, search,
-                path => titles?.GetValueOrDefault(path)?.SearchText ?? "", current.Token,
-                leafLabelSelector: path => MusicMetadata.DirectoryLabel(path, titles?.GetValueOrDefault(path))), current.Token);
+            var tree = string.IsNullOrWhiteSpace(search) ? preparedCatalogTree : null;
+            if (tree is null)
+                tree = await Task.Run(() => BuildCatalogTree(paths, titles, search, current.Token), current.Token);
+            else
+                preparedCatalogTree = null;
             if (current.IsCancellationRequested) return;
-            PathTreeView.SetItems(AudioTree, tree, search, path => path == "music");
+            PathTreeView.SetItems(AudioTree, tree, search, path => path == "music", compactDirectories: false);
             RevealCatalogEntry();
             CatalogStatus.Text = $"{tree.Sum(node => node.LeafCount):N0} / {paths.Count:N0} 个音频" +
                 (catalogScanned ? "（含未识别路径）" : "（已知路径）");
@@ -430,7 +485,6 @@ public partial class AudioPreview : UserControl
         }
         else if (!KeepPlaybackAlive)
         {
-            listRequest?.Cancel();
             transportSync.Stop();
             if (player is not null || conversion is not null) Status.Text = "";
             ReleasePlayer();

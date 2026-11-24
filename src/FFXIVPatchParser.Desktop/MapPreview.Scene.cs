@@ -27,6 +27,7 @@ public partial class MapPreview
 
     private void FocusSceneObject(object sender, MouseButtonEventArgs e)
     {
+        InterruptTitleCamera(sender, e);
         if (e.ChangedButton != MouseButton.Left || e.ClickCount != 2 || sceneBounds.IsEmpty) return;
         if (!TryFocusSceneObject(e.GetPosition(MapViewport))) return;
         MapSurface.Focus();
@@ -60,7 +61,11 @@ public partial class MapPreview
 
     private void ResetView(object sender, RoutedEventArgs e)
     {
-        camera.Reset();
+        InterruptTitleCamera(sender, e);
+        MapCamera.FieldOfView = DefaultMapFieldOfView;
+        MapCamera.UpDirection = new Vector3D(0, 1, 0);
+        if (IsLobbyMap(selectedMap)) FrameLobbyView(selectedMap!);
+        else camera.Reset();
         FocusedObject.Text = "";
         FocusedObject.ToolTip = null;
         MapSurface.Focus();
@@ -69,9 +74,48 @@ public partial class MapPreview
     private void ResetNearView(object sender, RoutedEventArgs e)
     {
         camera.ResetAtDistance(20);
+        FocusedObject.Text = "";
+        FocusedObject.ToolTip = null;
         MapSurface.Focus();
     }
 
+    private (int Frames, ModelPreview.ItemEffectLayer Layer)[] lobbyLayers = [];
+    private readonly Stopwatch lobbyClock = new();
+    private Task<ModelPreview.ItemEffectLayer[]>? lobbyMapColors;
+    private int lobbyMapFrame = -1;
+
+    private void UpdateLobbyPlayback()
+    {
+        CompositionTarget.Rendering -= DrawLobbyFrame;
+        lobbyClock.Stop();
+        if ((lobbyLayers.Length == 0 && titleCamera == null) || !MapSurface.IsVisible) return;
+        lobbyClock.Start();
+        CompositionTarget.Rendering += DrawLobbyFrame;
+    }
+
+    private void DrawLobbyFrame(object? sender, EventArgs args)
+    {
+        var elapsed = lobbyClock.Elapsed.TotalSeconds;
+        UpdateTitleCamera(elapsed);
+        if (lobbyMapColors is { IsCompleted: true } completed)
+        {
+            lobbyMapColors = null;
+            if (completed.Exception is { } error)
+            {
+                CompositionTarget.Rendering -= DrawLobbyFrame;
+                MapStatus.ToolTip = error.GetBaseException().Message;
+                return;
+            }
+            foreach (var layer in completed.Result) ModelPreview.ApplyItemEffectColor(layer);
+        }
+        var frame = (int)(elapsed * 30) * 2;
+        if (lobbyMapColors != null || lobbyMapFrame == frame) return;
+        lobbyMapFrame = frame;
+        var colors = new List<(ModelPreview.ItemEffectLayer Layer, int Age)>();
+        foreach (var (frames, layer) in lobbyLayers)
+            ModelPreview.UpdateItemEffectLayer(layer, Matrix4x4.Identity, frame % frames, 1, MapCamera, pendingColors: colors);
+        if (colors.Count > 0) lobbyMapColors = ModelPreview.PrepareItemEffectColorsAsync(colors);
+    }
     private async Task LoadSceneAsync(LocalGameSource game, NamedMapEntry entry, CancellationToken token)
     {
         displayedPath = entry.ScenePath;
@@ -79,6 +123,8 @@ public partial class MapPreview
         await ShowMapEffectsAsync(game, entry, token);
         if (scenes.FirstOrDefault(cached => cached.Path == entry.ScenePath) is { } cached)
         {
+            LocalEvents.ItemsSource = cached.Events;
+            LayoutTree.DataContext = cached.Layout;
             scenes.Remove(cached);
             scenes.AddFirst(cached);
             foreach (var group in cached.Groups) visibleScene.Children.Add(group);
@@ -97,10 +143,15 @@ public partial class MapPreview
         var managedGroupIds = MapEffectChoice.Items.OfType<MapEffectOption>()
             .Where(option => option.Binding.Timelines.Any(t => t.Name is "bg_on" or "bg_off"))
             .Select(option => option.Binding.LayoutId).ToHashSet();
+        LayoutEventNode[] eventLabels = [];
+        LayoutLayerNode[] layoutTree = [];
         long drawTriangles = 0;
         var result = await Task.Run(() =>
         {
             var layout = game.ReadTerritoryLayout(entry.ScenePath, token);
+            layoutTree = LayoutLayerNode.Build(layout);
+            eventLabels = layout.Events.Select(LayoutEventNode.FromEvent)
+                .Concat(layout.Markers.Select(LayoutEventNode.FromMarker)).ToArray();
             var entrance = FindSceneEntrance(game, entry.ScenePath, token);
             var models = new Dictionary<string, IReadOnlyList<GameModelMesh>>(StringComparer.OrdinalIgnoreCase);
             var materials = new Dictionary<string, IReadOnlyList<GameModelMaterial>>(StringComparer.OrdinalIgnoreCase);
@@ -134,6 +185,45 @@ public partial class MapPreview
             }, progress, token);
         }, token);
         token.ThrowIfCancellationRequested();
+        LocalEvents.ItemsSource = eventLabels;
+        LayoutTree.DataContext = layoutTree;
+        if (entry.Category == "标题场景" || entry.Bg == "ffxiv/zon_z1/chr/z1c1/level/z1c1")
+        {
+            if (result.Instances.Count == 0)
+            {
+                // 纯特效大厅场景以黑色合成，避免地图的白色雾底覆盖加色细节。
+                ClearEnvironment();
+                MapSurface.Background = Brushes.Black;
+            }
+            var basePath = entry.ScenePath[..(entry.ScenePath.LastIndexOf("/level/", StringComparison.Ordinal) + 1)];
+            var (effects, cutCamera) = await Task.Run(() =>
+                (game.ReadLobbyEffects(basePath, token), ReadSceneTitleCamera(game, entry, token)), token);
+            token.ThrowIfCancellationRequested();
+            var group = new Model3DGroup();
+            lobbyLayers = effects.Where(effect => effect.FrameCount > 0)
+                .SelectMany(effect => effect.Tracks.Select(track => (effect.FrameCount,
+                    ModelPreview.CreateItemEffectLayer(track, null) with { SceneLight = true }))).ToArray();
+            foreach (var (_, layer) in lobbyLayers) group.Children.Add(layer.Model);
+            if (sceneBounds.IsEmpty && lobbyLayers.Length == 0)
+            {
+                EmptyScene.Text = "此标题场景的特效轨道尚未支持";
+                MapStatus.Text = $"已读取 {effects.Length} 个自动播放特效";
+                previewComplete = true;
+                return;
+            }
+            visibleScene.Children.Add(group);
+            if (sceneBounds.IsEmpty) sceneBounds = new Rect3D(-2, 0, -2, 4, 4, 4);
+            camera.SetBounds(sceneBounds, CameraFramingBounds());
+            camera.SetSceneryDistance(4096);
+            ShowCameraControls();
+            titleCamera = cutCamera;
+            ReplayTitleCameraButton.Visibility = cutCamera == null ? Visibility.Collapsed : Visibility.Visible;
+            if (cutCamera != null && !mapCameraViews.ContainsKey(CameraMapKey(entry))) StartTitleCamera();
+            MapStatus.Text = $"{entry.Name} · {drawTriangles:N0} 个三角面 · {lobbyLayers.Length} 条动态特效轨道";
+            UpdateLobbyPlayback();
+            previewComplete = true;
+            return;
+        }
         if (sceneBounds.IsEmpty)
         {
             EmptyScene.Text = "此区域没有可显示的静态场景";
@@ -148,7 +238,7 @@ public partial class MapPreview
         MapStatus.ToolTip = warning;
         previewComplete = true;
         scenes.AddFirst(new CachedScene(entry.ScenePath, visibleScene.Children.ToArray(), sceneBounds, terrainBounds,
-            sceneEntrance, summary, warning));
+            sceneEntrance, summary, warning, layoutTree, eventLabels));
         if (scenes.Count > 2) scenes.RemoveLast();
     }
 
@@ -188,6 +278,7 @@ public partial class MapPreview
         var bounds = opaque.Bounds;
         bounds.Union(transparent.Bounds);
         if (bounds.IsEmpty) return;
+        groundSample = null;
         if (opaque.Children.Count > 0) visibleScene.Children.Insert(opaqueSceneGroups++, MakePhaseGroup(opaque, layoutId));
         if (transparent.Children.Count > 0) visibleScene.Children.Add(MakePhaseGroup(transparent, layoutId));
         var first = sceneBounds.IsEmpty;
@@ -200,18 +291,75 @@ public partial class MapPreview
     private void ShowCameraControls()
     {
         EmptyScene.Visibility = Visibility.Collapsed;
-        CameraHelp.Visibility = Visibility.Visible;
-        ResetCameraButton.IsEnabled = ResetNearCameraButton.IsEnabled = true;
+        var lobby = IsLobbyMap(selectedMap);
+        if (!lobby && !MapViewport.Children.Contains(RiderVisual)) MapViewport.Children.Add(RiderVisual);
+        RiderControls.Visibility = CameraHelp.Visibility = lobby ? Visibility.Collapsed : Visibility.Visible;
+        ResetCameraButton.IsEnabled = true;
+        ResetNearCameraButton.IsEnabled = !lobby;
         CopyCurrentPositionButton.IsEnabled = true;
         if (selectedMap is { } entry)
         {
             displayedCameraMap = CameraMapKey(entry);
             if (mapCameraViews.TryGetValue(displayedCameraMap.Value, out var view)) camera.RestoreView(view);
-            else ApplyStartPosition();
+            else if (lobby) FrameLobbyView(entry);
+            else FrameInitialRider();
         }
-        else ApplyStartPosition();
+        else FrameInitialRider();
         UpdateStartButton();
         if (MapList.IsKeyboardFocusWithin || SceneMode.IsKeyboardFocused) MapSurface.Focus();
+    }
+
+    private static bool IsLobbyMap(NamedMapEntry? entry) => entry?.Category is "标题场景" or "角色创建";
+
+    private void FrameLobbyView(NamedMapEntry entry)
+    {
+        // 3.0 至 5.0 的主要标题光效沿 XY 平面展开，按原模型范围正向取景。
+        (double X, double Y, double Distance) framing = entry.Bg switch
+        {
+            "ffxiv/zon_z1/chr/z1c1/level/z1c1" => (0, 1, 3),
+            "ex1/05_zon_z2/chr/z2c1/level/z2c1" => (0, 0, 8),
+            "ex2/05_zon_z3/chr/z3c1/level/z3c1" => (0, 0, 38),
+            "ex3/05_zon_z4/chr/z4c1/level/z4c1" => (-0.77, 0.3, 9),
+            _ => default
+        };
+        if (framing.Distance == 0) camera.Reset();
+        else camera.RestoreView(new(new Point3D(framing.X, framing.Y, framing.Distance), 0, 0,
+            new Point3D(framing.X, framing.Y, 0)));
+    }
+
+    private void FrameInitialRider()
+    {
+        if (ApplyStartPosition()) return;
+        camera.FollowRiderAt(DefaultRiderPosition());
+    }
+
+    private Point3D DefaultRiderPosition()
+    {
+        if (sceneEntrance is { } entrance) return entrance;
+        var bounds = terrainBounds.SizeX >= 1 && terrainBounds.SizeZ >= 1 ? terrainBounds : sceneBounds;
+        return new(bounds.X + bounds.SizeX / 2, bounds.Y + bounds.SizeY / 2, bounds.Z + bounds.SizeZ / 2);
+    }
+
+    private Point3D? groundSample;
+
+    private Point3D GroundRiderPosition(Point3D position)
+    {
+        if (groundSample is { } previous && position == previous)
+            return new(position.X, previous.Y, position.Z);
+        var height = double.NegativeInfinity;
+        foreach (Model3DGroup group in visibleScene.Children)
+        {
+            var geometry = group;
+            if (phaseGroups.TryGetValue(group, out var phase))
+            {
+                if (group.Children.Count == 0) continue;
+                geometry = phase.Original;
+            }
+            if (groundIndices.TryGetValue(geometry, out var index)) index.Sample(position, ref height);
+        }
+        if (double.IsNegativeInfinity(height)) height = position.Y;
+        groundSample = new Point3D(position.X, height, position.Z);
+        return groundSample.Value;
     }
 
     private Rect3D CameraFramingBounds()
@@ -221,6 +369,14 @@ public partial class MapPreview
         return sceneEntrance is { } point
             ? new Rect3D(point.X - 24, point.Y - 4, point.Z - 24, 48, 12, 48)
             : Rect3D.Empty;
+    }
+
+    private void FocusLayoutEvent(object sender, System.Windows.Controls.SelectionChangedEventArgs args)
+    {
+        if (LocalEvents.SelectedItem is not LayoutEventNode node) return;
+        var p = node.Position;
+        camera.FocusBounds(new Rect3D(p.X - 1, p.Y - 1, p.Z - 1, 2, 2, 2));
+        FocusedObject.Text = node.Label;
     }
 
     private static Point3D? FindSceneEntrance(LocalGameSource game, string path, CancellationToken token)
@@ -340,6 +496,7 @@ public partial class MapPreview
         if (mesh.Indices.Count == 0) return Rect3D.Empty;
         var geometry = new MeshGeometry3D { Positions = new Point3DCollection(mesh.Points), TriangleIndices = new Int32Collection(mesh.Indices) };
         pickRanges.Add(geometry, mesh.Ranges.ToArray());
+        groundIndices.GetOrCreateValue(group).Add(mesh, geometry, twoSided);
         if (mesh.Uv.Count != 0) geometry.TextureCoordinates = new PointCollection(mesh.Uv);
         if (mesh.Normals.Count != 0) geometry.Normals = new Vector3DCollection(mesh.Normals);
         group.Children.Add(new GeometryModel3D(geometry, material) { BackMaterial = twoSided ? material : null });

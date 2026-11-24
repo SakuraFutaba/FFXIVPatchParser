@@ -68,9 +68,11 @@
       </Grid.RowDefinitions>
       <DockPanel Margin="0,0,0,6">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="ReplayTitleCameraButton" Content="重播标题镜头" Click="ReplayTitleCamera" Visibility="Collapsed"
+                  Margin="8,0,0,0" Padding="9,4"/>
           <Button x:Name="GoToStartButton" Content="跳到起点" Click="GoToStart" Visibility="Collapsed" Padding="9,4" Margin="8,0,0,0"/>
           <Button x:Name="ResetCameraButton" Content="地图总览" Click="ResetView" IsEnabled="False" Padding="9,4" Margin="8,0,0,0" ToolTip="恢复场景的默认取景"/>
-          <Button x:Name="ResetNearCameraButton" Content="距离 20" Click="ResetNearView" IsEnabled="False" Padding="9,4" Margin="6,0,0,0" ToolTip="将镜头放在当前旋转中心外 20 个世界单位，并朝向旋转中心"/>
+          <Button x:Name="ResetNearCameraButton" Content="人物视角" Click="ResetNearView" IsEnabled="False" Padding="9,4" Margin="6,0,0,0" ToolTip="回到人物身后的第三人称视角"/>
           <Button x:Name="CancelButton" Content="取消" Click="CancelPreview" Visibility="Collapsed" Padding="7,3" Margin="8,0,0,0"/>
           <Button x:Name="RetryButton" Content="重新加载" Click="RetryPreview" Visibility="Collapsed" Padding="7,3" Margin="8,0,0,0"/>
         </StackPanel>
@@ -82,7 +84,8 @@
                    TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
       </DockPanel>
       <Border x:Name="MapSurface" Grid.Row="1" Background="#1E2938" CornerRadius="6" ClipToBounds="True" Focusable="True"
-              FocusVisualStyle="{x:Null}" PreviewMouseDown="FocusSceneObject" AutomationProperties.Name="3D 地图视口">
+              FocusVisualStyle="{x:Null}" PreviewMouseDown="FocusSceneObject" PreviewMouseWheel="InterruptTitleCamera"
+              PreviewKeyDown="InterruptTitleCamera" AutomationProperties.Name="3D 地图视口">
         <Grid ClipToBounds="True" SizeChanged="ResizeMapScene">
           <Viewport3D x:Name="EnvironmentSkyViewport" IsHitTestVisible="False" Visibility="Collapsed">
             <Viewport3D.Camera>
@@ -105,11 +108,13 @@
               </ModelVisual3D.Content>
             </ModelVisual3D>
             <ModelVisual3D x:Name="MapVisual"/>
+            <ModelVisual3D x:Name="RiderVisual"/>
+            <ModelVisual3D x:Name="LayoutDifferenceVisual"/>
           </Viewport3D>
           <TextBlock x:Name="EmptyScene" Text="选择一个区域查看 3D 场景" HorizontalAlignment="Center"
                      VerticalAlignment="Center" Foreground="#C0CFDF" TextWrapping="Wrap" Margin="24"/>
           <TextBlock x:Name="FocusedObject" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,6" Foreground="#E1EAF6"/>
-          <TextBlock x:Name="CameraHelp" Text="双击物体聚焦 · 左键拖动环绕 · 中键拖动平移&#10;W/S 前后 · A/D 转向 · 鼠标键+A/D 横移 · 左右键同按前进&#10;Shift 加速 · Ctrl 减速 · 空格上升 · Q 下降" Visibility="Collapsed"
+          <TextBlock x:Name="CameraHelp" Text="WASD 或方向键环绕 · Ctrl+↑/↓ 调节镜头高度 · 滚轮缩放&#10;右键+WASD 移动 · 左右键同按前进 · Shift 十倍速&#10;空格跳跃／起飞／上升 · Q 下降着陆 · 双击物体聚焦" Visibility="Collapsed"
                      IsHitTestVisible="False" VerticalAlignment="Bottom" Foreground="#E1EAF6" Margin="10,6" TextWrapping="Wrap"/>
         </Grid>
       </Border>
@@ -132,6 +137,13 @@
           </ItemsControl>
           <Button x:Name="MapContentLink" Style="{StaticResource MapFieldLink}" Click="OpenMapField" HorizontalAlignment="Left"
                   Margin="0,4,0,0" Visibility="Collapsed"/>
+          <StackPanel x:Name="RiderControls" Margin="0,10,0,4" Visibility="Collapsed">
+            <CheckBox x:Name="RiderVisible" Content="显示人物与坐骑" IsChecked="True"
+                      Checked="RiderVisibilityChanged" Unchecked="RiderVisibilityChanged"/>
+            <ComboBox x:Name="RiderMount" DisplayMemberPath="Name" SelectionChanged="RiderMountChanged"
+                      AutomationProperties.Name="坐骑" Margin="0,5,0,0"/>
+            <TextBlock x:Name="RiderStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
+          </StackPanel>
           <StackPanel x:Name="EnvironmentControls" Margin="0,10,0,4" Visibility="Collapsed">
             <TextBlock Text="天气与时间" FontWeight="SemiBold"/>
             <Grid Margin="0,6,0,0">
@@ -172,16 +184,45 @@
             <TextBlock x:Name="EnvironmentHint" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
           </StackPanel>
           <StackPanel x:Name="MapEffectControls" Visibility="Collapsed" Margin="0,10,0,4">
+            <Expander Header="本地标记、传送与事件对象" Margin="0,4">
+              <ListBox x:Name="LocalEvents" DisplayMemberPath="Label" SelectionChanged="FocusLayoutEvent" Height="160" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+            </Expander>
+            <Button Content="与旧版布局比较…" Click="CompareLayout" Margin="0,4"/>
+            <TextBox x:Name="LayoutDifferenceText" IsReadOnly="True" BorderThickness="0" TextWrapping="Wrap" MaxHeight="150" VerticalScrollBarVisibility="Auto"/>
+            <Expander Header="本地布局实例" Margin="0,4">
+              <TreeView x:Name="LayoutTree" Height="240" ItemsSource="{Binding}">
+                <TreeView.Resources>
+                  <HierarchicalDataTemplate DataType="{x:Type local:LayoutLayerNode}" ItemsSource="{Binding Groups}">
+                    <TextBlock Text="{Binding Name}"/>
+                  </HierarchicalDataTemplate>
+                  <HierarchicalDataTemplate DataType="{x:Type local:LayoutGroupNode}" ItemsSource="{Binding Instances}">
+                    <TextBlock Text="{Binding Name}"/>
+                  </HierarchicalDataTemplate>
+                  <DataTemplate DataType="{x:Type local:LayoutInstanceNode}">
+                    <StackPanel><TextBlock Text="{Binding Name}"/><TextBlock Text="{Binding Detail}" TextWrapping="Wrap"/></StackPanel>
+                  </DataTemplate>
+                </TreeView.Resources>
+              </TreeView>
+            </Expander>
             <TextBlock Text="MapEffect 资源绑定" FontWeight="SemiBold"/>
             <ComboBox x:Name="MapEffectChoice" DisplayMemberPath="Label" SelectionChanged="MapEffectSelectionChanged" Margin="0,6,0,6" AutomationProperties.Name="MapEffect 目标"/>
             <TextBox x:Name="MapEffectDetail" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Padding="0" AutomationProperties.Name="MapEffect 绑定详情"/>
-            <ComboBox x:Name="PhaseTimeline" DisplayMemberPath="Label" SelectionChanged="PreviewPhaseTimeline"
-                      AutomationProperties.Name="预览场地显隐" Margin="0,4,0,0" Visibility="Collapsed"/>
+            <ComboBox x:Name="PhaseTimeline" DisplayMemberPath="Label" SelectionChanged="InspectPhaseTimeline"
+                      AutomationProperties.Name="共享组时间线槽" Margin="0,4,0,0" Visibility="Collapsed"/>
+            <TextBlock x:Name="PhaseSlotDetail" TextWrapping="Wrap"/>
+            <Button x:Name="ApplyPhaseSlot" Content="应用整组显隐预览" IsEnabled="False" Click="PreviewPhaseTimeline"/>
             <Expander Header="战斗时间线与特效资源" Margin="0,6,0,0">
               <StackPanel>
                 <Button Content="读取 ACT 事件日志…" Click="LoadRecording" Margin="0,4"/>
                 <ComboBox x:Name="RecordingEvents" DisplayMemberPath="Label" SelectionChanged="SelectRecordedEvent"
                           AutomationProperties.Name="最近一次入场的 MapEffect 事件"/>
+                <WrapPanel x:Name="BitButtons" Visibility="Collapsed">
+                  <Button Content="State 右移" Tag="StateRight" Click="ShiftEventBit"/>
+                  <Button Content="State 左移" Tag="StateLeft" Click="ShiftEventBit"/>
+                  <Button Content="槽位右移" Tag="TimelineRight" Click="ShiftEventBit"/>
+                  <Button Content="槽位左移" Tag="TimelineLeft" Click="ShiftEventBit"/>
+                </WrapPanel>
+                <TextBlock x:Name="BitResult" TextWrapping="Wrap"/>
                 <Button x:Name="RecordingPlay" Content="播放事件" IsEnabled="False" Click="ToggleRecording"/>
                 <TextBlock x:Name="RecordingStatus" TextWrapping="Wrap"/>
                 <Button x:Name="ReadBattleLogButton" Content="读取 ResLogger2 日志…" Click="ReadBattleLog" Margin="0,4,0,4"/>
@@ -204,7 +245,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <Expander x:Name="StartPositionControls" Header="预览起点" Margin="0,9,0,0" Visibility="Collapsed">
+          <Expander x:Name="StartPositionControls" Header="预览起点" Margin="0,9,0,0" IsExpanded="True" Visibility="Collapsed">
             <StackPanel Margin="0,6,0,0">
               <TextBlock x:Name="SceneEntranceHint" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
               <TextBox x:Name="StartPositionInput" Tag="世界坐标 X, Y, Z" AutomationProperties.Name="预览起点坐标"

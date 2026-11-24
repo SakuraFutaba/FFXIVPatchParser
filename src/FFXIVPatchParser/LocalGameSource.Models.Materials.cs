@@ -13,9 +13,11 @@ public sealed record GameModelMaterial(string Reference, string? Path, string? S
     public GameMaterialAlphaMode AlphaMode { get; init; }
     public float AlphaCutoff { get; init; }
     public GameTexture? SurfaceTexture { get; init; }
+    public GameTexture? MetalnessTexture { get; init; }
     public uint ShaderFlags { get; init; }
     public IReadOnlyDictionary<uint, uint> ShaderKeys { get; init; } = new Dictionary<uint, uint>();
     internal LocalGameSource.CharacterSurface? CharacterTint { get; init; }
+    internal bool LeftIris { get; init; }
 }
 
 public enum GameMaterialAlphaMode { Opaque, Mask, Blend }

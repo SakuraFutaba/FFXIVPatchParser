@@ -31,7 +31,11 @@ public partial class MapPreview : UserControl
     {
         InitializeComponent();
         camera = new(MapSurface, MapViewport, MapCamera, Math.PI * 0.14, Math.PI * 0.22);
+        camera.GroundRider = GroundRiderPosition;
+        camera.RiderPoseChanged += (position, yaw, moving) =>
+            SetRiderPose(new((float)position.X, (float)position.Y, (float)position.Z), yaw, moving);
         MapVisual.Content = visibleScene;
+        MapSurface.IsVisibleChanged += (_, _) => UpdateLobbyPlayback();
     }
 
     public event EventHandler<ModelTableLinkEventArgs>? RelatedTableRequested;
@@ -60,7 +64,7 @@ public partial class MapPreview : UserControl
             ShowMapInfo(entry);
         }
         updatingList = true;
-        try { MapList.SelectedItem = maps?.FirstOrDefault(map => map.TerritoryId == entry.TerritoryId); }
+        try { MapList.SelectedItem = maps?.FirstOrDefault(map => CameraMapKey(map) == CameraMapKey(entry)); }
         finally { updatingList = false; }
 
         ImageMode.IsEnabled = entry.MapTexturePath != null;
@@ -90,14 +94,20 @@ public partial class MapPreview : UserControl
         ImageMode.IsEnabled = false;
         SceneMode.IsChecked = true;
         ClearPreview();
+        SetRiderSource(game);
         StartCatalogue();
     }
 
     internal async Task StopLoadingAsync()
     {
         catalogueRequest?.Cancel();
+        await Task.WhenAll(catalogueLoad, StopPreviewLoadingAsync());
+    }
+
+    internal async Task StopPreviewLoadingAsync()
+    {
         previewRequest?.Cancel();
-        await Task.WhenAll(catalogueLoad, previewLoad);
+        await previewLoad;
         battleLogRequest?.Cancel();
         try { await battleLogLoad; } catch (OperationCanceledException) { }
     }
@@ -110,25 +120,27 @@ public partial class MapPreview : UserControl
             StartCatalogue();
             if (selectedMap != null && !previewComplete) StartPreview();
         }
-        else
-        {
-            catalogueRequest?.Cancel();
-            previewRequest?.Cancel();
-        }
+        else previewRequest?.Cancel();
     }
 
     private void StartCatalogue()
     {
         if (!IsVisible || MapList == null || MapBrowserPanel.Visibility != Visibility.Visible) return;
+        _ = PreloadCatalogueAsync();
+    }
+
+    internal Task PreloadCatalogueAsync()
+    {
         if (source == null)
         {
             MapCount.Text = "请在设置中连接游戏目录";
-            return;
+            return Task.CompletedTask;
         }
-        if (maps != null || catalogueRequest is { IsCancellationRequested: false }) return;
+        if (maps != null || catalogueRequest is { IsCancellationRequested: false }) return catalogueLoad;
         var request = new CancellationTokenSource();
         catalogueRequest = request;
         catalogueLoad = ReadCatalogueAsync(source, catalogueLoad, request);
+        return catalogueLoad;
     }
 
     private async Task ReadCatalogueAsync(LocalGameSource game, Task previous, CancellationTokenSource request)
@@ -170,7 +182,7 @@ public partial class MapPreview : UserControl
         try
         {
             MapList.ItemsSource = rows;
-            if (selectedMap != null) MapList.SelectedItem = rows.FirstOrDefault(map => map.TerritoryId == selectedMap.TerritoryId);
+            if (selectedMap != null) MapList.SelectedItem = rows.FirstOrDefault(map => CameraMapKey(map) == CameraMapKey(selectedMap));
         }
         finally { updatingList = false; }
         MapCount.Text = $"{rows.Count:N0} / {maps.Count:N0} 个区域";
@@ -235,12 +247,27 @@ public partial class MapPreview : UserControl
         BattleResources.ItemsSource = null;
         BattleResourceDetails.Clear();
         RememberMapCamera();
+        ClearTitleCamera();
         ClearEnvironment();
         MapEffectControls.Visibility = Visibility.Collapsed;
         MapEffectChoice.ItemsSource = null;
         previewComplete = false;
         displayedPath = null;
+        layoutComparison?.Cancel();
+        LayoutDifferenceVisual.Content = null;
+        LayoutDifferenceText.Clear();
+        LocalEvents.ItemsSource = null;
+        LayoutTree.DataContext = null;
+        camera.SetSceneryDistance(0);
+        lobbyLayers = [];
+        lobbyMapColors = null;
+        lobbyMapFrame = -1;
+        lobbyClock.Reset();
+        UpdateLobbyPlayback();
         visibleScene.Children.Clear();
+        MapViewport.Children.Remove(RiderVisual);
+        RiderControls.Visibility = Visibility.Collapsed;
+        groundSample = null;
         FocusedObject.Text = "";
         FocusedObject.ToolTip = null;
         opaqueSceneGroups = 0;
@@ -360,5 +387,5 @@ public partial class MapPreview : UserControl
         public string Tooltip => Sheet == null ? $"{Label} {Value}" : $"{Label} {Value} · 打开 {Sheet} #{RowId}";
     }
     private sealed record CachedScene(string Path, Model3D[] Groups, Rect3D Bounds, Rect3D TerrainBounds,
-        Point3D? Entrance, string Summary, string? Warning);
+        Point3D? Entrance, string Summary, string? Warning, LayoutLayerNode[] Layout, LayoutEventNode[] Events);
 }

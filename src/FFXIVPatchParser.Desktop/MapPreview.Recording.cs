@@ -27,6 +27,7 @@ public partial class MapPreview
 
     private void UpdatePhaseVisibility()
     {
+        groundSample = null;
         foreach (var wrapper in visibleScene.Children.OfType<Model3DGroup>())
         {
             if (!phaseGroups.TryGetValue(wrapper, out var mesh)) continue;
@@ -36,9 +37,17 @@ public partial class MapPreview
         }
     }
 
-    private void PreviewPhaseTimeline(object sender, SelectionChangedEventArgs e)
+    private void InspectPhaseTimeline(object sender, SelectionChangedEventArgs e)
     {
-        if (PhaseTimeline.SelectedItem is not GameSharedGroupTimeline slot || MapEffectChoice.SelectedItem is not MapEffectOption option) return;
+        if (ApplyPhaseSlot == null) return;
+        var slot = PhaseTimeline.SelectedItem as GameSharedGroupTimeline;
+        ApplyPhaseSlot.IsEnabled = slot?.Name is "bg_on" or "bg_off";
+        PhaseSlotDetail.Text = slot == null ? "" : $"槽 {slot.Slot} · 轨道 ID {slot.Id} · 掩码 0x{slot.Mask:X4} · {slot.Name}";
+    }
+
+    private void PreviewPhaseTimeline(object sender, RoutedEventArgs e)
+    {
+        if (PhaseTimeline.SelectedItem is not GameSharedGroupTimeline slot || slot.Name is not ("bg_on" or "bg_off") || MapEffectChoice.SelectedItem is not MapEffectOption option) return;
         phaseVisibility[option.Binding.LayoutId] = slot.Name == "bg_on";
         UpdatePhaseVisibility();
         RecordingStatus.Text = $"共享组显隐预览：{slot.Name}（整组近似）";
@@ -60,7 +69,7 @@ public partial class MapPreview
             var matches = options[evt.Index].ToArray();
             if (matches.Length != 1 || evt.TimelineIndex == 0) continue;
             var requested = matches[0].Binding.Timelines.Where(t => (evt.TimelineIndex & t.Mask) != 0).ToArray();
-            if (requested.Length == 1 && requested[0].Name is "bg_on" or "bg_off")
+            if (requested.Length == 1 && evt.TimelineIndex == requested[0].Mask && requested[0].Name is "bg_on" or "bg_off")
                 phaseVisibility[matches[0].Binding.LayoutId] = requested[0].Name == "bg_on";
         }
         appliedEvent = selected;
@@ -106,11 +115,16 @@ public partial class MapPreview
 
     private void SelectRecordedEvent(object sender, SelectionChangedEventArgs args)
     {
+        BitButtons.Visibility = Visibility.Collapsed;
+        BitResult.Text = "";
         if (RecordingEvents.SelectedItem is not GameMapEffectEvent evt) return;
+        trialState = evt.State;
+        trialTimeline = evt.TimelineIndex;
         ApplyRecordedPhases(RecordingEvents.SelectedIndex);
         var matches = MapEffectChoice.Items.OfType<MapEffectOption>()
             .Where(option => option.Binding.SourceRows.Any(row => row.SubrowId == evt.Index)).ToArray();
         MapEffectChoice.SelectedItem = matches.Length == 1 ? matches[0] : null;
+        UpdateBitExplorer();
         if (matches.Length != 1) MapEffectDetail.Text = matches.Length == 0 ? "当前布局没有该索引的绑定。" : "该索引对应多个实例，无法唯一确定目标。";
         RecordingStatus.Text = $"Director 0x{evt.DirectorId:X8} · State 0x{evt.State:X4} · TimelineIndex 0x{evt.TimelineIndex:X4}";
         if (matches.Length == 1 && evt.TimelineIndex != 0)
@@ -126,6 +140,33 @@ public partial class MapPreview
             recordingClock.Reset();
             if (recordingTimer.IsEnabled) recordingClock.Start();
         }
+    }
+
+    private ushort trialState, trialTimeline;
+
+    private void ShiftEventBit(object sender, RoutedEventArgs args)
+    {
+        var tag = (string)((Button)sender).Tag;
+        ref ushort value = ref (tag.StartsWith("State", StringComparison.Ordinal) ? ref trialState : ref trialTimeline);
+        value = tag.EndsWith("Left", StringComparison.Ordinal) ? (ushort)(value << 1) : (ushort)(value >> 1);
+        UpdateBitExplorer();
+    }
+
+    private void UpdateBitExplorer()
+    {
+        BitButtons.Visibility = Visibility.Visible;
+        foreach (var button in BitButtons.Children.OfType<Button>())
+        {
+            var tag = (string)button.Tag;
+            var value = tag.StartsWith("State", StringComparison.Ordinal) ? trialState : trialTimeline;
+            button.IsEnabled = value != 0 && (value & (value - 1)) == 0 &&
+                (tag.EndsWith("Left", StringComparison.Ordinal) ? value < 0x8000 : value > 1);
+        }
+        var slots = (MapEffectChoice.SelectedItem as MapEffectOption)?.Binding.Timelines;
+        var requested = slots?.Where(slot => (slot.Mask & trialTimeline) != 0).Select(slot => slot.Name);
+        BitResult.Text = $"试算 State 0x{trialState:X4} · TimelineIndex 0x{trialTimeline:X4}"
+            + (trialTimeline == 0 ? " · 跳过立即播放" : requested == null ? "" : " · " + string.Join("、", requested.DefaultIfEmpty("没有匹配槽")));
+
     }
 
     private bool advancingRecording;

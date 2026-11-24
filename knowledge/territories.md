@@ -50,11 +50,13 @@ Simulant 现行实现从区域的 `level/planmap.lgb` 查出生圈。SharedGroup
 
 `ZoneInitPacket` 有用于镜头和场景加载的 XYZ，也有指向 `planmap.lgb` 实例的 `PopRangeId`。`SpawnPlayerPacket` 的公共生成数据另有角色位置。服务器可在进图初始化时下发坐标和范围标识，离线预览能独立读取的是客户端出生圈。正式副本如何在范围内选定每个玩家的精确落点仍需单独验证。 [进图初始化消息](https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/Network/ZoneInitPacket.cs) · [玩家生成消息](https://github.com/aers/FFXIVClientStructs/blob/aad0de66f0a6b49f257d224499dd685ceba567da/FFXIVClientStructs/FFXIV/Client/Game/Network/SpawnPackets.cs#L33-L105)
 
-地图预览在本次打开期间按区域 ID 与场景路径记住最后的镜头位置、朝向和旋转中心。切换区域后返回，或在二维地图与三维场景之间切换时，优先恢复该会话视角；不同区域即使共用场景路径，也分别记忆。更换游戏数据源或重启应用会清空会话记忆。首次进入区域时使用用户保存的世界坐标。场景只有一个出生圈时，以出生圈上方 1.65 米作为默认镜头位置。没有唯一出生圈时使用自动取景。区域 1363 的四块地形在 Y=-1024，合并横向范围约 0.125 米。镜头取景跳过这类占位地形，1363 会在出生圈附近初始化，重置视角也围绕出生圈取景。 [出生圈读取](../src/FFXIVPatchParser/LocalGameSource.TerritoryEntrances.cs) · [预览取景](../src/FFXIVPatchParser.Desktop/MapPreview.Scene.cs)
+## 预览起点与会话视角
 
-「取当前视角」捕获精确的 XYZ、水平转角、俯仰角和旋转中心。保存时采用捕获的数据，坐标框按三位小数展示，手动修改某一轴时旋转中心同步平移。旧 JSON 里的纯 XYZ 坐标继续使用默认朝向。会话视角不会写入起点文件；「回到起点」和镜头重置仍立即生效，离开区域后会记住操作后的视角。用国服 `2026.11.03.0000.0000` 的地图预览复测，可在 3D 场景中转动、捕获并保存，切换区域再返回后恢复同一视角。 [起点存取](../src/FFXIVPatchParser.Desktop/MapPreview.StartPosition.cs)
+地图预览在本次打开期间按区域 ID 与场景路径记住镜头和骑手的位置与朝向。切回区域或从二维地图返回时恢复会话视角，更换游戏数据源或重启应用会清空会话记忆。首次进入区域依次使用用户保存的起点、唯一出生圈或可见场景中心。区域 1363 的占位地形在 Y=-1024，横向范围约 0.125 米，该区域在出生圈初始化。 [出生圈读取](../src/FFXIVPatchParser/LocalGameSource.TerritoryEntrances.cs) · [预览取景](../src/FFXIVPatchParser.Desktop/MapPreview.Scene.cs)
 
-环绕中心与朝向独立保存。方向键和右键拖动只改变朝向，左键环绕对当前镜头相对于中心的位置施加增量旋转。原地转向后开始环绕，镜头由当前状态继续运动。滚轮按与旋转中心的距离计算推进量，沿当前朝向平滑前后移动，保留旋转中心与朝向；原地转向后也不会朝偏离视轴的旧中心侧移。「地图总览」重新取景，「距离 20」从当前旋转中心外 20 个世界单位朝中心取景。 [镜头控制](../src/FFXIVPatchParser.Desktop/PreviewCameraController.cs)
+「当前视角」捕获精确的镜头坐标、朝向、旋转中心和骑手状态。坐标框按三位小数展示，手动修改坐标时旋转中心和骑手同步平移。旧记录继续恢复原相机位置，缺少朝向时使用默认朝向。会话视角独立于起点文件。 [起点存取](../src/FFXIVPatchParser.Desktop/MapPreview.StartPosition.cs)
+
+「人物视角」以角色为中心，默认距离 20 个世界单位。WASD、方向键和鼠标拖动可环绕，俯仰限制为 −10° 到 72°，Ctrl+↑/↓ 调整镜头高度。按住右键加 WASD 可以移动，左右键同按向前，平地常速为每秒 7.5 个世界单位，Shift 提高到十倍。落点从已经加载的场景几何向下采样，坡面按实际行进距离计算，高速移动分段探测地面。默认骑乘专属陆行鸟，选「徒步」后按空格跳跃。骑乘时按空格起飞，飞行中按住空格上升、按 Q 下降，接触地面自动着陆。右栏可以隐藏角色与坐骑，预览起点默认展开。「地图总览」和双击物体聚焦可切换到场景镜头。 [镜头控制](../src/FFXIVPatchParser.Desktop/PreviewCameraController.cs) · [坐骑动作实测](models-animation.md#地图预览中的陆行鸟骑乘)
 
 ## 国服实测
 
@@ -164,4 +166,47 @@ ENVB v6 的轨道 0、2、13 分别读取日光、云漫反射、雾的时间关
 
 复现界面关联时，选择区域 1363，展开「战斗时间线与特效资源」，读取这场战斗的 ResLogger2 逐行路径清单。选择 `z3oy_boss_gimmick04.tmb` 即可查看它首次出现的日志行与本地文件中的 AVFX 引用。资源按当前 LVB 的加载区间和区域代号筛选，引用逐项核对当前 SqPack。路径与明细可选中复制。
 
-国服 7.58 的 `z3oy_boss_gimmick04.tmb` 有 10 块。沿 `TMAL → TMAC → TMTR → C012` 的 ID 引用读取，核对 C012 的起始帧和相对路径，可定位第 0 帧的 `z3oy_b0_g04c0c.avfx` 和第 28 帧的 `z3oy_b0_g04t0c.avfx`。两条路径均已由本地资源索引验证。当前读取范围为轨道偏移为零且无 Lua 条件的 C012，帧号相对该动作时间线；映射到整场战斗时还需要动作的起始事件。C012 另含绑定点、缩放、旋转、平移等参数。[TMB 触发读取](../src/FFXIVPatchParser/LocalGameSource.TmbAvfx.cs) · [VFXEditor](https://github.com/0ceal0t/Dalamud-VFXEditor)
+国服 7.58 的 `z3oy_boss_gimmick04.tmb` 有 10 块。沿 `TMAL → TMAC → TMTR → C012` 的 ID 引用读取，核对 C012 的起始帧和相对路径，可定位第 0 帧的 `z3oy_b0_g04c0c.avfx` 和第 28 帧的 `z3oy_b0_g04t0c.avfx`。两条路径均已由本地资源索引验证。读取器保留每次触发的演员块、轨道块与命令块 ID。按此顺序，第 0 帧的引用链为 2 → 4 → 7，第 28 帧为 3 → 6 → 9。这些 ID 标识 TMB 内部块，骨骼挂点仍需结合运行时目标确认。当前读取范围为轨道偏移为零且无 Lua 条件的 C012，帧号相对该动作时间线；映射到整场战斗时还需要动作的起始事件。C012 另含绑定点、缩放、旋转、平移等参数。[TMB 触发读取](../src/FFXIVPatchParser/LocalGameSource.TmbAvfx.cs) · [VFXEditor](https://github.com/0ceal0t/Dalamud-VFXEditor)
+
+### 本地布局树与对象变化叠加
+
+地图的「本地布局实例」按 LGB 图层路径与嵌套共享组实例 ID 链列出模型实例，显示模型路径及世界变换。选择「与旧版布局比较」后，从另一安装读取同一场景。绿色标记表示新增，红色表示移除，黄色表示模型路径或世界矩阵变化。移除标在旧位置，其余标在当前位置。背景模型按图层路径、共享组链和实例 ID 配对，地形块按模型路径配对。重复键单列计数。布局层名或共享组链发生变化会表现为移除和新增。比较范围限于解析出的地形和背景模型。
+
+国服简体中文构建 `2026.11.03.0000.0000` 实测：用区域目录的 ScenePath 读取区域 1363 和 128 的本地布局，按相同键分组。区域 1363 有 590 个实例、52 条图层路径，区域 128 有 6,829 个实例、140 条图层路径，两者均无重复键。仅按最外层共享组区分时，区域 1363 有 9 组冲突。此检查覆盖同一构建的对象标识，跨构建真实改动仍需两套安装复核。[布局读取](../src/FFXIVPatchParser/LocalGameSource.TerritoryScenes.cs) · [变化标记](../src/FFXIVPatchParser.Desktop/MapPreview.LayoutComparison.cs)
+
+选择 ACT 事件后可独立试算 State 和 TimelineIndex 的单比特位移。界面保留日志中的原始十六进制值，多比特值、零值及超出 16 位边界的方向不可操作。试算不写回事件或触发场景动作。[事件回放](../src/FFXIVPatchParser.Desktop/MapPreview.Recording.cs)
+地图侧栏另列本地 LGB/SGB 事件对象。选择条目可将镜头移到其世界坐标，并查看布局实例 ID 和绑定目标 ID。上述区域分别读出 2 个和 29 个事件对象。对区域 1363 已读出的布局在内存中各构造一项新增、移除和平移，调用桌面比较入口的同一比较函数，得到三个类别各一个四面体标记。
+在同一构建的区域 1363 上，用桌面地图控件选择实例 12357148，按掩码从 0x0001 到 0x0200 依次检查 10 个命名槽。控件显示资源中的轨道 ID；只有 0x0001 的 bg_on（ID 5）和 0x0004 的 bg_off（ID 3）启用整组显隐按钮。选择槽只查看详情，点击按钮才应用。ACT 回放同样要求完整掩码精确命中这两个单槽之一，以避免带未解析位的组合请求误触发整组显隐。
+本地标记列表还可选择 MapRange、ExitRange、PopRange、Aetheryte 和 EventRange，并把镜头移至布局世界坐标。ExitRange 展示资源记录的 ExitType、TerritoryType、DestInstanceId 和 ReturnInstanceId；未验证的目标保留原始字段值。国服同构建实读区域 128 的非节庆顶层布局，planmap.lgb 中含 25 个 MapRange、10 个 PopRange、3 个 Aetheryte 和 4 个 ExitRange，planevent.lgb 另有 16 个 PopRange 和 15 个 EventRange。区域 1363 的 planmap.lgb 含 2 个 MapRange 和 9 个 EventRange。这些计数限于布局对象，不含外部地图标注。
+
+### 标题场景与角色创建环境
+
+国服简体中文 7.58 的地图目录另有十个可独立打开的大厅布局。在本地调用 `ListNamedMapsAsync`，按 `/chr/` 筛选，再逐项调用 `ReadTerritoryLayout`，十项均成功。按布局路径核对，当前构建的 TerritoryType 没有对应行，目录以场景路径区分它们。路径构造与本地索引检查见[地图目录](../src/FFXIVPatchParser/LocalGameSource.MapCatalog.cs)。
+
+- 角色创建环境使用 `ffxiv/zon_z1/chr/z1c1` 至 `z1c5`。以太空间（z1c1）的布局没有静态地形，两个自动播放的 AVFX 构成主要画面。Release 实测分别读出 17 和 2 条可预览轨道，另有 6 和 1 条未覆盖轨道。森林、沙都、室内和海岸的顶层 vfx.lgb 均未返回自动播放特效。[大厅资源读取](../src/FFXIVPatchParser/LocalGameSource.LobbyStage.cs)
+- 3.0 至 7.0 各资料片有一个独立的 `chr` 布局，从 ex1 的 z2c1 到 ex5 的 z6c1。国服从打开客户端到开始游戏的文件读取记录直接包含 z6c1 的 LVB、背景模型、碰撞和共享组。早期资料片的版本对应依据目录结构，尚缺逐版本标题播放日志。
+- 7.0 首次打开时播放 CUTB 时间轴实际引用的 `Camera_1`，按 30 帧/秒采样原机位和变焦。以横向视场角驱动 WPF 时按实际视口比例换算，可用「重播标题镜头」重新取景。3.0 至 6.0 继续按素材范围取景，原镜头与切镜尚待验证。[过场镜头与客户端公式](title-cutscene-camera.md)
+
+角色创建环境的顺序可从实际引用的模型核对：z1c2 引用森林 fst_f1，z1c3 引用萨纳兰 wil_w1，z1c4 引用本场景的门窗、墙面、地板、沙发和灯，z1c5 引用海岸 sea_s1。地图目录和角色预览按以太空间、森林、沙都、室内、海岸显示。
+
+逐项读取标题场景的 `level/vfx.lgb`，筛选 IsAutoPlay=1 的实例，保留布局变换后解析 AVFX。下表统计顶层自动播放对象及预览器的解析结果，共享组内部的其他特效未计入。
+
+| 版本 | 自动播放对象数 | 可播放轨道 | 未覆盖轨道 |
+| --- | ---: | ---: | ---: |
+| 3.0 | 2 | 4 | 2 |
+| 4.0 | 1 | 21 | 3 |
+| 5.0 | 1 | 27 | 3 |
+| 6.0 | 3 | 16 | 0 |
+| 7.0 | 1 | 24 | 4 |
+
+7.0 启动日志和 CUTB 资源表均记录了 b2921titl1_o 至 b2921titl4_o 四个文件，顶层 vfx.lgb 直接放置其中的 b2921titl2_o。未确认其余三个实例的触发时刻与变换。镜头位于 CUTB 时间轴，标题地图的 vfx、planner、planevent 三类 LGB 中未发现直接命名为 Camera 的实例。
+
+以太空间的 19 条特效轨道原本在白色 ENVB 雾底上播放。WPF 的源覆盖混合使画面趋近白色。地图以太空间现在采用黑底，并从角色高度正视场景。在同构建的实际 WPF 地图入口打开 2.3 秒后，可见蓝色以太柱、云带及地面光效。地图大厅的动态纹理与人物预览共用后台计算，一次只处理一批，显示线程负责变换和位图提交。
+
+7.0 的 WPF 取景已用同一过场位置核对，终帧实测垂直视场角为 40.46°。保持 3D 场景和镜头，离屏移除整个 AVFX 组后，原先的海面白片和青色天空拼面消失，87.08% 的像素发生变化。单独启用 `b2921titl2_o` 的第 0、1 轨即可复现海面白片，两轨均是带顶点透明度、无贴图的 LightModel。第 1 轨单独将一个海面像素从 `(167,245,255)` 推至 `(255,255,255)`，纹理仍保留其原始 RGB 曲线和顶点 Alpha。第 9 轨指定乘色混合，WPF 预览将它当自发光处理。另有一个粒子明确要求读取屏幕颜色并进行扭曲。逐像素对齐还需重现目标颜色缓冲、材质混合顺序和屏幕采样，单独更改 RGB 或亮度缺乏依据。 [地图特效提交](../src/FFXIVPatchParser.Desktop/MapPreview.Scene.cs) · [AVFX 渲染路径](../src/FFXIVPatchParser.Desktop/ModelPreview.ItemEffects.cs)
+
+3.0 主特效含四个 LightModel（PrVT=13）。Data.MNO 指向内嵌模型，Scl.ACT=1 让三个轴使用 X 缩放曲线。四组模型绑定原始标题、光晕和耀斑纹理，从第 100 帧进入。剩下的雪花发射器和另一个未启用 TC1 的四边形尚未覆盖。初始正面视角依据四组模型共用的 XY 平面设置，尚无原版镜头参数可对照。
+
+3.0 标题在 WPF 的实测覆盖了模型、材质和最终画面。以场景启动为零点，2 秒时四层透明度约为 0.056，4.4 秒和 8.6 秒时分别为 1、1、1、0.376。以通用地图的白色环境雾和天空合成时，三个时刻都呈白色。保持同一镜头和网格，关闭环境天空并以黑色作发光材质的合成底，蓝色龙形图案出现；移除网格后图案消失。这一对照验证了图案来自客户端资源。
+
+主特效 z2c1_title_o 中的四组 LightModel 分别绑定 title30_o、title30ao、glow201ao、flea060_o。WPF 将顶点色烘焙至独立三角形图块，原先 10 像素宽的图块有效边长只有 5 像素，放大至整个标题窗口时会产生三角形接缝。对该文件中最多 128 个三角形的 LightModel，静态图块改为 96 像素，含动态 UV 的图块改为 32 像素。使用同一 814×770 视口重新取帧后，主图案和外围云雾均可辨认。其他场景与角色装备继续使用原有图块尺寸。[顶点色烘焙](../src/FFXIVPatchParser/LocalGameSource.ItemEffects.cs)

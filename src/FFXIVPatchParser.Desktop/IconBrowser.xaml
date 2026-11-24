@@ -56,7 +56,6 @@
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/>
     </Grid.RowDefinitions>
     <WrapPanel x:Name="Filters" Margin="0,0,0,5" IsEnabled="False">
       <StackPanel Orientation="Horizontal" Margin="0,0,18,5" ToolTip="显示大于或等于起始 ID、且小于结束 ID 的图标">
@@ -71,6 +70,9 @@
         <TextBlock Text="×" Margin="5,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
         <TextBox x:Name="IconHeight" Text="64" Style="{StaticResource IconNumber}" Width="46" AutomationProperties.Name="缩略图高度"/>
       </StackPanel>
+      <CheckBox x:Name="WrapByDirectory" Content="按目录换行" MinHeight="30" VerticalAlignment="Top"
+                VerticalContentAlignment="Center" Margin="0,0,0,5" Checked="DirectoryWrappingChanged" Unchecked="DirectoryWrappingChanged"
+                ToolTip="同一编号目录的图标连续显示，每个目录从新的一行开始。"/>
     </WrapPanel>
       <Border Grid.Row="1" BorderThickness="1" BorderBrush="{StaticResource Border}"
               Background="{StaticResource WorkspaceSurface}" CornerRadius="6" ClipToBounds="True">
@@ -89,6 +91,5 @@
           </StackPanel>
         </Grid>
       </Border>
-    <TextBlock x:Name="CountLabel" Grid.Row="2" Margin="0,6,0,0" Foreground="{StaticResource Muted}"/>
   </Grid>
 </UserControl>

@@ -36,6 +36,8 @@ public partial class ModelPreview
         slotIcons.Clear();
         slotFrame = null;
         dyeGlyph = null;
+        filledDyeGlyphs.Clear();
+        slotHighlight = null;
         partCode = code;
         npcPartCode = null;
         npcPartTribe = null;
@@ -187,6 +189,7 @@ public partial class ModelPreview
 
     private void RefreshSlotButtons()
     {
+        SyncCreatorParts();
         foreach (var button in SlotGrid.Children.OfType<Button>().ToArray())
         {
             var slot = (SlotItem)button.Tag;
@@ -216,10 +219,18 @@ public partial class ModelPreview
             glyph.Children.Add(fallback);
             glyph.Children.Add(image);
             var frame = new Image { IsHitTestVisible = false };
-            var sprite = new Grid { Width = 48, Height = 48 };
+            var sprite = new Grid { Width = 48, Height = 48, Background = System.Windows.Media.Brushes.Transparent };
             sprite.Children.Add(glyph);
             sprite.Children.Add(frame);
-            if (part is { DyeCount: > 0 } && npcPartCode == null) AddDyeControls(sprite, part);
+            var highlight = new Image { Width = 72, Height = 72, Margin = new Thickness(-12),
+                IsHitTestVisible = false, Visibility = Visibility.Hidden };
+            sprite.Children.Add(highlight);
+            sprite.MouseEnter += (_, _) => highlight.Visibility = Visibility.Visible;
+            sprite.MouseLeave += (_, _) => highlight.Visibility = Visibility.Hidden;
+            if (source is { } highlightSource)
+                _ = SetSlotFrame(highlight, slotHighlight ??= Task.Run(() => highlightSource.ReadCharacterSlotHighlight() is { } texture
+                    ? CreateBitmap(texture, System.Windows.Media.PixelFormats.Bgra32) : null));
+            if (part != null && part.DyeCount > 0 && npcPartCode == null) AddDyeControls(sprite, part);
             var tile = new Border
             {
                 Width = 48, Height = 48, CornerRadius = new CornerRadius(5), Child = sprite,
@@ -250,6 +261,8 @@ public partial class ModelPreview
             }
         }
     }
+
+    private Task<BitmapSource?>? slotHighlight;
 
     private static async Task SetSlotFrame(Image image, Task<BitmapSource?> pending)
     {
@@ -288,7 +301,13 @@ public partial class ModelPreview
             if (partOptions != null)
             {
                 var filter = PartFilter.Text.Trim();
-                var options = slot.Key == "fac" ? (TribeColors.SelectedItem as GameCharacterTribe)?.Faces ?? [] : partOptions;
+                var tribe = TribeColors.SelectedItem as GameCharacterTribe;
+                var options = slot.Key switch
+                {
+                    "fac" => tribe?.Faces ?? [],
+                    "hir" => tribe?.Hairstyles ?? [],
+                    _ => partOptions
+                };
                 items.AddRange(options.Where(p => p.Slot == slot.Key &&
                     (slot.Key != "fac" || p.Path != defaultPart?.Path) &&
                     (p == current || p.Label.Contains(filter, StringComparison.OrdinalIgnoreCase))).Select(p => new PartItem(p.Label, p)));
@@ -320,6 +339,7 @@ public partial class ModelPreview
                 desiredParts[slot.Key] = face;
         }
         else desiredParts[slot.Key] = item.Option;
+        if (slot.Key == "fac") RebuildCreatorFeatures();
         CopyPartName.IsEnabled = VisiblePart(slot.Key) != null;
         RefreshSlotButtons();
         await UpdateEquippedPreview();
@@ -338,16 +358,25 @@ public partial class ModelPreview
         try
         {
             var colors = ReadSelectedCharacterColors() ?? activePalette?.DefaultColors ?? GameCharacterColors.Neutral;
+            var faceShape = SelectedFaceShape();
+            var boneShape = SelectedBoneShape();
+            var paint = SelectedPaintIds();
+            var reversed = reversePaint?.IsChecked == true;
             var variant = int.TryParse(MaterialVariant.Text, out var value) && value is >= 1 and <= 9999 ? value : 1;
             var directory = GodbertAnimationSettings.ReadDirectory();
-            var preview = await Task.Run(() => BuildScene(game.ReadCharacterPreview(code, colors, selected.Values.ToArray(), variant, token, directory, sheathed), token, current), token);
+            var (preview, updatedColors) = await Task.Run(() =>
+            {
+                var effective = colors with { FacePaintMask = game.ReadCombinedFacePaintMask(paint, reversed, token) };
+                var model = game.ReadCharacterPreview(code, effective, selected.Values.ToArray(), variant, token, directory, sheathed,
+                    faceShape: faceShape, boneShape: boneShape);
+                return (BuildScene(model, token, current), effective);
+            }, token);
             token.ThrowIfCancellationRequested();
-            var view = camera.CaptureView();
-            ShowCharacterSceneWithPlayback(preview);
-            camera.RestoreView(view);
+            if (!await SwapCharacterSceneAsync(game, current, preview, token)) return;
             appliedParts = selected;
             appliedSheathed = sheathed;
-            shownColors = colors;
+            shownColors = updatedColors;
+            creatorPaintMask = updatedColors.FacePaintMask;
             PartStatus.Text = "";
             await RecolorCharacterAsync();
         }

@@ -54,7 +54,86 @@
                 </ComboBox>
                 <TextBlock x:Name="NpcAppearanceStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
             </StackPanel>
+            <DockPanel x:Name="LobbyStagePicker" Visibility="Collapsed" Margin="0,0,0,8">
+              <TextBlock Text="预览环境" Width="82" VerticalAlignment="Center"/>
+              <ComboBox x:Name="LobbyStageChoice" AutomationProperties.Name="预览环境" SelectionChanged="LobbyStageChanged">
+                <ComboBoxItem Content="以太空间"/>
+                <ComboBoxItem Content="森林"/>
+                <ComboBoxItem Content="沙都"/>
+                <ComboBoxItem Content="室内"/>
+                <ComboBoxItem Content="海岸"/>
+                <ComboBoxItem Content="纯色背景"/>
+              </ComboBox>
+            </DockPanel>
             <StackPanel x:Name="AppearanceContent">
+              <Expander x:Name="CharacterDetails" Header="细节外观" Visibility="Collapsed" Margin="0,0,0,8">
+                <Grid x:Name="CharacterAppearance" Margin="0,5,0,0">
+                  <StackPanel x:Name="PlayerColors">
+                  <StackPanel.Resources>
+                    <DataTemplate x:Key="PaletteChoice">
+                      <StackPanel Orientation="Horizontal" ToolTip="{Binding Tooltip}">
+                        <Border Width="12" Height="12" CornerRadius="3" Margin="0,0,6,0"
+                                Background="{Binding Brush}" BorderBrush="{StaticResource Border}" BorderThickness="1"/>
+                        <TextBlock Text="{Binding Label}"/>
+                      </StackPanel>
+                    </DataTemplate>
+                    <Style x:Key="PalettePicker" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                      <Setter Property="ItemTemplate" Value="{StaticResource PaletteChoice}"/>
+                      <Setter Property="Margin" Value="0,0,0,4"/>
+                      <Setter Property="MaxDropDownHeight" Value="320"/>
+                      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+                      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+                      <Setter Property="ItemsPanel">
+                        <Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></Setter.Value>
+                      </Setter>
+                    </Style>
+                  </StackPanel.Resources>
+                    <Button Content="随机生成" HorizontalAlignment="Right" Margin="0,0,0,6" Click="RandomizeCharacter"/>
+                    <DockPanel Margin="0,0,0,5">
+                      <TextBlock Text="部族" Width="82" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="TribeColors" DisplayMemberPath="Name" SelectionChanged="AppearanceTribeChanged" AutomationProperties.Name="部族"/>
+                    </DockPanel>
+                    <StackPanel x:Name="CreatorControls"/>
+                    <StackPanel x:Name="BasicColorControls">
+                    <DockPanel Margin="0,0,0,5">
+                      <TextBlock Text="肤色" Width="82" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="SkinColors" Style="{StaticResource PalettePicker}" SelectionChanged="AppearanceColorChanged" AutomationProperties.Name="肤色"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,5">
+                      <TextBlock Text="发色" Width="82" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="HairColors" Style="{StaticResource PalettePicker}" SelectionChanged="AppearanceColorChanged" AutomationProperties.Name="发色"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,5">
+                      <TextBlock Text="挑染" Width="82" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="HighlightColors" Style="{StaticResource PalettePicker}" SelectionChanged="AppearanceColorChanged" AutomationProperties.Name="挑染"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,5">
+                      <TextBlock Text="瞳色" Width="82" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="EyeColors" Style="{StaticResource PalettePicker}" SelectionChanged="AppearanceColorChanged" AutomationProperties.Name="瞳色"/>
+                    </DockPanel>
+                    </StackPanel>
+                    <DockPanel Margin="0,0,0,4">
+                      <Button x:Name="ResetPalette" DockPanel.Dock="Right" Content="恢复默认" Click="ResetAppearance" Margin="6,0,0,0"/>
+                      <TextBlock x:Name="AppearanceStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+                    </DockPanel>
+                  </StackPanel>
+                <StackPanel x:Name="NpcColors" Visibility="Collapsed">
+                  <TextBlock x:Name="NpcTribeName" Margin="0,0,0,5"/>
+                  <ItemsControl x:Name="NpcColorItems">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                          <Border Background="{Binding Brush}" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                                  Width="12" Height="12" CornerRadius="3" Margin="0,0,6,0"/>
+                          <TextBlock Text="{Binding Label}"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                </Grid>
+              </Expander>
               <Expander x:Name="CharacterParts" Header="装备、发型与脸型" Visibility="Collapsed" IsExpanded="True" Margin="0,0,0,8" Expanded="CharacterPartsExpanded">
                 <StackPanel Margin="0,5,0,0">
                   <Grid x:Name="SlotGrid" Margin="0,0,0,6">
@@ -80,81 +159,6 @@
                   </StackPanel>
                   <TextBlock x:Name="PartStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
                 </StackPanel>
-              </Expander>
-              <Expander x:Name="CharacterAppearance" Header="角色配色" Visibility="Collapsed" IsExpanded="True" Margin="0,0,0,8">
-                <Grid Margin="0,5,0,0">
-                <Grid x:Name="PlayerColors">
-                  <Grid.Resources>
-                    <DataTemplate x:Key="PaletteChoice">
-                      <StackPanel Orientation="Horizontal" ToolTip="{Binding Tooltip}">
-                        <Border Width="12" Height="12" CornerRadius="3" Margin="0,0,6,0"
-                                Background="{Binding Brush}" BorderBrush="{StaticResource Border}" BorderThickness="1"/>
-                        <TextBlock Text="{Binding Label}"/>
-                      </StackPanel>
-                    </DataTemplate>
-                    <Style x:Key="PalettePicker" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-                      <Setter Property="ItemTemplate" Value="{StaticResource PaletteChoice}"/>
-                      <Setter Property="Margin" Value="0,0,0,4"/>
-                      <Setter Property="MaxDropDownHeight" Value="320"/>
-                      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
-                      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
-                      <Setter Property="ItemsPanel">
-                        <Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></Setter.Value>
-                      </Setter>
-                    </Style>
-                  </Grid.Resources>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/>
-                  </Grid.ColumnDefinitions>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-                  <StackPanel>
-                    <TextBlock Text="部族" Margin="0,0,0,2"/>
-                    <ComboBox x:Name="TribeColors" DisplayMemberPath="Name" Padding="5,3"
-                              SelectionChanged="AppearanceTribeChanged" AutomationProperties.Name="角色部族" Margin="0,0,0,4"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="2">
-                    <TextBlock Text="肤色" Margin="0,0,0,2"/>
-                    <ComboBox x:Name="SkinColors" Style="{StaticResource PalettePicker}"
-                              SelectionChanged="AppearanceColorChanged" AutomationProperties.Name="角色肤色"/>
-                  </StackPanel>
-                  <StackPanel Grid.Row="1">
-                    <TextBlock Text="发色" Margin="0,0,0,2"/>
-                    <ComboBox x:Name="HairColors" Style="{StaticResource PalettePicker}"
-                              SelectionChanged="AppearanceColorChanged" AutomationProperties.Name="角色发色"/>
-                  </StackPanel>
-                  <StackPanel Grid.Row="1" Grid.Column="2">
-                    <TextBlock Text="挑染" Margin="0,0,0,2"/>
-                    <ComboBox x:Name="HighlightColors" Style="{StaticResource PalettePicker}"
-                              SelectionChanged="AppearanceColorChanged" AutomationProperties.Name="角色挑染色"/>
-                  </StackPanel>
-                  <StackPanel Grid.Row="2">
-                    <TextBlock Text="瞳色" Margin="0,0,0,2"/>
-                    <ComboBox x:Name="EyeColors" Style="{StaticResource PalettePicker}"
-                              SelectionChanged="AppearanceColorChanged" AutomationProperties.Name="角色瞳色"/>
-                  </StackPanel>
-                  <DockPanel Grid.Row="2" Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,4">
-                    <Button x:Name="ResetPalette" DockPanel.Dock="Right" Content="恢复默认" Click="ResetAppearance" Margin="6,0,0,0"/>
-                    <TextBlock x:Name="AppearanceStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
-                  </DockPanel>
-                </Grid>
-                <StackPanel x:Name="NpcColors" Visibility="Collapsed">
-                  <TextBlock x:Name="NpcTribeName" Margin="0,0,0,5"/>
-                  <ItemsControl x:Name="NpcColorItems">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                          <Border Background="{Binding Brush}" BorderBrush="{StaticResource Border}" BorderThickness="1"
-                                  Width="12" Height="12" CornerRadius="3" Margin="0,0,6,0"/>
-                          <TextBlock Text="{Binding Label}"/>
-                        </StackPanel>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
-                </Grid>
               </Expander>
             </StackPanel>
           </StackPanel>
@@ -322,7 +326,7 @@
           </ScrollViewer>
         </Border>
         <Border x:Name="ModelSurface" Background="#202B3A" CornerRadius="6" ClipToBounds="True" FocusVisualStyle="{x:Null}"
-                Focusable="True" AutomationProperties.Name="3D 模型视口">
+                Focusable="True" PreviewKeyDown="ModelSurfaceKeyDown" AutomationProperties.Name="3D 模型视口">
           <Grid>
             <Viewport3D x:Name="ModelViewport" IsHitTestVisible="False" ClipToBounds="True">
               <Viewport3D.Camera>
@@ -344,7 +348,7 @@
             <TextBlock x:Name="EmptyViewport" Text="选择或输入模型路径" Foreground="#CFD8E5" Margin="12"
                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
                        IsHitTestVisible="False"/>
-            <TextBlock x:Name="CameraHelp" Text="W/S 前后 · A/D 转向 · 鼠标键+A/D 横移 · 左右键同按前进&#10;Shift 加速 · Ctrl 减速 · 空格上升 · Q 下降" Foreground="#CFD8E5"
+            <TextBlock x:Name="CameraHelp" Text="A/D 或方向键环绕模型 · 拖动环绕 · 中键拖动平移 · 滚轮缩放 · 空格预览跳跃" Foreground="#CFD8E5"
                        HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,10,8"
                        TextWrapping="Wrap" IsHitTestVisible="False" Visibility="Collapsed"/>
           </Grid>

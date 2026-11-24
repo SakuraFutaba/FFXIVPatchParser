@@ -10,7 +10,7 @@ public partial class ModelPreview
     {
         if (source is not { } game || partCode is not { } code)
         {
-            SetModelStatus("请先导入外观或打开角色，再选择套装。", error: true);
+            SetModelStatus("请先导入角色或打开角色，再选择套装。", error: true);
             return;
         }
         var dialog = new OpenFileDialog { Title = "打开角色目录中的 GEARSET.DAT",
@@ -46,10 +46,10 @@ public partial class ModelPreview
                 var option = options.FirstOrDefault(p => p.Slot == piece.Slot && p.RowId == piece.AppearanceItem);
                 if (option == null) continue;
                 if (piece.Slot != "met" || set.HeadgearVisible)
-                    desiredParts[piece.Slot] = option with { Stain0Id = piece.Stain1, Stain1Id = piece.Stain2 };
+                    desiredParts[piece.Slot] = option with { IsGlamoured = piece.Glamour != 0, Stain0Id = piece.Stain1, Stain1Id = piece.Stain2 };
                 if (piece.Slot == "weapon" && set.Pieces.All(p => p.Slot != "offhand") &&
                     options.FirstOrDefault(p => p.Slot == "offhand" && p.RowId == piece.AppearanceItem) is { } secondary)
-                    desiredParts["offhand"] = secondary with { Stain0Id = piece.Stain1, Stain1Id = piece.Stain2 };
+                    desiredParts["offhand"] = secondary with { IsGlamoured = piece.Glamour != 0, Stain0Id = piece.Stain1, Stain1Id = piece.Stain2 };
                 matched++;
             }
             UpdatePartChoices();

@@ -1,0 +1,8 @@
+{
+  "sheet": "NotoriousMonster",
+  "schemaHash": "FDA3CBBB8E46DDADCE9A6BBC26E0AC6C17EA7DF6A91CDCA2CFF64102CED68382",
+  "definitions": [
+    { "index": 0, "name": "BNpcBase", "converter": { "type": "link", "target": "BNpcBase" } },
+    { "index": 2, "name": "BNpcName", "converter": { "type": "link", "target": "BNpcName" } }
+  ]
+}

@@ -99,8 +99,7 @@ public partial class ModelPreview
             other.Add(entry);
         }
 
-        var creatureTree = PathTree.Build(creatures, CreatureDisplayPath, query,
-            entry => $"{entry.Path} {entry.SourceSheet} {entry.SourceRowId} ModelChara {entry.ModelCharaId} {entry.NameSource}", token,
+        var creatureTree = PathTree.Build(creatures, CreatureDisplayPath, query, CatalogueSearchText, token,
             StringComparer.Create(CultureInfo.GetCultureInfo("zh-CN"), ignoreCase: true));
         var assets = PathTree.Build(other, entry => entry.Path, query, entry => entry.Container, token,
             displayPathSelector: path => AssetModelPath(path, labels));
@@ -120,7 +119,13 @@ public partial class ModelPreview
                         (child.Payload as GameCharacterPartOption)?.RowId ?? uint.MaxValue),
                     _ => category.Children.AsEnumerable()
                 };
-                if (category.Label is "怪物" or "亚人" or "武器" or "防具" or "饰品")
+                if (category.Label is "怪物" or "亚人")
+                    children = children.Select(child => CatalogueCategory(child, child.Children
+                        .OrderBy(node => node.Payload is NamedModelEntry { ModelCharaId: > 0 } entry ? entry.ModelCharaId : uint.MaxValue)
+                        .ThenBy(node => node.Payload is NamedModelEntry { SourceSheet: "BNpcBase" or "ENpcBase" } entry
+                            ? entry.SourceRowId : uint.MaxValue)
+                        .ToArray()));
+                else if (category.Label is "武器" or "防具" or "饰品")
                     children = children.Select(child => child.IsDirectory ? CatalogueCategory(child, child.Children) : child);
                 return CatalogueCategory(category, children.ToArray());
             })
@@ -138,19 +143,22 @@ public partial class ModelPreview
     private static string CreatureDisplayPath(NamedModelEntry entry)
     {
         var demiHuman = entry.ModelType == 2;
-        var category = entry.Category switch
-        {
-            "战斗NPC" => "战斗 NPC",
-            "事件NPC" => "事件 NPC",
-            "其他模型" => CreatureSourceByNumber(demiHuman ? 0 : entry.ModelId),
-            _ => entry.Category
-        };
+        var category = CreatureCategory(entry);
         var name = LabelSegment(entry.Name);
-        var label = entry.ModelCharaId == 0 ? $"{name} · 组合模型"
+        var label = entry.SourceRows.Count > 0 ? $"{CatalogueModelLabel(entry)} · v{entry.Variant:D4}"
+            : entry.ModelCharaId == 0 ? $"{name} · 组合模型"
             : entry.SourceSheet == "ModelChara" ? $"{name} · {(demiHuman ? 'd' : 'm')}{entry.ModelId:D4} · v{entry.Variant:D4}"
             : $"{name} · #{entry.SourceRowId} · v{entry.Variant:D4}";
         return $"{(demiHuman ? "亚人" : "怪物")}/{category}/{label}";
     }
+
+    private static string CreatureCategory(NamedModelEntry entry) => entry.Category switch
+    {
+        "战斗NPC" => "战斗 NPC",
+        "事件NPC" => "事件 NPC",
+        "其他模型" => CreatureSourceByNumber(entry.ModelType == 2 ? 0 : entry.ModelId),
+        _ => entry.Category
+    };
 
     private static string CreatureSourceByNumber(int model) => (model / 1000) switch
     {
@@ -186,6 +194,23 @@ public partial class ModelPreview
             }
         }
         return path;
+    }
+
+    private async Task OpenCatalogueFile(SqPackModelLocation model, PathTreeNode selected)
+    {
+        var resourceType = catalogueMode == ModelCatalogueMode.ResourceType;
+        int? mask = null;
+        if (resourceType && source is { } game &&
+            (model.Path.StartsWith("chara/monster/", StringComparison.Ordinal) ||
+             model.Path.StartsWith("chara/demihuman/", StringComparison.Ordinal)))
+        {
+            var variant = 1;
+            try { (variant, mask) = await Task.Run(() => game.ResolveCreatureDefaultMaterialVariant(model.Path)); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or NotSupportedException) { }
+            if (!ReferenceEquals(source, game) || !PathTreeView.IsCurrentSelection(ModelTree, selected)) return;
+            MaterialVariant.Text = variant.ToString(CultureInfo.InvariantCulture);
+        }
+        await OpenAsync(model.Path, startIdle: !resourceType || GearFamily(model.Path) == null, imcMask: mask);
     }
 
     private async Task OpenItemModel(GameCharacterPartOption option, PathTreeNode selected)
@@ -248,6 +273,16 @@ public partial class ModelPreview
                 "cut" => "过场",
                 _ => parts[0]
             };
+            if (parts[0] == "bg")
+                parts[1] = parts[1] switch
+                {
+                    "ex1" => "3.0 · ex1",
+                    "ex2" => "4.0 · ex2",
+                    "ex3" => "5.0 · ex3",
+                    "ex4" => "6.0 · ex4",
+                    "ex5" => "7.0 · ex5",
+                    _ => parts[1]
+                };
             if (labels.TryGetValue(path, out var name))
                 parts[^1] = $"{LabelSegment(name)} · {parts[^1]}";
             return $"{category}/{string.Join('/', parts, 1, parts.Length - 1)}";
@@ -361,7 +396,6 @@ public partial class ModelPreview
         }
         filterCancellation?.Cancel();
         namedSelection?.Cancel();
-        scanCancellation?.Cancel();
         NpcNamesButton.Visibility = mode == ModelCatalogueMode.ResourceType ? Visibility.Visible : Visibility.Collapsed;
         ModelSearch.IsEnabled = isCatalogue && models != null && namedModels != null;
         BrowserStatus.Text = source == null ? "请选择游戏目录" : "正在读取模型目录…";
@@ -401,12 +435,68 @@ public partial class ModelPreview
     private static async Task<IReadOnlyList<NamedModelEntry>> ReadAssemblyCatalogue(LocalGameSource game, CancellationToken token,
         IProgress<string>? progress = null, bool refresh = false)
     {
-        try { return await game.ListNamedModelsAsync(token, progress, refresh); }
+        try
+        {
+            var entries = await game.ListNamedModelsAsync(token, progress, refresh);
+            return await Task.Run(() => MergeCatalogueByModel(entries, token), token);
+        }
         catch (Exception ex) when (ex is NotSupportedException or InvalidDataException or IOException)
         {
             progress?.Report("模型来源表暂不可用 · " + ex.Message);
             return [];
         }
+    }
+
+    private static IReadOnlyList<NamedModelEntry> MergeCatalogueByModel(IReadOnlyList<NamedModelEntry> entries, CancellationToken token)
+    {
+        static bool CanGroup(NamedModelEntry entry) => entry.ModelCharaId != 0 &&
+            entry.ModelType is (2 or 3) && entry.SourceSheet is ("BNpcBase" or "ENpcBase");
+        var catalog = entries.Where(entry => !CanGroup(entry)).ToList();
+        foreach (var group in entries.Where(CanGroup).GroupBy(entry => (entry.Category, entry.ModelCharaId)))
+        {
+            token.ThrowIfCancellationRequested();
+            var sources = group.OrderBy(entry => entry.SourceRowId).ToArray();
+            if (sources.Length == 1 && sources[0].SourceSheet != "BNpcBase")
+            {
+                catalog.Add(sources[0]);
+                continue;
+            }
+            var names = sources.SelectMany(entry => entry.BattleNames).DistinctBy(name => name.RowId)
+                .OrderBy(name => name.RowId).ToArray();
+            var labels = names.Select(name => name.Name).Concat(sources.Where(HasModelName).Select(entry => entry.Name))
+                .Distinct(StringComparer.Ordinal).ToArray();
+            var title = labels.Length == 0 ? $"ModelChara #{group.Key.ModelCharaId}"
+                : string.Join("、", labels.Take(2)) + (labels.Length > 2 ? $" 等 {labels.Length} 名" : "");
+            catalog.Add(sources[0] with
+            {
+                Name = title,
+                NameRowId = null,
+                NameSource = names.Length > 0 ? $"{names.Length} 条 BNpcName" : "来源行名称",
+                BattleNames = names,
+                SourceRows = sources,
+                BattleAppearance = null
+            });
+        }
+        return catalog;
+    }
+
+    private static bool HasModelName(NamedModelEntry entry) =>
+        !string.IsNullOrWhiteSpace(entry.Name) && entry.Name != $"{entry.SourceSheet} #{entry.SourceRowId}";
+
+    private static string CatalogueModelLabel(NamedModelEntry entry)
+    {
+        var model = $"ModelChara #{entry.ModelCharaId}";
+        return entry.Name == model ? model : $"{LabelSegment(entry.Name)} · {model}";
+    }
+
+    private static string CatalogueSearchText(NamedModelEntry entry)
+    {
+        var text = $"{entry.Name} {entry.Path} {entry.SourceSheet} {entry.SourceRowId} ModelChara #{entry.ModelCharaId} ModelChara {entry.ModelCharaId} {entry.NameSource}";
+        if (entry.SourceRows.Count == 0) return text;
+        return text + " " + string.Join(" ", entry.SourceRows.Select(row =>
+            $"{row.SourceSheet} #{row.SourceRowId} {row.SourceSheet} {row.SourceRowId} {row.Name}" +
+            (IsEventName(row) && row.NameRowId is { } id ? $" ENpcResident #{id} ENpcResident {id}" : "")))
+            + " " + string.Join(" ", entry.BattleNames.Select(name => $"BNpcName #{name.RowId} BNpcName {name.RowId} {name.Name}"));
     }
 
     private static (IReadOnlyList<SqPackModelLocation> Models, IReadOnlyList<GameCharacterPartOption> Items,
@@ -425,8 +515,12 @@ public partial class ModelPreview
     {
         if (!IsVisible || !ShowBrowser || source == null || scanCancellation is { IsCancellationRequested: false }) return;
         if (catalogueMode == ModelCatalogueMode.Character) return;
-        if (namedModels == null || models == null || modelCatalogRevision != source.MediaCatalogRevision)
-            _ = ReadCatalogue();
+        if (restoreCataloguePreview && models != null && namedModels != null && modelCatalogRevision == source.MediaCatalogRevision)
+        {
+            _ = ApplyModelFilter();
+            return;
+        }
+        _ = PreloadCatalogueAsync();
     }
 
     private async void ScanUnknownModels(object sender, RoutedEventArgs e)
@@ -474,8 +568,7 @@ public partial class ModelPreview
         string filter, CancellationToken token)
     {
         var comparer = StringComparer.Create(CultureInfo.GetCultureInfo("zh-CN"), ignoreCase: true);
-        var tree = PathTree.Build(entries, NumberDisplayPath, filter,
-                entry => $"{entry.Name} {entry.Path} {entry.SourceSheet} {entry.SourceRowId} ModelChara {entry.ModelCharaId} {entry.NameSource}", token, comparer);
+        var tree = PathTree.Build(entries, NumberDisplayPath, filter, CatalogueSearchText, token, comparer);
         return SortModelNodes(tree, comparer, token);
     }
 
@@ -513,7 +606,8 @@ public partial class ModelPreview
     private static string NumberDisplayPath(NamedModelEntry entry)
     {
         var name = LabelSegment(entry.Name);
-        var label = name.StartsWith('#') || name == $"{entry.SourceSheet} #{entry.SourceRowId}" ? name : $"{name} · #{entry.SourceRowId}";
+        var label = entry.SourceRows.Count > 0 ? $"{CatalogueModelLabel(entry)} · {CreatureCategory(entry)}"
+            : name.StartsWith('#') || name == $"{entry.SourceSheet} #{entry.SourceRowId}" ? name : $"{name} · #{entry.SourceRowId}";
         var parts = entry.Path.Split('/');
         var category = entry.ModelType switch { 3 => "怪物", 2 => "亚人", 4 => "武器", _ => "其他" };
         var prefix = entry.ModelType == 2 ? "组合模型 · " : "";
@@ -547,28 +641,99 @@ public partial class ModelPreview
                     return;
                 }
                 var nameRow = entry.NameRowId is { } id ? $" · 名称行 #{id}" : "";
-                ModelEntryInfo.Text = $"{entry.Name} · {entry.SourceSheet} #{entry.SourceRowId} → ModelChara #{entry.ModelCharaId} · v{entry.Variant:D4}"
-                    + $"\n名称来源：{entry.NameSource}{nameRow}" + (warning == null ? "" : "\n材质变体使用默认值：" + warning);
+                ModelEntryInfo.Text = (entry.SourceRows.Count > 0 ? GroupedCatalogueDetails(entry)
+                    : $"{entry.Name} · {entry.SourceSheet} #{entry.SourceRowId} → ModelChara #{entry.ModelCharaId} · v{entry.Variant:D4}"
+                        + $"\n名称来源：{entry.NameSource}{nameRow}"
+                        + (entry.EventScale is { } scale ? $"\n来源行缩放 {scale}。此处预览 ModelChara 本体。" : ""))
+                        + (warning == null ? "" : "\n材质变体使用默认值：" + warning);
                 ModelTableLinks.Visibility = Visibility.Visible;
-                NameTableLink.Visibility = entry.NameRowId != null ? Visibility.Visible : Visibility.Collapsed;
+                NameTableLink.Visibility = entry.NameRowId != null || entry.BattleNames.Count > 0 || entry.SourceRows.Any(row => row.NameRowId != null && IsEventName(row))
+                    ? Visibility.Visible : Visibility.Collapsed;
             }
         }
         catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
         finally { if (namedSelection == pending) namedSelection = null; }
     }
 
+    private static string GroupedCatalogueDetails(NamedModelEntry entry)
+    {
+        var appearances = entry.SourceRows.Select(row => row.BattleAppearance).OfType<BattleNpcAppearance>().ToArray();
+        var differences = new List<string>();
+        if (entry.SourceRows.Select(row => row.BattleAppearance?.Scale ?? row.EventScale).Distinct().Skip(1).Any())
+            differences.Add("缩放");
+        if (appearances.Select(row => row.Customize).Distinct().Skip(1).Any()) differences.Add("角色定制");
+        if (appearances.Select(row => row.Equipment).Distinct().Skip(1).Any()) differences.Add("装备");
+        if (appearances.Select(row => row.Parts).Distinct().Skip(1).Any()) differences.Add("部件");
+        var detail = $"{CatalogueModelLabel(entry)} · v{entry.Variant:D4}\n{entry.SourceRows.Count:N0} 条 {entry.SourceSheet}";
+        if (entry.BattleNames.Count > 0) detail += $" · {entry.NameSource}";
+        if (differences.Count > 0) detail += $"\n来源行的{string.Join("、", differences)}不同。此处预览 ModelChara 本体。";
+        return detail;
+    }
+
     private void OpenModelTable(object sender, RoutedEventArgs e)
     {
         if (selectedNamedModel is not { } entry || sender is not Button button) return;
-        var link = (button.Tag as string) switch
+        var tag = button.Tag as string;
+        if (entry.SourceRows.Count > 0 && tag is "source" or "name")
+        {
+            OpenGroupedCatalogueLinks(button, entry, tag == "source");
+            return;
+        }
+        var link = tag switch
         {
             "model" => new ModelTableLinkEventArgs("ModelChara", entry.ModelCharaId),
             "name" when entry.NameRowId is { } id => new ModelTableLinkEventArgs(
-                entry.NameSource.Contains("ENpcResident", StringComparison.Ordinal) ? "ENpcResident" : "BNpcName", id),
+                IsEventName(entry) ? "ENpcResident" : "BNpcName", id),
             "source" => new ModelTableLinkEventArgs(entry.SourceSheet, entry.SourceRowId),
             _ => null
         };
         if (link != null) RelatedTableRequested?.Invoke(this, link);
+    }
+
+    private static bool IsEventName(NamedModelEntry entry) => entry.SourceSheet == "ENpcBase" ||
+        entry.NameSource.Contains("ENpcResident", StringComparison.Ordinal);
+
+    private void OpenGroupedCatalogueLinks(Button button, NamedModelEntry entry, bool sourceRows)
+    {
+        var links = new List<(string Label, ModelTableLinkEventArgs Link, string? Details)>();
+        if (sourceRows)
+        {
+            foreach (var row in entry.SourceRows)
+            {
+                var label = HasModelName(row) ? $"#{row.SourceRowId} · {row.Name}" : $"#{row.SourceRowId}";
+                var details = row.BattleAppearance is { } appearance
+                    ? $"缩放 {appearance.Scale} · 定制 #{appearance.Customize} · 装备 #{appearance.Equipment} · 部件 #{appearance.Parts}"
+                      : row.EventScale is { } scale ? $"缩放 {scale}" : null;
+                links.Add((label, new(row.SourceSheet, row.SourceRowId), details));
+            }
+        }
+        else
+        {
+            foreach (var name in entry.BattleNames)
+            {
+                var sources = entry.SourceRows.Where(row => row.BattleNames.Any(candidate => candidate.RowId == name.RowId))
+                    .Select(row => $"#{row.SourceRowId}");
+                links.Add(($"{name.Name} · BNpcName #{name.RowId}", new("BNpcName", name.RowId),
+                    $"关联 BNpcBase {string.Join("、", sources)}"));
+            }
+            links.AddRange(entry.SourceRows.Where(row => row.NameRowId != null && IsEventName(row))
+                .DistinctBy(row => row.NameRowId).Select(row => ($"{row.Name} · ENpcResident #{row.NameRowId}",
+                    new ModelTableLinkEventArgs("ENpcResident", row.NameRowId!.Value), (string?)null)));
+        }
+        if (links.Count == 1)
+        {
+            RelatedTableRequested?.Invoke(this, links[0].Link);
+            return;
+        }
+        if (links.Count == 0) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom, MaxHeight = 420 };
+        foreach (var (label, link, details) in links)
+        {
+            var item = new MenuItem { Header = label, ToolTip = details };
+            item.Click += (_, _) => RelatedTableRequested?.Invoke(this, link);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
     }
 
     private async void DownloadNpcNames(object sender, RoutedEventArgs e)

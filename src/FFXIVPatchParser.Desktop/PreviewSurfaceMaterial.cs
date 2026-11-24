@@ -10,6 +10,35 @@ internal static class PreviewSurfaceMaterial
     public static byte CutoffByte(GameModelMaterial material) => material.AlphaMode == GameMaterialAlphaMode.Opaque
         ? (byte)0 : (byte)Math.Ceiling(Math.Clamp(material.AlphaCutoff, 0, 1) * 255);
 
+    public static Material CreateModel(GameTexture texture, GameModelMaterial info)
+    {
+        var cutoff = CutoffByte(info);
+        if (info.MetalnessTexture is not { } metal)
+            return Create(texture, info.AlphaMode, cutoff);
+
+        var diffuse = (byte[])texture.Bgra32.Clone();
+        var reflection = (byte[])texture.Bgra32.Clone();
+        for (var y = 0; y < texture.Height; y++)
+        for (var x = 0; x < texture.Width; x++)
+        {
+            var index = (y * texture.Width + x) * 4;
+            var amount = metal.Bgra32[(y * metal.Height / texture.Height * metal.Width + x * metal.Width / texture.Width) * 4] / 255f;
+            for (var channel = 0; channel < 3; channel++)
+            {
+                var baseColor = texture.Bgra32[index + channel];
+                // WPF 的环境光只作用于漫反射，预留部分环境反射近似金属的间接光。
+                diffuse[index + channel] = (byte)MathF.Round(baseColor * MathF.Sqrt(1 - 0.85f * amount));
+                reflection[index + channel] = (byte)MathF.Round(baseColor * MathF.Sqrt(amount));
+            }
+        }
+        var group = new MaterialGroup();
+        group.Children.Add(Create(texture with { Bgra32 = diffuse }, info.AlphaMode, cutoff));
+        var specular = Create(texture with { Bgra32 = reflection }, info.AlphaMode, cutoff);
+        group.Children.Add(new SpecularMaterial(specular.Brush, 32));
+        group.Freeze();
+        return group;
+    }
+
     public static DiffuseMaterial Create(GameTexture texture, GameMaterialAlphaMode alpha, byte cutoff)
     {
         var pixels = texture.Bgra32;

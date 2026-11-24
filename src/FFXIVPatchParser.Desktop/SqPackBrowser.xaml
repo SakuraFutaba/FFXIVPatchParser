@@ -229,12 +229,14 @@
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
               <RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/>
+              <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <TextBox x:Name="IconSearch" Style="{StaticResource SearchTextBox}" Tag="筛选路径或编号…" ToolTip="筛选图标路径或编号" TextChanged="FilterIcons" Margin="0,0,0,6"/>
+            <TreeView x:Name="TextureTree" Grid.Row="1" Style="{StaticResource PathTreeView}" ItemTemplate="{StaticResource PathTreeLabel}"
+                      SelectedItemChanged="TextureTreeSelected"/>
             <TextBlock x:Name="TextureTreeCount" Grid.Row="2" Text="尚未读取目录" Foreground="{StaticResource Muted}" Margin="0,6,0,0"
                        TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-            <DockPanel Grid.Row="1">
-            <Expander DockPanel.Dock="Top" x:Name="IconGallery" Header="目录缩略图" Margin="0,0,0,6"
+            <Expander Grid.Row="3" x:Name="IconGallery" Header="目录缩略图" Margin="0,6,0,0"
                       Expanded="IconGalleryExpanded" Collapsed="IconGalleryCollapsed">
               <DockPanel Margin="0,6,0,0">
                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
@@ -243,6 +245,7 @@
                   <Button x:Name="NextIconsButton" Style="{StaticResource NextItemButton}" ToolTip="下一页" AutomationProperties.Name="下一页" Click="NextIcons" IsEnabled="False"/>
                 </StackPanel>
                 <ListBox x:Name="IconsList" Height="152" BorderBrush="#E4E7EC" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False"
                          SelectionChanged="IconSelected">
                   <ListBox.ItemsPanel>
                     <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -260,9 +263,6 @@
                 </ListBox>
               </DockPanel>
             </Expander>
-            <TreeView x:Name="TextureTree" Style="{StaticResource PathTreeView}" ItemTemplate="{StaticResource PathTreeLabel}"
-                      SelectedItemChanged="TextureTreeSelected"/>
-            </DockPanel>
           </Grid>
           <Grid Grid.Column="2">
             <Grid.RowDefinitions>
@@ -280,8 +280,13 @@
     <local:IconBrowser x:Name="LocalIconBrowser" Visibility="Collapsed"/>
     <local:UldBrowser x:Name="LocalUldBrowser" Visibility="Collapsed"/>
     <local:ModelPreview x:Name="LocalModelsPanel" Visibility="Collapsed" RelatedTableRequested="OpenModelSheet"/>
+    <local:ModelPreview x:Name="LocalCharacterPanel" CharacterPreviewOnly="True" Visibility="Collapsed" RelatedTableRequested="OpenModelSheet"/>
     <local:MapPreview x:Name="LocalMapsPanel" Visibility="Collapsed" RelatedTableRequested="OpenModelSheet"/>
     <local:AudioPreview x:Name="LocalAudioPanel" Visibility="Collapsed"/>
+    <local:TexturePreview x:Name="FileTexturePreview" Visibility="Collapsed"/>
+    <local:ModelPreview x:Name="FileModelPreview" Visibility="Collapsed" ShowBrowser="False" RelatedTableRequested="OpenModelSheet"/>
+    <local:MapPreview x:Name="FileMapPreview" Visibility="Collapsed" RelatedTableRequested="OpenModelSheet"/>
+    <local:AudioPreview x:Name="FileAudioPreview" Visibility="Collapsed" ShowBrowser="False"/>
     <Grid x:Name="PatchModelsPanel" Visibility="Collapsed">
       <Grid.ColumnDefinitions><ColumnDefinition Width="310"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Grid>

@@ -88,10 +88,20 @@ public partial class UldBrowser
         private sealed record Track(KeyUsage Usage, Key[] Keys);
         private sealed record Segment(uint Start, uint End, Track[] Tracks);
         private readonly Segment[] segments;
+        public sealed record Label(uint TimelineId, ushort Id, uint Frame)
+        {
+            public override string ToString() => $"时间线 {TimelineId} · 标签 {Id} · 第 {Frame} 帧";
+        }
+        public Label[] Labels { get; }
         public uint End { get; }
 
         public UldTimeline(Timeline timeline)
         {
+            Labels = (timeline.FrameData ?? []).SelectMany(segment => segment.KeyGroups)
+                .SelectMany(group => (group.Frames ?? []).OfType<Keyframes.LabelKeyframe>())
+                .Where(key => key.LabelId != 0)
+                .Select(key => new Label(timeline.Id, key.LabelId, key.Keyframe.Time))
+                .Distinct().ToArray();
             segments = (timeline.FrameData ?? [])
                 .Where(segment => segment.StartFrame <= segment.EndFrame)
                 .Select(segment => new Segment(segment.StartFrame, segment.EndFrame,
@@ -100,7 +110,8 @@ public partial class UldBrowser
                             .OrderBy(key => key.Frame).ToArray()))
                         .Where(track => track.Keys.Length > 0).ToArray()))
                 .Where(segment => segment.Tracks.Length > 0).ToArray();
-            End = segments.Select(segment => segment.End).DefaultIfEmpty().Max();
+            End = Math.Max(segments.Select(segment => segment.End).DefaultIfEmpty().Max(),
+                Labels.Select(label => label.Frame).DefaultIfEmpty().Max());
         }
 
         private static Key? ReadKey(KeyUsage usage, IKeyframe frame)

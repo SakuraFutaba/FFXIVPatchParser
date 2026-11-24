@@ -34,6 +34,7 @@ public partial class UldBrowser : UserControl
     private Dictionary<uint, UldRoot.ComponentData> componentsById = [];
     private readonly List<LayoutNode> layoutVisuals = [];
     private readonly List<(LayoutNode Node, UldTimeline Timeline)> animatedNodes = [];
+    private HashSet<LayoutNode>? labelBranch;
     private Canvas? previewContent;
     private bool updatingFrameRange;
     private readonly System.Diagnostics.Stopwatch playbackClock = new();
@@ -97,6 +98,8 @@ public partial class UldBrowser : UserControl
         if (requestedUld is null) _ = OpenUldAsync(UldPath.Text);
         StartCatalog();
     }
+
+    internal void PreloadCatalogue() => StartCatalog();
 
     private async void StartCatalog()
     {
@@ -372,6 +375,29 @@ public partial class UldBrowser : UserControl
         PlayTimelineButton.Content = "播放";
     }
 
+    private void JumpToTimelineLabel(object sender, SelectionChangedEventArgs e)
+    {
+        StopTimelinePlayback();
+        labelBranch = null;
+        if (TimelineLabels.SelectedItem is UldTimeline.Label label)
+        {
+            var roots = animatedNodes.Where(pair => pair.Timeline == timelines[label.TimelineId])
+                .Select(pair => pair.Node.Canvas).ToHashSet();
+            labelBranch = [];
+            foreach (var (node, _) in animatedNodes)
+            {
+                for (var parent = node.Canvas; parent != null; parent = parent.Parent as Canvas)
+                {
+                    if (!roots.Contains(parent)) continue;
+                    labelBranch.Add(node);
+                    break;
+                }
+            }
+            TimelineFrame.Value = label.Frame;
+        }
+        ApplyTimelineFrame();
+    }
+
     private void PreviousFrame(object sender, RoutedEventArgs e) => TimelineFrame.Value--;
     private void NextFrame(object sender, RoutedEventArgs e) => TimelineFrame.Value++;
     private void ResetTimeline(object sender, RoutedEventArgs e) => TimelineFrame.Value = 0;
@@ -389,7 +415,8 @@ public partial class UldBrowser : UserControl
         FrameInfo.Text = !TimelineControls.IsEnabled ? "无可预览帧" :
             frame == 0 ? $"共 {TimelineFrame.Maximum:0} 帧" : $"第 {frame} / {TimelineFrame.Maximum:0} 帧";
         foreach (var (visual, timeline) in animatedNodes)
-            visual.Apply(frame != 0 ? timeline.Sample(frame) : default);
+            visual.Apply(frame != 0 && (labelBranch == null || labelBranch.Contains(visual))
+                ? timeline.Sample(frame) : default);
     }
 
     private void Render()
@@ -416,6 +443,12 @@ public partial class UldBrowser : UserControl
             previewContent = null;
             RenderInfo.Text = "";
         }
+        var labels = animatedNodes.Select(pair => pair.Timeline).Distinct()
+            .SelectMany(timeline => timeline.Labels).OrderBy(label => label.TimelineId)
+            .ThenBy(label => label.Frame).ToArray();
+        TimelineLabels.ItemsSource = new object[] { "全部时间线" }.Concat(labels).ToArray();
+        TimelineLabels.SelectedIndex = 0;
+        TimelineLabels.IsEnabled = labels.Length > 0;
         TimelineControls.IsEnabled = endFrame > 0;
         updatingFrameRange = true;
         TimelineFrame.Maximum = Math.Max(1, endFrame);

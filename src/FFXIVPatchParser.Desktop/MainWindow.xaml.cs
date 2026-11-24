@@ -47,6 +47,7 @@ public partial class MainWindow : Window
             };
             if (destination != null) destination.IsChecked = true;
             if (page == SqPackPage.Images) TexturePageTab.IsChecked = true;
+            if (page == SqPackPage.Models && CharacterPageTab.IsChecked == true) ResourceModelTab.IsChecked = true;
         };
         SqPackView.LocalModelsPanel.CatalogueModeChanged += mode =>
         {
@@ -148,22 +149,25 @@ public partial class MainWindow : Window
 
     private async void ModelPageChanged(object sender, RoutedEventArgs e)
     {
-        if (ready && sender is RadioButton { Tag: string tag } && Enum.TryParse<ModelCatalogueMode>(tag, out var mode))
+        if (!ready || sender is not RadioButton { Tag: string tag } || !Enum.TryParse<ModelCatalogueMode>(tag, out var mode)) return;
+        SqPackView.ShowModelMode(mode);
+        UpdateModelImportToolbar();
+        if (mode != ModelCatalogueMode.Character)
             await SqPackView.LocalModelsPanel.SelectCatalogueMode(mode);
     }
 
     private void UpdateModelImportToolbar()
     {
-        CharacterImportToolbar.Visibility = ModelPageTabs.Visibility == Visibility.Visible && CharacterPageTab.IsChecked == true
+        CharacterImportToolbar.Visibility = ModelPageTabs.Visibility == Visibility.Visible && SqPackView.IsCharacterModelMode
             ? Visibility.Visible : Visibility.Collapsed;
         CharacterImportToolbar.IsEnabled = SqPackView.ConnectedGame != null;
     }
 
-    private async void ImportModelAppearance(object sender, RoutedEventArgs e) => await SqPackView.LocalModelsPanel.ImportCharacterAppearance();
+    private async void ImportModelAppearance(object sender, RoutedEventArgs e) => await SqPackView.LocalCharacterPanel.ImportCharacterAppearance();
 
-    private async void ImportModelGearset(object sender, RoutedEventArgs e) => await SqPackView.LocalModelsPanel.ImportCharacterGearset();
+    private async void ImportModelGearset(object sender, RoutedEventArgs e) => await SqPackView.LocalCharacterPanel.ImportCharacterGearset();
 
-    private async void ImportModelTemplate(object sender, RoutedEventArgs e) => await SqPackView.LocalModelsPanel.ImportGlamourDesign();
+    private async void ImportModelTemplate(object sender, RoutedEventArgs e) => await SqPackView.LocalCharacterPanel.ImportGlamourDesign();
 
     private void ImagePageChanged(object sender, RoutedEventArgs e)
     {
