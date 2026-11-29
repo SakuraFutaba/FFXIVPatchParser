@@ -1,0 +1,9 @@
+{
+  "sheet": "Completion",
+  "schemaHash": "3721D056BC2597C5F0D042CABF80CF7AC508CD4D009174018571D5488E353E4B",
+  "defaultColumn": "Text",
+  "definitions": [
+    { "index": 0, "name": "Group" },
+    { "index": 3, "name": "Text" }
+  ]
+}

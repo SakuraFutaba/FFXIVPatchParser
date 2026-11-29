@@ -112,13 +112,29 @@ public partial class AudioPreview : UserControl
             return;
         }
         request?.Cancel();
+        request = null;
         ReleasePlayer();
         source = game;
         audio = selected;
         selectedPath = selected.Path;
-        AudioDetails.Text = selected.Path;
+        SetAudioDetails(selected);
         SetAudioControls();
+        _ = UpdatePlayingTitleAsync(game, selected);
         await StartPlaybackAsync();
+    }
+
+    private async Task UpdatePlayingTitleAsync(LocalGameSource game, GameAudio selected)
+    {
+        try
+        {
+            var title = await Task.Run(() => ReadAudioTitle(game, selected.Path));
+            if (ReferenceEquals(source, game) && ReferenceEquals(audio, selected))
+                AudioTitle.Text = title;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException)
+        {
+            // 无法读取曲名时，继续显示文件名和音轨信息。
+        }
     }
 
     public AudioPreview()
@@ -153,6 +169,7 @@ public partial class AudioPreview : UserControl
     {
         if (ReferenceEquals(this.source, source)) return;
         request?.Cancel();
+        request = null;
         listRequest?.Cancel();
         listRequest = null;
         namedCatalogueLoad = null;
@@ -162,7 +179,7 @@ public partial class AudioPreview : UserControl
         audio = null;
         ReleasePlayer();
         SetAudioControls();
-        AudioDetails.Text = "选择 .scd 文件以预览";
+        SetAudioDetails(null);
         catalogFilter?.Cancel();
         catalogPaths = null;
         catalogTitles = null;
@@ -173,6 +190,7 @@ public partial class AudioPreview : UserControl
         catalogNeedsRefresh = false;
         AudioPath.Text = "";
         Status.Text = "";
+        Status.ToolTip = null;
         if (IsVisible && ShowBrowser) _ = LoadNamedPathsAsync();
     }
 
@@ -181,13 +199,15 @@ public partial class AudioPreview : UserControl
     internal void CloseEditor()
     {
         request?.Cancel();
+        request = null;
         audio = null;
         selectedPath = null;
         AudioPath.Clear();
         ReleasePlayer();
         SetAudioControls();
-        AudioDetails.Text = "选择 .scd 文件以预览";
+        SetAudioDetails(null);
         Status.Text = "";
+        Status.ToolTip = null;
     }
 
     internal Action? CaptureEditor()
@@ -261,13 +281,8 @@ public partial class AudioPreview : UserControl
         ReleasePlayer();
         selectedPath = path;
         audio = null;
-        if (trackIndex is null) SetAudioControls();
-        else
-        {
-            PlayButton.IsEnabled = false;
-            SaveButton.IsEnabled = false;
-        }
-        AudioDetails.Text = path;
+        SetAudioControls();
+        SetAudioDetails(null, path: path);
         Status.ToolTip = null;
         Status.Text = "正在读取音轨…";
         var shouldPlay = false;
@@ -276,13 +291,11 @@ public partial class AudioPreview : UserControl
             var (result, title) = await Task.Run(() =>
             {
                 var selected = game.ReadAudio(path, trackIndex, current.Token);
-                var titles = MusicMetadata.ReadCatalogOrEmpty(game);
-                return (selected, MusicMetadata.DescribePath(titles, selected.Path).Title);
+                return (selected, ReadAudioTitle(game, selected.Path));
             }, current.Token);
             if (current.IsCancellationRequested) return;
             audio = result;
-            AudioDetails.ToolTip = result.Path;
-            AudioDetails.Text = $"{title}\n{result.Codec} · {result.Channels} 声道 · {result.SampleRate:N0} Hz · {Workspace.Size(result.Data.LongLength)}";
+            SetAudioDetails(result, title);
             SetAudioControls();
             Status.Text = "";
             SyncGlobalTransport();
@@ -296,9 +309,32 @@ public partial class AudioPreview : UserControl
         }
         finally
         {
-            if (ReferenceEquals(request, current)) request = null;
+            if (ReferenceEquals(request, current))
+            {
+                request = null;
+                if (current.IsCancellationRequested)
+                {
+                    SetAudioDetails(null);
+                    Status.Text = "";
+                }
+            }
         }
         if (shouldPlay) await PlayCurrentAsync(toggle: false);
+    }
+
+    private static string ReadAudioTitle(LocalGameSource game, string path)
+    {
+        var title = MusicMetadata.DescribePath(MusicMetadata.ReadCatalogOrEmpty(game), path).Title;
+        return title.Equals(path, StringComparison.OrdinalIgnoreCase) ? SqPackBrowser.EditorFileName(path) : title;
+    }
+
+    private void SetAudioDetails(GameAudio? selected, string? title = null, string? path = null)
+    {
+        path = selected?.Path ?? path;
+        AudioTitle.Text = title ?? (path is null ? "选择音频文件" : SqPackBrowser.EditorFileName(path));
+        AudioTitle.ToolTip = path;
+        AudioDetails.Text = selected is null ? "" :
+            $"{selected.Codec} · {selected.Channels} 声道 · {selected.SampleRate:N0} Hz · {Workspace.Size(selected.Data.LongLength)}";
     }
 
     private void SetAudioControls()

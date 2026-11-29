@@ -24,6 +24,7 @@ public partial class UldBrowser : UserControl
     private bool loadingUld;
     private bool settingUldPaths;
     private string? requestedUld;
+    private string? loadedUld;
     private CancellationTokenSource sourceLifetime = new();
     private readonly Dictionary<uint, BitmapSource> textures = [];
     private readonly Dictionary<uint, BitmapSource> baseTextures = [];
@@ -43,17 +44,19 @@ public partial class UldBrowser : UserControl
     private int drawn, unsupported;
     private sealed record AssetRow(uint Id, string Path, byte ThemeMask, uint IconId);
     private sealed record PartRow(uint List, int Index, uint Texture, int U, int V, int Width, int Height);
-    private sealed record LayoutRow(string Name, UldRoot.NodeData[] Nodes) { public override string ToString() => Name; }
+    private sealed record LayoutRow(string Name, UldRoot.NodeData[] Nodes, bool ActionBarPreview = false) { public override string ToString() => Name; }
 
     public UldBrowser()
     {
         InitializeComponent();
-        IsVisibleChanged += (_, _) => { if (IsVisible) InitializeUld(); else StopTimelinePlayback(); };
+        UpdateActionBarControls();
+        IsVisibleChanged += (_, _) => { if (IsVisible) InitializeUld(); else { StopTimelinePlayback(); StopActionBarCooldown(); } };
     }
 
     public async Task StopAsync()
     {
         StopTimelinePlayback();
+        StopActionBarCooldown();
         stopped = true;
         sourceLifetime.Cancel();
         revision++;
@@ -78,6 +81,7 @@ public partial class UldBrowser : UserControl
         catalogStarted = false;
         loadingUld = false;
         requestedUld = null;
+        loadedUld = null;
         revision++;
         file = null;
         textures.Clear(); baseTextures.Clear(); texturePaths.Clear(); textureErrors.Clear(); crops.Clear();
@@ -87,6 +91,7 @@ public partial class UldBrowser : UserControl
         AssetImage.Source = null; PartImage.Source = null;
         AssetInfo.Text = PartInfo.Text = RenderInfo.Text = "";
         Status.Text = value == null ? "请在设置中连接游戏目录。" : "";
+        ResetActionBarSource();
         UldPath.ItemsSource = null;
         UldDirectoryList.ItemsSource = null;
         UldSearch.Clear();
@@ -184,6 +189,7 @@ public partial class UldBrowser : UserControl
     {
         revision++;
         requestedUld = "";
+        loadedUld = null;
         loadingUld = false;
         file = null;
         StopTimelinePlayback();
@@ -222,14 +228,18 @@ public partial class UldBrowser : UserControl
         if (file == null) return null;
         var view = (Layout: Layouts.SelectedIndex, Asset: Assets.SelectedIndex, Part: Parts.SelectedIndex,
             Frame: TimelineFrame.Value, PreviewScroll.HorizontalOffset, PreviewScroll.VerticalOffset);
+        var actionBarView = CaptureActionBarSettings();
         return () =>
         {
+            actionBarView();
             Layouts.SelectedIndex = view.Layout;
             Assets.SelectedIndex = view.Asset;
             Parts.SelectedIndex = view.Part;
+            Render();
             TimelineFrame.Value = view.Frame;
             PreviewScroll.ScrollToHorizontalOffset(view.HorizontalOffset);
             PreviewScroll.ScrollToVerticalOffset(view.VerticalOffset);
+            QueueActionBarIcons();
         };
     }
 
@@ -241,6 +251,7 @@ public partial class UldBrowser : UserControl
         requestedUld = path;
         var request = ++revision;
         loadingUld = true;
+        ImportActionBarButton.IsEnabled = false;
         Status.Text = "正在读取 ULD…";
         try
         {
@@ -248,6 +259,7 @@ public partial class UldBrowser : UserControl
             if (request != revision) return;
             loadingUld = false;
             file = result;
+            loadedUld = path;
             TimelineFrame.Value = 0;
             timelines = result.Timelines.GroupBy(t => t.Id).ToDictionary(group => group.Key, group => new UldTimeline(group.First()));
             componentsById = result.Components.GroupBy(c => c.Id).ToDictionary(group => group.Key, group => group.First());
@@ -264,7 +276,9 @@ public partial class UldBrowser : UserControl
             NodeTree.Items.Add(Inspect("主布局", result.WidgetData));
             foreach (var c in result.Components) NodeTree.Items.Add(Inspect($"组件 {c.Id} · {c.Type}", c));
             Layouts.SelectedIndex = 0;
+            UpdateActionBarControls();
             await LoadTexturesAsync();
+            if (ReferenceEquals(file, result) && ReferenceEquals(source, game) && IsActionBarResource(requestedUld)) QueueActionBarIcons();
         }
         catch (Exception ex)
         {
@@ -287,6 +301,11 @@ public partial class UldBrowser : UserControl
             yield return new LayoutRow("普通量谱", GaugeBranch(2));
             yield return new LayoutRow("简易量谱", GaugeBranch(33));
             yield return new LayoutRow("完整主布局", nodes);
+        }
+        else if (IsActionBarResource(path))
+        {
+            yield return new LayoutRow("快捷栏预览", nodes, ActionBarPreview: true);
+            yield return new LayoutRow("原始主布局", nodes);
         }
         else yield return new LayoutRow("主布局", nodes);
         foreach (var c in uld.Components) yield return new LayoutRow($"组件 {c.Id} · {c.Type}", c.Nodes);
@@ -419,6 +438,7 @@ public partial class UldBrowser : UserControl
         StopTimelinePlayback();
         PreviousLayoutButton.IsEnabled = NextLayoutButton.IsEnabled = Layouts.Items.Count > 1;
         Render();
+        QueueActionBarIcons();
     }
 
     private void PreviousLayout(object sender, RoutedEventArgs e) => StepLayout(-1);
@@ -501,8 +521,12 @@ public partial class UldBrowser : UserControl
         FrameInfo.Text = !TimelineControls.IsEnabled ? "无可预览帧" :
             frame == 0 ? $"共 {TimelineFrame.Maximum:0} 帧" : $"第 {frame} / {TimelineFrame.Maximum:0} 帧";
         foreach (var (visual, timeline) in animatedNodes)
-            visual.Apply(frame != 0 && (labelBranch == null || labelBranch.Contains(visual))
-                ? timeline.Sample(frame) : default);
+        {
+            var pose = frame != 0 && (labelBranch == null || labelBranch.Contains(visual)) ? timeline.Sample(frame) : default;
+            visual.Apply(pose);
+            if (!visual.IsDynamicImage && visual.Image != null && visual.Node.Node is Nodes.ImageNode image)
+                visual.Image.Source = Crop(image.PartListId, pose.PartId ?? visual.InitialPose.PartId ?? image.PartId);
+        }
     }
 
     private void Render()
@@ -513,16 +537,19 @@ public partial class UldBrowser : UserControl
         PreviewCanvas.Width = PreviewCanvas.Height = 0;
         layoutVisuals.Clear();
         animatedNodes.Clear();
+        renderedActionBarSlots = [];
         drawn = unsupported = 0;
         var endFrame = 0u;
         if (Layouts.SelectedItem is LayoutRow layout && file != null)
         {
             previewContent = new Canvas();
             PreviewCanvas.Children.Add(previewContent);
-            AddNodes(previewContent, layout.Nodes, new HashSet<uint>(), 0);
-            CenterLayout();
+            if (layout.ActionBarPreview) BuildActionBarPreview(layout);
+            else AddNodes(previewContent, layout.Nodes, new HashSet<uint>(), 0);
+            if (!layout.ActionBarPreview || !ShowsActionBarHud) CenterLayout();
             endFrame = animatedNodes.Select(pair => pair.Timeline.End).DefaultIfEmpty().Max();
-            RenderInfo.Text = $"{drawn} 个图片节点 · {unsupported} 个节点未渲染";
+            RenderInfo.Text = layout.ActionBarPreview ? DescribeActionBarSlots()
+                : $"{drawn} 个图片节点 · {unsupported} 个节点未渲染";
         }
         else
         {
@@ -536,11 +563,18 @@ public partial class UldBrowser : UserControl
         TimelineLabels.SelectedIndex = 0;
         TimelineLabels.IsEnabled = labels.Length > 0;
         TimelineControls.IsEnabled = endFrame > 0;
+        TimelineControls.Visibility = IsActionBarPreview ? Visibility.Collapsed : Visibility.Visible;
+        ActionBarSettings.Visibility = IsActionBarPreview ? Visibility.Visible : Visibility.Collapsed;
+        ImportActionBarButton.Visibility = IsActionBarResource(loadedUld) ? Visibility.Visible : Visibility.Collapsed;
+        ImportActionBarButton.IsEnabled = file != null && source != null && !loadingUld &&
+            string.Equals(loadedUld, requestedUld, StringComparison.OrdinalIgnoreCase);
         updatingFrameRange = true;
         TimelineFrame.Maximum = Math.Max(1, endFrame);
-        if (endFrame == 0) TimelineFrame.Value = 0;
+        if (endFrame == 0 || IsActionBarPreview) TimelineFrame.Value = 0;
         updatingFrameRange = false;
         ApplyTimelineFrame();
+        UpdateActionBarZoom();
+        UpdateActionBarCooldownControls();
     }
 
     private void CenterLayout()
@@ -573,14 +607,14 @@ public partial class UldBrowser : UserControl
         Canvas.SetTop(content, -bounds.Top);
     }
 
-    private void AddNodes(Canvas target, UldRoot.NodeData[] nodes, HashSet<uint> components, int depth)
+    private void AddNodes(Canvas target, UldRoot.NodeData[] nodes, HashSet<uint> components, int depth, uint componentId = 0)
     {
         if (depth > 24 || nodes == null) return;
         var containers = new Dictionary<uint, Canvas>();
         foreach (var node in nodes)
         {
             if (containers.ContainsKey(node.NodeId)) continue;
-            var visualNode = new LayoutNode(node);
+            var visualNode = new LayoutNode(node, componentId);
             layoutVisuals.Add(visualNode);
             if (node.TimelineId != 0 && timelines.TryGetValue(node.TimelineId, out var timeline) && timeline.End > 0)
                 animatedNodes.Add((visualNode, timeline));
@@ -591,16 +625,19 @@ public partial class UldBrowser : UserControl
             canvas.ToolTip = $"节点 {node.NodeId} · 类型 {node.NodeType} · ({node.X}, {node.Y}) · {node.W} × {node.H} · {node.Rotation:0.##}°\n" +
                 (initiallyVisible ? "初始可见" : "初始隐藏");
             containers[node.NodeId] = canvas;
-            if (node.Node is Nodes.ImageNode image && Crop(image.PartListId, image.PartId) is { } bitmap)
+            if (node.Node is Nodes.ImageNode image)
             {
+                var bitmap = Crop(image.PartListId, image.PartId);
                 var visual = new Image { Source = bitmap, Width = node.W, Height = node.H, Stretch = Stretch.Fill };
                 if (image.FlipH || image.FlipV) { visual.RenderTransformOrigin = new Point(.5, .5); visual.RenderTransform = new ScaleTransform(image.FlipH ? -1 : 1, image.FlipV ? -1 : 1); }
-                canvas.Children.Add(visual); drawn++;
-                visualNode.HasImage = true;
+                canvas.Children.Add(visual);
+                visualNode.Image = visual;
+                if (bitmap != null) drawn++; else unsupported++;
+                visualNode.HasImage = bitmap != null;
             }
             else if (node.NodeType > 1000 && componentsById.TryGetValue((uint)node.NodeType, out var component) && components.Add(component.Id))
             {
-                AddNodes(canvas, component.Nodes, components, depth + 1);
+                AddNodes(canvas, component.Nodes, components, depth + 1, component.Id);
                 components.Remove(component.Id);
             }
             else if (node.NodeType != 1)
@@ -623,6 +660,26 @@ public partial class UldBrowser : UserControl
             }
             var parent = valid && node.ParentId > 0 && containers.TryGetValue((uint)node.ParentId, out var found) ? found : target;
             parent.Children.Add(canvas);
+        }
+        // 磁盘 NextSibling 对应运行时 PrevSibling：从 ChildNodeId 开始收集，后加入的图层覆盖前面的图层。
+        var definitions = nodes.DistinctBy(node => node.NodeId).ToDictionary(node => node.NodeId);
+        foreach (var parentNode in nodes)
+        {
+            if (!containers.TryGetValue(parentNode.NodeId, out var parent)) continue;
+            var children = nodes.Where(node => node.ParentId == parentNode.NodeId &&
+                containers.TryGetValue(node.NodeId, out var child) && ReferenceEquals(child.Parent, parent)).ToArray();
+            if (children.Length < 2) continue;
+            var order = new List<uint>(children.Length);
+            var seen = new HashSet<uint>();
+            var id = (uint)parentNode.ChildNodeId;
+            while (definitions.TryGetValue(id, out var child) && child.ParentId == parentNode.NodeId && seen.Add(id))
+            {
+                order.Add(id);
+                id = (uint)child.NextSiblingId;
+            }
+            order.AddRange(children.Where(child => seen.Add(child.NodeId)).Select(child => child.NodeId));
+            foreach (var childId in order) parent.Children.Remove(containers[childId]);
+            foreach (var childId in order) parent.Children.Add(containers[childId]);
         }
     }
 

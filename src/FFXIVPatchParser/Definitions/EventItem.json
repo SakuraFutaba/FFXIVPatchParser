@@ -1,0 +1,9 @@
+{
+  "sheet": "EventItem",
+  "schemaHash": "394D2ED56936221FA05806DDD3896457D58686FC4940C698E7414D800A7FBA75",
+  "defaultColumn": "Singular",
+  "definitions": [
+    { "index": 0, "name": "Singular" },
+    { "index": 10, "name": "Icon", "converter": { "type": "icon" } }
+  ]
+}

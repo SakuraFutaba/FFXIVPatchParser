@@ -397,6 +397,8 @@ public partial class MainWindow : Window
         diff = null; filteredRows = [];
         DiffGrid.ItemsSource = null; DiffGrid.Columns.Clear();
         FitDiffColumnsButton.IsEnabled = false;
+        DiffShowAllLines.IsEnabled = false;
+        SetDiffLineMode(false);
         columnFilters.Clear(); ColumnFilterPopup.IsOpen = false; ClearFiltersButton.Visibility = Visibility.Collapsed;
     }
     private void BindSources()
@@ -443,10 +445,12 @@ public partial class MainWindow : Window
         };
         button.Click += (_, _) =>
         {
+            ColumnFilterPopup.IsOpen = false;
             editingFilterColumn = index;
             ColumnFilterTitle.Text = title;
             ColumnFilterInput.Text = columnFilters.GetValueOrDefault(index, "");
-            ColumnFilterPopup.PlacementTarget = button;
+            ColumnFilterPopup.PlacementTarget = DiffGrid;
+            ColumnFilterPopup.PlacementRectangle = new Rect(button.TranslatePoint(new Point(), DiffGrid), button.RenderSize);
             ColumnFilterPopup.HorizontalOffset = Math.Min(0, DiffGrid.ActualWidth - button.TranslatePoint(new Point(), DiffGrid).X - 300);
             ColumnFilterPopup.IsOpen = true;
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
@@ -458,20 +462,23 @@ public partial class MainWindow : Window
     }
     private void ColumnFilterKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) { ApplyColumnFilter(sender, e); e.Handled = true; }
-        else if (e.Key == Key.Escape) { ColumnFilterPopup.IsOpen = false; e.Handled = true; }
+        if (e.Key is Key.Enter or Key.Escape) { ColumnFilterPopup.IsOpen = false; e.Handled = true; }
     }
-    private void ApplyColumnFilter(object sender, RoutedEventArgs e)
+    private void ColumnFilterChanged(object sender, TextChangedEventArgs e)
     {
+        if (ColumnFilterPopup?.IsOpen != true || diff == null) return;
         var value = ColumnFilterInput.Text.Trim();
+        if (value == columnFilters.GetValueOrDefault(editingFilterColumn, "")) return;
         if (value.Length == 0) columnFilters.Remove(editingFilterColumn);
         else columnFilters[editingFilterColumn] = value;
-        ColumnFilterPopup.IsOpen = false; ApplyRowFilter();
+        ApplyRowFilter();
     }
-    private void ClearColumnFilter(object sender, RoutedEventArgs e)
+    private void HideDiffColumn(object sender, RoutedEventArgs e)
     {
-        columnFilters.Remove(editingFilterColumn);
-        ColumnFilterPopup.IsOpen = false; ApplyRowFilter();
+        ColumnFilterPopup.IsOpen = false;
+        var column = editingFilterColumn < 0 ? DiffGrid.Columns.FirstOrDefault() : DiffGrid.Columns.FirstOrDefault(
+            column => column.SortMemberPath == editingFilterColumn.ToString());
+        if (column != null) column.Width = new DataGridLength(0);
     }
     private void ColumnsChanged(object sender, RoutedEventArgs e) { RenderDiff(updateRelations: false); }
     private void ResetDiffColumnSizing(object sender, RoutedEventArgs e)
@@ -487,9 +494,36 @@ public partial class MainWindow : Window
             if (index == 0) return (line.Label, 0, false);
             var cell = line.Cells[index - 1];
             return (cell.Text, 0, cell.IsReference || cell.Spans.Any(span => span.Changed));
-        }, viewportOnly);
+        }, viewportOnly, showAllLines: showAllDiffLines);
 
-    private void RenderDiff(bool updateRelations = true, bool resetWidths = false)
+    private bool showAllDiffLines;
+
+    private void SetDiffLineMode(bool showAllLines)
+    {
+        showAllDiffLines = showAllLines;
+        DiffShowAllLines.Content = showAllLines ? "仅显示首行" : "显示完整内容";
+    }
+
+    private void DiffLineModeChanged(object sender, RoutedEventArgs e)
+    {
+        var current = DiffGrid.CurrentCell;
+        var anchor = DiffGrid.ItemsSource is IReadOnlyList<DiffLine> lines
+            ? TableColumnSizing.FirstVisibleRow(DiffGrid, lines) : null;
+        SetDiffLineMode(!showAllDiffLines);
+        RenderDiff(updateRelations: false, preserveVerticalScroll: false);
+        if (anchor != null && DiffGrid.Items.OfType<DiffLine>().FirstOrDefault(line => line.Label == anchor.Label) is { } visible)
+            DiffGrid.ScrollIntoView(visible);
+        if (current.Item is not DiffLine selected || current.Column is not { } oldColumn ||
+            DiffGrid.Columns.FirstOrDefault(column => column.SortMemberPath == oldColumn.SortMemberPath) is not { } newColumn ||
+            DiffGrid.Items.OfType<DiffLine>().FirstOrDefault(line => line.Label == selected.Label) is not { } line)
+            return;
+        var cell = new DataGridCellInfo(line, newColumn);
+        DiffGrid.CurrentCell = cell;
+        DiffGrid.SelectedCells.Clear();
+        DiffGrid.SelectedCells.Add(cell);
+    }
+
+    private void RenderDiff(bool updateRelations = true, bool resetWidths = false, bool preserveVerticalScroll = true)
     {
         diffPresentationPending = false;
         CloseCellDetails();
@@ -497,9 +531,14 @@ public partial class MainWindow : Window
         if (updateRelations) ClearDiffRelationPresentation();
         var visibleColumns = Enumerable.Range(0, diff.Columns.Count).Where(i => ChangedColumnsOnly.IsChecked != true
             || diff.Columns[i].SchemaChanged || diff.Rows.Any(r => r.Changed[i])).ToArray();
-        var restore = TableColumnSizing.Capture(DiffGrid, !updateRelations || resetWidths, preserveWidths: !resetWidths);
+        var restore = TableColumnSizing.Capture(DiffGrid, !updateRelations || resetWidths,
+            preserveWidths: !resetWidths, preserveVerticalScroll: preserveVerticalScroll);
+        var showAllLines = showAllDiffLines;
+        DiffGrid.RowHeight = showAllLines ? double.NaN : 32;
+        DiffGrid.MinRowHeight = 32;
+        VirtualizingPanel.SetScrollUnit(DiffGrid, showAllLines ? ScrollUnit.Pixel : ScrollUnit.Item);
         DiffGrid.ItemsSource = null; DiffGrid.Columns.Clear();
-        DiffGrid.Columns.Add(new DataGridTemplateColumn { Header = FilterHeader(-1, "Row / Subrow", "按行号筛选"), Width = DataGridLength.SizeToHeader, CellTemplate = CellTemplate("Label", "Color", "Background"), CellStyle = DiffCellStyle() });
+        DiffGrid.Columns.Add(new DataGridTemplateColumn { Header = FilterHeader(-1, "Row / Subrow", "按行号筛选"), Width = DataGridLength.SizeToHeader, CellTemplate = CellTemplate("Label", "Color", "Background", showAllLines), CellStyle = DiffCellStyle() });
         foreach (var (index, local) in visibleColumns.Select((n, i) => (n, i)))
         {
             var column = PresentedColumn(diff.Columns[index]);
@@ -507,7 +546,7 @@ public partial class MainWindow : Window
             DiffGrid.Columns.Add(new DataGridTemplateColumn
             {
                 Header = header, Width = DataGridLength.SizeToHeader, SortMemberPath = index.ToString(),
-                CellTemplate = CellTemplate($"Cells[{local}].Text", "Color", $"Cells[{local}].Background", $"Cells[{local}]"), CellStyle = DiffCellStyle()
+                CellTemplate = CellTemplate($"Cells[{local}].Text", "Color", $"Cells[{local}].Background", showAllLines, $"Cells[{local}]"), CellStyle = DiffCellStyle()
             });
         }
         var lines = new List<DiffLine>();
@@ -518,6 +557,7 @@ public partial class MainWindow : Window
         }
         DiffGrid.ItemsSource = lines;
         FitDiffColumnsButton.IsEnabled = true;
+        DiffShowAllLines.IsEnabled = true;
         ApplyDiffColumnSizing(lines);
         restore();
         DiffEmptyMessage.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -534,7 +574,23 @@ public partial class MainWindow : Window
     {
         var background = added ? "#F0FFF4" : "#FFF5F5";
         return new DiffLine(row, (added ? "+  " : "−  ") + row.Key, Brush(added ? "#116329" : "#82071E"), Brush(background),
-            columns.Select(i => PresentCell(row, diff!.Columns[i], i, added)).ToArray());
+            columns.Select(i => PreviewDiffCell(PresentCell(row, diff!.Columns[i], i, added))).ToArray());
+    }
+
+    private DisplayCell PreviewDiffCell(DisplayCell cell)
+    {
+        if (showAllDiffLines) return cell;
+        var remaining = TableCellPresentation.ShowText(cell.Text, false).Length;
+        if (remaining == cell.Text.Length) return cell;
+        var spans = new List<TextSpan>();
+        foreach (var span in cell.Spans)
+        {
+            if (remaining == 0) break;
+            var length = Math.Min(remaining, span.Text.Length);
+            if (length != 0) spans.Add(span with { Text = span.Text[..length] });
+            remaining -= length;
+        }
+        return cell with { Spans = spans };
     }
     private DisplayCell PresentCell(ChangedRow row, ComparedColumn column, int index, bool added, bool detailed = false)
     {
@@ -554,23 +610,24 @@ public partial class MainWindow : Window
     }
     private Style DiffCellStyle()
     {
-        var style = new Style(typeof(DataGridCell), (Style)FindResource(typeof(DataGridCell)));
+        var style = new Style(typeof(DataGridCell), (Style)FindResource("WorkspaceTableCellBase"));
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
         style.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Stretch));
         return style;
     }
-    private static DataTemplate CellTemplate(string text, string color, string background, string? highlight = null)
+    private static DataTemplate CellTemplate(string text, string color, string background, bool showAllLines, string? highlight = null)
     {
         var border = new FrameworkElementFactory(typeof(Border));
         border.SetBinding(Border.BackgroundProperty, new Binding(background));
-        border.SetValue(Border.HeightProperty, 32d);
-        border.SetValue(Border.PaddingProperty, new Thickness(10, 0, 10, 0));
+        const double padding = TableCellPresentation.HorizontalPadding;
+        border.SetValue(Border.PaddingProperty, new Thickness(padding, 0, padding, 0));
         var block = new FrameworkElementFactory(typeof(TextBlock));
         if (highlight == null) block.SetBinding(TextBlock.TextProperty, new Binding(text));
         else block.SetBinding(InlineHighlight.ValueProperty, new Binding(highlight));
         block.SetBinding(TextBlock.ForegroundProperty, new Binding(color));
         block.SetBinding(FrameworkElement.ToolTipProperty, new Binding(text));
-        block.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        block.SetValue(TextBlock.TextTrimmingProperty, showAllLines ? TextTrimming.None : TextTrimming.CharacterEllipsis);
+        block.SetValue(TextBlock.TextWrappingProperty, showAllLines ? TextWrapping.Wrap : TextWrapping.NoWrap);
         block.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         border.AppendChild(block);
         return new DataTemplate { VisualTree = border };

@@ -204,6 +204,12 @@ public partial class MainWindow
     private void UpdateWindowFillClip()
     {
         if (WindowContent == null || WindowOutline == null) return;
+        if (usesSystemWindowFrame)
+        {
+            WindowContent.Clip = null;
+            WindowOutline.Visibility = Visibility.Collapsed;
+            return;
+        }
         if (WindowState != WindowState.Normal)
         {
             WindowContent.Clip = null;

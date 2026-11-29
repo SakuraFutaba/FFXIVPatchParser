@@ -28,7 +28,8 @@ public partial class SqPackBrowser
         target.Content = TableTabsScroll;
     }
 
-    private sealed record LocalTableState(TablePage? Page, int Offset, KeyValuePair<int, string>[] Filters, bool Related, Action Restore);
+    private sealed record LocalTableState(TablePage? Page, int Offset, KeyValuePair<int, string>[] Filters,
+        bool Related, bool ShowAllLines, Action Restore);
     private sealed class LocalTableSession
     {
         public TableTabCollection<LocalTableState> Tabs { get; } = new();
@@ -80,7 +81,7 @@ public partial class SqPackBrowser
     private void SaveLocalTableTab()
     {
         if (selectedTable is { } name && localTableTabs.Contains(name))
-            localTableTabs[name] = new(tablePage, firstTableOffset, columnFilters.ToArray(), showRelations, TableTabs.Capture(TableGrid));
+            localTableTabs[name] = new(tablePage, firstTableOffset, columnFilters.ToArray(), showRelations, showAllTableLines, TableTabs.Capture(TableGrid));
     }
 
     private bool IsResearchTablePage => currentPage == SqPackPage.Tables && IsResearchTableMode;
@@ -138,6 +139,7 @@ public partial class SqPackBrowser
         firstTableOffset = state.Offset;
         foreach (var pair in state.Filters) columnFilters[pair.Key] = pair.Value;
         showRelations = state.Related;
+        showAllTableLines = state.ShowAllLines;
         TableModeButton.Content = showRelations ? "切换至 Raw" : "切换至关联";
         RenderTable();
         QueueTablePresentation();

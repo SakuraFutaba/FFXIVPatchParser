@@ -332,6 +332,14 @@ NPC 名称取自 `ENpcResident`，对应同行 ID 的 `ENpcBase`。预览筛选�
 
 同一构建用 Godbert 以 60 Hz 解码，默认角色在 `bt_common/resident/move_a.pap` 的 `cbnm_jump_1/2/3` 分别得到 7、58、29 帧，陆行鸟在 `bt_common/resident/mount.pap` 对应槽得到 7、58、30 帧。坐骑的 `cbnm_fmt_takeoff` 得到 70 帧，双方的 `cbnm_fmt_id0` 与 `cbnm_fmt_02f_lp0` 分别为 149、120 帧。模型视口按空格依次播放可用的跳跃阶段。地图按起飞、空中待机或前进、触地状态选动作，缺少专用动作槽时使用已有姿势。 [地图动作](../src/FFXIVPatchParser.Desktop/MapPreview.Rider.cs) · [模型跳跃](../src/FFXIVPatchParser/LocalGameSource.Animations.cs)
 
+#### 全体型骑乘动作核对
+
+Mount #39（ModelChara #820，`m0046`）的共用骑手包在 `c0101/animation/a0001/mt_m0046/resident/mount.pap`。拉拉菲尔女 `c1201` 和此包来源骨架的种族附加骨不同。共享骑姿现按同名骨的共同层级转移来源动作，目标独有骨随最近的已映射祖先。Mount #39 在全部 18 个可玩体型上均用 Godbert 实测 60 Hz 待机 200 帧并完成蒙皮绑定，另在桌面预览实测 `c1201` 的地面和飞行待机、前进以及坐骑着陆。男性维埃拉 `c1701` 的 SKLB 没有列出父体型，预览在自身候选之后查找同一坐骑的 `c0101` 骑姿。客户端实际继承规则待核对。 [动作包查找](../src/FFXIVPatchParser/LocalGameSource.Animations.cs) · [共享动作重定向](../src/FFXIVPatchParser/LocalGameSource.Havok.cs)
+
+此构建中，434 个可预览 Mount 行与 18 个体型共 7,812 个组合。原生骑手槽命中地面待机 7,722 组、快跑 7,153 组、飞行待机 5,148 组、飞行前进 5,090 组、跳跃循环 542 组。实际命中的 48 组目标体型与来源体型各抽一个待机槽烘焙，均产生有效帧。按 434 行核对坐骑本体，全部有待机、432 行有前进。其余两行（Mount #131、#132）为不可移动的 `m0448`，已知本体包没有前进动作。缺专用动作时，地图优先尝试同一坐骑的慢行或飞行前进等可用槽。`MotionTimeline` #779、#783、#786 的飞行前进与滑翔同属组 51，#21 与 #789 的地面着陆与飞行着陆同属组 16。 [地图动作](../src/FFXIVPatchParser.Desktop/MapPreview.Rider.cs)
+
+其余五行的标准骑手路径无命中。Mount #416、#424、#438、#439 共用 `m0998` 的两种模型。两种模型地面待机、前进和飞行待机全帧的挂点 `n_mount` 均位于机体内，三轴缩放约 0.01，预览显示坐骑本体。Mount #322「狮子王子」的 `m0849` 挂点保持 1 倍缩放，独立骑姿仍待定位。国服 EXE 的 RVA `0x8AAD75` 至 `0x8AADCD` 从 Mount 读取 ModelChara 并使用其模型属主来生成 `mt_%c%04d` 类别名。用物理索引复核 18 个体型的 `a0001` 至 `a0999`，没有这两个属主的常规骑手 resident 目录。 [模型目录](model-catalog.md) · [地图动作](../src/FFXIVPatchParser.Desktop/MapPreview.Rider.cs)
+
 ### 捏脸模型的形态与可选面部特征
 
 国服简中构建 `2026.11.03.0000.0000` 中，读取 `c1201` 与 `c0201` 的 `f0001` 面部 MDL，选择 LOD 0，再按形态表的网格起始索引找到对应网格。每条替换记录给出网格索引缓冲区中的位置和替换顶点编号。预览按原顶点累计各形态的位置、法线和纹理坐标差值，同一形态内重复引用同一原顶点只累计一次。见[模型读取](../src/FFXIVPatchParser/LocalGameSource.Models.cs)和[面部形态实现](../src/FFXIVPatchParser/LocalGameSource.FaceShapes.cs)。

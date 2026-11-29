@@ -15,6 +15,7 @@
 - [ ] **按已命名的资源扩展图片分类。** 根据实际扩展名和目录分布补全图标、界面图集、地图、场景、角色和特效贴图分组。保留原始目录和精确路径跳转。
 - [x] 文件系统支持导出完整解包文件。标准文件逐块解压写入，支持途中取消。模型和纹理沿用 Lumina，解码返回后可取消，单文件上限 256 MiB。已用 EXD、SCD、MDL 和 TEX 对照文件长度与 SHA-256。 [导出和校验](knowledge/sqpack-filesystem.md#导出完整文件)
 - [x] Patch 和 SqPack 分别提供实体文件与解包素材标签。Opcode 研究表的地址可跳到实体目录中的客户端原始字节。 [地址定位](knowledge/opcode-map.md#表格字段)
+- [x] Patch、原生和研究表支持输入时按列筛选。`OpcodeMap` 为有效槽位显示已核对名称或 `Unk` 暂名，`AllTextCommand` 按参数组显示词条和已核对的召唤兽名称。 [Packet 命名](knowledge/opcode-map.md#packet-命名与复核) · [文本指令](knowledge/excel.md#从本地资源核对文本指令)
 - [x] Patch 素材按本地 SqPack 的预览规则打开并支持 Hex 切换。实体目录按客户端路径筛选，支持角色配置、外观存档、套装和截图预览。[实体目录与个人配置](knowledge/sqpack-filesystem.md#安装文件和个人配置)
 - [ ] **补全个人配置 `.DAT` 解析。** 继续核对 `ADDON.DAT` 的界面布局、`HOTBAR.DAT` 的热键栏、`ITEMODR.DAT` 与 `ITEMFDR.DAT` 的物品记录，以及 `LOGFLTR.DAT`、`UISAVE.DAT`、`GS.DAT` 的字段与版本。用不同构建和配置变更前后的样本验证，只显示已确认的含义，未知数据保留原始值和 Hex 入口。 [现有配置读取范围](knowledge/sqpack-filesystem.md#安装文件和个人配置)
 
@@ -44,7 +45,7 @@
 - [ ] **角色装备光效。** 已按 IMC 加载穿戴装备的附加 AVFX，解析 MDL Element ID，应用装备自身姿势及角色挂点。手动收刀沿收纳挂点淡出。待核对客户端动作通知、材质自发光和其他装备挂点类型。 [穿戴装备实测](knowledge/sqpack-media.md#武器光效的-imc-入口与挂点)
 - [x] 文件系统支持独立 `ShCd` 的结构查看，可检查 DXBC 块、输入寄存器和资源绑定。 [ShCd 样本](knowledge/shaders.md#文件系统中的独立着色器)
 - [ ] **音频、UI、特效和着色器。** 先比较 SCD 音轨参数、循环点及音轨内容，再补 ULD 节点树、贴图引用和版面预览。为 AVFX 建立结构与依赖视图，沿用现有 SHPK 包读取器扩展变体、通道和字节码 Diff。 [Channeling 表与连线特效](knowledge/sqpack-media.md#channeling-表与连线特效) · [Shader 资源与预览](knowledge/shaders.md)
-- [ ] **ULD 运行时状态。** 已支持每秒 30 帧播放、模式 2 插值和资源标签定位，按选中父子分支向组件内部传递取样帧。ActionBar 和黑魔量谱已实际操作核对。待验证客户端选择标签的事件、嵌套独立时钟、颜色合成与动态节点显隐。 [客户端 ULD 核对](knowledge/client-runtime.md#uld-时间线)
+- [ ] **ULD 运行时状态。** 已支持每秒 30 帧播放、模式 2 插值和资源标签定位；普通快捷栏已支持只读导入角色目录、整组 HUD 定位、游戏字形、宏齿轮和套装编号，以及手动冷却时间轴。待补其他 Addon 的事件、精确颜色与字形描边合成、技能充能／替换及实时状态来源。 [快捷栏与角色设置](knowledge/uld.md#快捷栏的初始状态与角色设置) · [客户端 ULD 核对](knowledge/client-runtime.md#uld-时间线)
 - [ ] **其他格式。** 用目录实际扫描结果维护按构建统计的格式清单，依使用频率补字体、文本、配置、脚本及其余可识别资源。区分可解析结构与可完整预览，保留对未知区块和解析错误的原始字节查看。
 
 每种格式先用有明确已知差异的两侧样本验收，再加入一个只有容器位置变化或无内容变化的样本。结构差异和预览都可回查到对应资源及原始内容。
@@ -61,6 +62,7 @@
 
 - [x] **场景编辑镜头。** 双击可见物体可选中实例并聚焦。以利姆萨·罗敏萨的地形和小型道具验证合批实例的独立选取，以及聚焦后的平移、自由转向和环绕。 [地图实例聚焦](knowledge/territories.md#双击聚焦场景实例)
 - [x] **第三人称地图预览。** 支持人物环绕、地面采样、导入外观、选择及隐藏坐骑，切换待机与前进姿势，记住每张地图的会话视角。 [地图镜头](knowledge/territories.md#预览起点与会话视角) · [坐骑动作实测](knowledge/models-animation.md#地图预览中的陆行鸟骑乘)
+- [ ] **狮子王子骑姿。** 定位 Mount #322 的骑手姿态来源，核对普通骑乘目录以外的动作和装配路径。 [全体型骑乘核对](knowledge/models-animation.md#全体型骑乘动作核对)
 - [ ] **骑乘与镜头碰撞。** 为人物移动接入胶囊碰撞，为镜头实现球形扫掠。遇墙缩短距离，离开障碍后恢复目标距离。用墙角和窄通道检验人物移动、镜头回缩与恢复。 [UE Spring Arm 组件](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/USpringArmComponent?lang=en-US)
 - [x] **Direct3D 11 裁剪基线。** 已用 `clip(alpha - threshold)` 验证两个交叉镂空面的颜色和深度写入。用国服 `2026.11.03.0000.0000` 的格里达尼亚旧街树叶与废弃墓地贴花 Alpha 数据复验，两个视角各交换一次绘制顺序，四次读回各 65,536 个像素均符合预期。 [已验证的场景材质](knowledge/shaders.md#alpha-在场景材质中的用法)
 - [ ] **接入 SqPack 原生着色器。** 以上述裁剪样本为起点，按 MTRL 覆盖值和系统、场景、子视图键选定 SHPK 节点和通道。用顶点输入签名校验布局，按单程序资源声明绑定纹理、采样器、材质与场景常量，并设置渲染目标格式、深度、混合与剔除状态。现有 WARP 实测验证了 11 个包各自的首个顶点程序及首个像素程序可创建，下一步验收是在独立渲染器实际绘出一个样本，并核对裁剪与前后遮挡。需要中间缓冲的通道按依赖逐步接入，尚未实现的材质沿用简化预览。 [本项目 SHPK 实测](knowledge/shaders.md#预览与游戏渲染) · [单程序资源解析](https://github.com/Ottermandias/Penumbra.GameData/blob/main/Files/ShpkFile.cs#L733-L805) · [Microsoft 输入布局](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11device-createinputlayout)

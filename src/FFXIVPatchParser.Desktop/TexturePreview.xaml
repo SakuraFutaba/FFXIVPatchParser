@@ -11,11 +11,6 @@
         </DrawingGroup>
       </DrawingBrush.Drawing>
     </DrawingBrush>
-    <Style x:Key="PreviewButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Padding" Value="9,5"/>
-      <Setter Property="Margin" Value="0,0,6,4"/>
-      <Setter Property="Height" Value="30"/>
-    </Style>
   </UserControl.Resources>
   <Grid>
     <Grid.Style>
@@ -37,21 +32,21 @@
         <Style TargetType="WrapPanel">
           <Style.Triggers>
             <DataTrigger Binding="{Binding UseWorkspaceLayout, RelativeSource={RelativeSource AncestorType=local:TexturePreview}}" Value="True">
-              <Setter Property="Margin" Value="8,4,4,0"/>
+              <Setter Property="Margin" Value="8,4,4,4"/>
             </DataTrigger>
           </Style.Triggers>
         </Style>
       </WrapPanel.Style>
       <WrapPanel x:Name="Actions" IsEnabled="False">
-        <Button x:Name="ToggleZoomButton" Content="适应窗口" MinWidth="76" ToolTip="适应窗口并居中"
-                Click="ToggleZoom" Style="{StaticResource PreviewButton}"/>
-        <ComboBox x:Name="BackgroundChoice" Height="30" Margin="0,0,6,4" Padding="7,3" SelectedIndex="0"
+        <Button x:Name="ToggleZoomButton" Content="适应窗口" ToolTip="适应窗口并居中"
+                Click="ToggleZoom" Style="{StaticResource PreviewToolbarButton}"/>
+        <ComboBox x:Name="BackgroundChoice" Style="{StaticResource PreviewToolbarComboBox}" SelectedIndex="0"
                   SelectionChanged="ChangeBackground" AutomationProperties.Name="预览背景">
           <ComboBoxItem Content="棋盘背景"/>
           <ComboBoxItem Content="深色背景"/>
           <ComboBoxItem Content="浅色背景"/>
         </ComboBox>
-        <StackPanel x:Name="ChannelChoices" Orientation="Horizontal" Margin="0,0,8,4" Visibility="Collapsed">
+        <StackPanel x:Name="ChannelChoices" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="Collapsed">
           <RadioButton Content="合成" IsChecked="True" Checked="ChangeChannel"
                        Tag="-1" VerticalAlignment="Center" Margin="0,0,8,0"/>
           <RadioButton Content="R" Checked="ChangeChannel" Tag="2" ToolTip="红色通道"
@@ -63,10 +58,10 @@
           <RadioButton Content="A" Checked="ChangeChannel" Tag="3" ToolTip="透明度通道"
                        VerticalAlignment="Center"/>
         </StackPanel>
-        <Button x:Name="CopyPathButton" Content="复制路径" Click="CopyPath" Style="{StaticResource CopyButton}" Height="30" Margin="0,0,6,4"/>
-        <Button x:Name="SavePngButton" Content="导出为 PNG" Click="SavePng" Style="{StaticResource ExportButton}" Margin="0,0,6,4"/>
+        <Button x:Name="CopyPathButton" Content="复制路径" Click="CopyPath" Style="{StaticResource CopyButton}"/>
+        <Button x:Name="SavePngButton" Content="导出为 PNG" Click="SavePng" Style="{StaticResource ExportButton}" Margin="0"/>
       </WrapPanel>
-      <ContentControl x:Name="InlineExtraActions" VerticalAlignment="Top" IsTabStop="False"/>
+      <ContentControl x:Name="InlineExtraActions" VerticalAlignment="Center" IsTabStop="False" Margin="6,0,0,0"/>
     </WrapPanel>
     <Border Grid.Row="1" BorderBrush="{StaticResource Border}">
       <Border.Style>

@@ -13,6 +13,7 @@ internal sealed class PreviewCameraController
         double RiderAltitude = 0, double JumpVelocity = 0, bool Flying = false, double FieldOfView = 0);
 
     private const double RiderTargetHeight = 1.65;
+    private const double RiderTurnSpeed = Math.PI * 5;
     // 接近垂直时仍保留少量余角，避免视线与相机向上轴平行。
     private const double MaxPitch = Math.PI / 2 - 0.001;
 
@@ -21,13 +22,14 @@ internal sealed class PreviewCameraController
     private readonly PerspectiveCamera camera;
     private readonly double initialYaw, initialPitch;
     private readonly bool modelProjection;
+    private readonly MapMouseLook? mouseLook;
     private readonly HashSet<Key> navigationKeys = [];
     private Rect3D sceneBounds = Rect3D.Empty;
     private Rect3D frameBounds = Rect3D.Empty;
     private Point3D cameraPosition;
     private Point3D orbitCenter;
     private bool frameCharacterOrigin;
-    private Point? dragOrigin;
+    private Point? dragOrigin, middleClickOrigin;
     private double yaw, pitch, navigationScale;
     private double? targetDistance;
     private double zoomDistance;
@@ -35,9 +37,11 @@ internal sealed class PreviewCameraController
     private bool renderingInput;
     private TimeSpan? lastInputFrame;
     private Point3D? rider;
-    private double riderYaw;
+    private double riderYaw, riderRenderYaw;
     private double riderDistance = 20;
     private bool followRider, riderMoving;
+    private (double Yaw, double Pitch)? autoRunHeading;
+    private bool riderSceneLoading, pendingAutoRun;
 
     private double riderAltitude, jumpVelocity;
     private bool riderMounted;
@@ -56,11 +60,15 @@ internal sealed class PreviewCameraController
     public bool RiderAirborne => riderAltitude > 0 || jumpVelocity > 0;
 
     public event Action<Point3D, double, bool>? RiderPoseChanged;
+    public event Action<Point3D>? PositionChanged;
     public Func<Point3D, Point3D>? GroundRider { get; set; }
 
-    private Vector3D Facing => new(-Math.Sin(yaw) * Math.Cos(pitch), -Math.Sin(pitch), -Math.Cos(yaw) * Math.Cos(pitch));
+    private Vector3D Facing => ViewDirection(yaw, pitch);
     private Vector3D CameraRight => new(Math.Cos(yaw), 0, -Math.Sin(yaw));
     private Vector3D CameraUp => Vector3D.CrossProduct(CameraRight, Facing);
+
+    private static Vector3D ViewDirection(double yaw, double pitch) =>
+        new(-Math.Sin(yaw) * Math.Cos(pitch), -Math.Sin(pitch), -Math.Cos(yaw) * Math.Cos(pitch));
 
     public PreviewCameraController(FrameworkElement surface, Viewport3D viewport, PerspectiveCamera camera,
         double initialYaw, double initialPitch, bool modelProjection = false)
@@ -71,6 +79,11 @@ internal sealed class PreviewCameraController
         this.modelProjection = modelProjection;
         this.initialYaw = yaw = initialYaw;
         this.initialPitch = pitch = initialPitch;
+        if (!modelProjection)
+        {
+            mouseLook = new MapMouseLook(surface, ApplyMouseDrag, StopInput);
+            surface.Unloaded += (_, _) => StopInput();
+        }
         InputMethod.SetIsInputMethodEnabled(surface, false);
         surface.MouseDown += StartDrag;
         surface.MouseUp += EndDrag;
@@ -92,6 +105,7 @@ internal sealed class PreviewCameraController
         frameBounds = preferredBounds.IsEmpty ? bounds : preferredBounds;
         if (bounds.IsEmpty)
         {
+            riderSceneLoading = false;
             StopInput();
             rider = null;
             riderAltitude = jumpVelocity = 0;
@@ -138,7 +152,7 @@ internal sealed class PreviewCameraController
 
     public void RestoreView(ViewState view)
     {
-        StopInput();
+        ResetInput(preserveLoadingClick: riderSceneLoading);
         cameraPosition = view.Position;
         if (view.FieldOfView is > 0 and < 180) camera.FieldOfView = view.FieldOfView;
         yaw = view.Yaw;
@@ -148,7 +162,7 @@ internal sealed class PreviewCameraController
         riderAltitude = view.RiderAltitude;
         jumpVelocity = view.JumpVelocity;
         RiderFlying = view.Flying && RiderMounted;
-        riderYaw = view.RiderYaw;
+        riderYaw = riderRenderYaw = view.RiderYaw;
         followRider = view.FollowRider && rider.HasValue;
         UpdateInputSubscription();
         if (followRider)
@@ -164,8 +178,19 @@ internal sealed class PreviewCameraController
     public void FollowRiderAt(Point3D position)
     {
         if (sceneBounds.IsEmpty) return;
-        StopInput();
+        ResetInput(preserveLoadingClick: riderSceneLoading);
         StartRider(GroundRider?.Invoke(position) ?? position, initialYaw, 0.18);
+    }
+
+    public void RecheckRiderGround(Point3D initial, Point3D anchor)
+    {
+        if (rider != initial || riderMoving || RiderAirborne || RiderFlying ||
+            GroundRider?.Invoke(anchor) is not { } grounded || grounded == initial) return;
+        rider = grounded;
+        NotifyRiderPose(false);
+        if (!followRider) return;
+        PlaceRiderCamera();
+        UpdateCamera();
     }
 
     private void StartRider(Point3D position, double angle, double elevation)
@@ -175,7 +200,7 @@ internal sealed class PreviewCameraController
         RiderFlying = false;
         yaw = angle;
         pitch = elevation;
-        riderYaw = yaw + Math.PI;
+        riderYaw = riderRenderYaw = yaw + Math.PI;
         riderDistance = 20;
         followRider = true;
         UpdateInputSubscription();
@@ -195,13 +220,26 @@ internal sealed class PreviewCameraController
     private void NotifyRiderPose(bool moving)
     {
         riderMoving = moving;
-        if (rider is { } position) RiderPoseChanged?.Invoke(position, riderYaw, moving);
+        if (rider is { } position) RiderPoseChanged?.Invoke(position, riderRenderYaw, moving);
     }
 
     public void GoTo(Point3D position, Point3D riderPosition)
     {
         if (sceneBounds.IsEmpty) return;
         RestoreView(new(position, initialYaw, 0.08, Rider: riderPosition, RiderYaw: initialYaw + Math.PI));
+    }
+
+    public void MoveToCoordinates(Point3D position)
+    {
+        if (sceneBounds.IsEmpty) return;
+        StopInput();
+        var offset = position - cameraPosition;
+        Translate(offset);
+        cameraPosition = position;
+        rider += offset;
+        NotifyRiderPose(false);
+        cameraMoved = true;
+        UpdateCamera();
     }
 
     private void FrameScene(bool resetAngle)
@@ -284,6 +322,7 @@ internal sealed class PreviewCameraController
         var centerDepth = Vector3D.DotProduct(sceneBounds.Location + size / 2 - cameraPosition, facing);
         var padding = Math.Clamp(navigationScale * 0.015, 0.025, 1);
         var radius = Project(size, facing) / 2 + padding;
+        var positionChanged = camera.Position != cameraPosition;
         camera.Position = cameraPosition;
         camera.LookDirection = facing;
         if (modelProjection)
@@ -298,29 +337,63 @@ internal sealed class PreviewCameraController
                 ? padding * 0.1 : Math.Max(padding * 0.1, centerDepth - radius);
             camera.FarPlaneDistance = Math.Max(sceneryDistance, Math.Max(camera.NearPlaneDistance + padding, centerDepth + radius));
         }
+        if (positionChanged) PositionChanged?.Invoke(cameraPosition);
     }
 
     private static double Project(Vector3D size, Vector3D axis)
         => size.X * Math.Abs(axis.X) + size.Y * Math.Abs(axis.Y) + size.Z * Math.Abs(axis.Z);
 
+    public void BeginRiderSceneLoad() => riderSceneLoading = true;
+
+    public void FinishRiderSceneLoad()
+    {
+        riderSceneLoading = false;
+        if (!pendingAutoRun) return;
+        pendingAutoRun = false;
+        ToggleAutoRun();
+    }
+
     private void StartDrag(object sender, MouseButtonEventArgs e)
     {
-        if (sceneBounds.IsEmpty || e.ChangedButton is not (MouseButton.Left or MouseButton.Right or MouseButton.Middle)) return;
+        if ((sceneBounds.IsEmpty && !riderSceneLoading) ||
+            e.ChangedButton is not (MouseButton.Left or MouseButton.Right or MouseButton.Middle)) return;
         surface.Focus();
         if (!surface.IsMouseCaptured && !surface.CaptureMouse()) return;
+        mouseLook?.FlushMotion();
         dragOrigin = e.GetPosition(surface);
         UpdateMouseButtons(e);
+        if (e.StylusDevice == null && e.ChangedButton is (MouseButton.Left or MouseButton.Right))
+            BeginMouseLook();
+        if (!modelProjection && (riderSceneLoading || rider.HasValue) &&
+            e.ChangedButton == MouseButton.Middle && !leftHeld && !rightHeld)
+            middleClickOrigin = dragOrigin;
         e.Handled = true;
     }
 
     private void Drag(object sender, MouseEventArgs e)
     {
         if (dragOrigin is not { } previous) return;
+        if (mouseLook?.IsActive == true)
+        {
+            e.Handled = true;
+            return;
+        }
         var current = e.GetPosition(surface);
+        UpdateMiddleClick(current);
         var delta = current - previous;
         dragOrigin = current;
-        if (delta.LengthSquared <= 0) return;
-        if (middleHeld && !followRider)
+        ApplyMouseDrag(delta);
+    }
+
+    private void BeginMouseLook()
+    {
+        if (!sceneBounds.IsEmpty && (leftHeld || rightHeld)) mouseLook?.Start();
+    }
+
+    private void ApplyMouseDrag(Vector delta)
+    {
+        if (sceneBounds.IsEmpty || delta.LengthSquared <= 0) return;
+        if (middleHeld && !followRider && mouseLook?.IsActive != true)
         {
             var scale = DetailSpeed() / Math.Max(1, viewport.ActualWidth) * 3;
             var offset = (-delta.X * CameraRight + delta.Y * CameraUp) * scale;
@@ -330,7 +403,14 @@ internal sealed class PreviewCameraController
         else if (leftHeld || rightHeld)
         {
             Rotate(-delta.X * 0.005, delta.Y * 0.005, modelProjection || leftHeld && !rightHeld);
+            if (followRider && rightHeld)
+            {
+                if (autoRunHeading.HasValue) autoRunHeading = (yaw, pitch);
+                riderYaw = yaw + Math.PI;
+                UpdateInputSubscription();
+            }
         }
+        else return;
         cameraMoved = true;
         UpdateCamera();
     }
@@ -364,35 +444,100 @@ internal sealed class PreviewCameraController
     private void EndDrag(object sender, MouseButtonEventArgs e)
     {
         if (!surface.IsMouseCaptured) return;
+        mouseLook?.FlushMotion();
         UpdateMouseButtons(e);
+        if (!leftHeld && !rightHeld && mouseLook?.IsActive == true)
+        {
+            mouseLook.Stop();
+            dragOrigin = e.GetPosition(surface);
+        }
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            UpdateMiddleClick(e.GetPosition(surface));
+            if (middleClickOrigin.HasValue) ToggleAutoRun();
+            middleClickOrigin = null;
+        }
         if (!leftHeld && !rightHeld && !middleHeld) surface.ReleaseMouseCapture();
         e.Handled = true;
     }
 
-    private void UpdateMouseButtons(MouseEventArgs e)
+    private void UpdateMouseButtons(MouseEventArgs e) => SetMouseButtons(e.LeftButton == MouseButtonState.Pressed,
+        e.RightButton == MouseButtonState.Pressed, e.MiddleButton == MouseButtonState.Pressed);
+
+    private void SetMouseButtons(bool left, bool right, bool middle)
     {
-        leftHeld = e.LeftButton == MouseButtonState.Pressed;
-        rightHeld = e.RightButton == MouseButtonState.Pressed;
-        middleHeld = e.MiddleButton == MouseButtonState.Pressed;
+        leftHeld = left;
+        rightHeld = right;
+        middleHeld = middle;
+        if (leftHeld || rightHeld) middleClickOrigin = null;
+        if (leftHeld && rightHeld) CancelAutoRun();
         UpdateInputSubscription();
+    }
+
+    private void UpdateMiddleClick(Point current)
+    {
+        if (middleClickOrigin is { } start &&
+            (Math.Abs(current.X - start.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+             Math.Abs(current.Y - start.Y) >= SystemParameters.MinimumVerticalDragDistance))
+            middleClickOrigin = null;
+    }
+
+    private void ToggleAutoRun()
+    {
+        if (modelProjection || Held(Key.W) != 0 || Held(Key.S) != 0) return;
+        if (riderSceneLoading)
+        {
+            // 单击可以早于首批场景实例。等人物视角的起点准备好，再开始移动。
+            pendingAutoRun = !pendingAutoRun;
+            return;
+        }
+        if (sceneBounds.IsEmpty || !rider.HasValue) return;
+        if (!followRider)
+        {
+            followRider = true;
+            PlaceRiderCamera();
+            cameraMoved = true;
+            UpdateCamera();
+        }
+        autoRunHeading = autoRunHeading.HasValue ? null : (yaw, pitch);
+        UpdateInputSubscription();
+    }
+
+    private void CancelAutoRun()
+    {
+        autoRunHeading = null;
+        pendingAutoRun = false;
     }
 
     private void CancelDrag(object sender, MouseEventArgs e)
     {
-        dragOrigin = null;
+        mouseLook?.Stop();
+        dragOrigin = middleClickOrigin = null;
         leftHeld = rightHeld = middleHeld = false;
-        if (riderMoving) NotifyRiderPose(false);
         UpdateInputSubscription();
     }
 
-    private void StopInput()
+    private void StopInput() => ResetInput(preserveLoadingClick: false);
+
+    private void ResetInput(bool preserveLoadingClick)
     {
+        mouseLook?.Stop();
         navigationKeys.Clear();
         targetDistance = null;
-        dragOrigin = null;
-        leftHeld = rightHeld = middleHeld = false;
+        autoRunHeading = null;
+        leftHeld = rightHeld = false;
+        if (!preserveLoadingClick)
+        {
+            pendingAutoRun = false;
+            middleClickOrigin = null;
+        }
+        if (!middleClickOrigin.HasValue)
+        {
+            dragOrigin = null;
+            middleHeld = false;
+            if (surface.IsMouseCaptured) surface.ReleaseMouseCapture();
+        }
         if (riderMoving) NotifyRiderPose(false);
-        if (surface.IsMouseCaptured) surface.ReleaseMouseCapture();
         UpdateInputSubscription();
     }
 
@@ -441,8 +586,16 @@ internal sealed class PreviewCameraController
     private void PressNavigationKey(object sender, KeyEventArgs e)
     {
         var key = NavigationKey(e);
-        if (sceneBounds.IsEmpty || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) ||
+        if (key == Key.Escape && mouseLook?.IsActive == true)
+        {
+            StopInput();
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) ||
             !IsMovementKey(key) && !IsSpeedKey(key)) return;
+        if (key is Key.W or Key.S) CancelAutoRun();
+        if (sceneBounds.IsEmpty) return;
         if (navigationKeys.Add(key) && !e.IsRepeat && key == Key.Space && followRider && !RiderAirborne)
         {
             RiderFlying = RiderMounted;
@@ -469,7 +622,8 @@ internal sealed class PreviewCameraController
 
     private void UpdateInputSubscription()
     {
-        var needsInput = (followRider && RiderAirborne && !RiderFlying) || targetDistance.HasValue || (!modelProjection && leftHeld && rightHeld) || navigationKeys.Any(IsMovementKey);
+        var needsInput = followRider && (autoRunHeading.HasValue || RiderAirborne && !RiderFlying || riderYaw != riderRenderYaw) ||
+            targetDistance.HasValue || (!modelProjection && leftHeld && rightHeld) || navigationKeys.Any(IsMovementKey);
         if (!needsInput && riderMoving) NotifyRiderPose(false);
         if (renderingInput == needsInput) return;
         renderingInput = needsInput;
@@ -533,14 +687,28 @@ internal sealed class PreviewCameraController
     private int Held(Key key, Key alternate = Key.None) =>
         navigationKeys.Contains(key) || navigationKeys.Contains(alternate) ? 1 : 0;
 
+    private bool StepRiderYaw(double deltaTime)
+    {
+        if (riderRenderYaw == riderYaw) return false;
+        // 保留相机和移动的即时响应，仅让人物沿最短角度转到新的朝向。
+        var angle = Math.IEEERemainder(riderYaw - riderRenderYaw, Math.Tau);
+        var step = RiderTurnSpeed * deltaTime;
+        riderRenderYaw = Math.Abs(angle) <= step ? riderYaw : riderRenderYaw + Math.CopySign(step, angle);
+        return true;
+    }
+
     private void StepRiderInput(double deltaTime)
     {
         if (rider is not { } position) return;
         var heightKeys = navigationKeys.Contains(Key.LeftCtrl) || navigationKeys.Contains(Key.RightCtrl) ||
             Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        var turn = rightHeld ? Held(Key.Left) - Held(Key.Right) : Held(Key.Left, Key.A) - Held(Key.Right, Key.D);
-        var tilt = (rightHeld ? 0 : Held(Key.S) - Held(Key.W)) + (heightKeys ? 0 : Held(Key.Down) - Held(Key.Up));
-        Rotate(turn * 1.65 * deltaTime, Math.Sign(tilt) * 1.45 * deltaTime, orbit: true);
+        var horizontalInput = Held(Key.D) - Held(Key.A);
+        var strafing = leftHeld || rightHeld;
+        var steer = strafing ? 0 : -horizontalInput * 1.65 * deltaTime;
+        var turn = steer + (Held(Key.Left) - Held(Key.Right)) * 1.65 * deltaTime;
+        var tilt = heightKeys ? 0 : Held(Key.Down) - Held(Key.Up);
+        Rotate(turn, tilt * 1.45 * deltaTime, orbit: true);
+        if (autoRunHeading is { } travel && steer != 0) autoRunHeading = (travel.Yaw + steer, travel.Pitch);
         var height = heightKeys ? Held(Key.Up) - Held(Key.Down) : 0;
         if (height != 0)
         {
@@ -549,11 +717,12 @@ internal sealed class PreviewCameraController
                 -MaxPitch, MaxPitch);
             riderDistance = horizontal / Math.Cos(pitch);
         }
-        var forward = rightHeld ? Math.Max(Held(Key.W), leftHeld ? 1 : 0) - Held(Key.S) : 0;
-        var sideways = rightHeld ? Held(Key.D) - Held(Key.A) : 0;
+        var advancing = autoRunHeading.HasValue || leftHeld && rightHeld;
+        var forward = Math.Max(Held(Key.W), advancing ? 1 : 0) - Held(Key.S);
         if (RiderFlying && !RiderMounted) RiderFlying = false;
-        var forwardDirection = RiderFlying ? Facing : new Vector3D(-Math.Sin(yaw), 0, -Math.Cos(yaw));
-        var direction = forwardDirection * forward + CameraRight * sideways;
+        var heading = autoRunHeading ?? (Yaw: yaw, Pitch: pitch);
+        var direction = ViewDirection(heading.Yaw, RiderFlying ? heading.Pitch : 0) * forward
+            + CameraRight * (strafing ? horizontalInput : 0);
         var moving = direction.LengthSquared > 0;
         var speed = 7.5 * SpeedMultiplier();
         var distance = speed * deltaTime;
@@ -580,6 +749,7 @@ internal sealed class PreviewCameraController
             }
             riderYaw = Math.Atan2(direction.X, direction.Z);
         }
+        else if (steer != 0) riderYaw += steer;
         var airborne = RiderAirborne;
         if (RiderFlying)
         {
@@ -594,8 +764,9 @@ internal sealed class PreviewCameraController
             if (riderAltitude == 0) jumpVelocity = 0;
         }
         rider = ground + new Vector3D(0, riderAltitude, 0);
-        if (moving || riderMoving || airborne) NotifyRiderPose(moving);
-        if (airborne && !RiderAirborne) UpdateInputSubscription();
+        var rotated = StepRiderYaw(deltaTime);
+        if (moving || riderMoving || airborne || rotated) NotifyRiderPose(moving);
+        if (rotated || airborne && !RiderAirborne) UpdateInputSubscription();
         if (!airborne && !moving && turn == 0 && tilt == 0 && height == 0) return;
         PlaceRiderCamera();
         cameraMoved = true;

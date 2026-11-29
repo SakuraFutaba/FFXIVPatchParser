@@ -35,6 +35,10 @@ public partial class SqPackBrowser : UserControl
     private TablePage? tablePage;
     private int firstTableOffset, editingColumn;
     private bool loadingTableRows;
+    private CancellationTokenSource? liveTableFilter;
+    private Task liveTableFilterTask = Task.CompletedTask;
+    private (LocalGameSource Source, LocalTableSession Session, string Name, Dictionary<int, string> Terms)? pendingLiveFilters;
+    private bool showAllTableLines;
     private readonly Dictionary<int, string> columnFilters = new();
     private SheetCell? selectedCell;
     private IReadOnlyList<string>? texturePaths;
@@ -131,10 +135,12 @@ public partial class SqPackBrowser : UserControl
         {
             window.Closed += BrowserClosed;
             window.PreviewMouseDown += DismissTableCellOnOutsideClick;
+            window.PreviewMouseDown += (_, e) => ResearchTablesPanel.DismissCellOnOutsideClick(e);
             window.PreviewKeyDown += CellPopupKeyDown;
-            window.Deactivated += (_, _) => CloseTableCell();
-            window.LocationChanged += (_, _) => CloseTableCell();
-            window.SizeChanged += (_, _) => CloseTableCell();
+            window.PreviewKeyDown += ResearchTablesPanel.ResearchCellPopupKeyDown;
+            window.Deactivated += (_, _) => CloseTableCellDetails();
+            window.LocationChanged += (_, _) => CloseTableCellDetails();
+            window.SizeChanged += (_, _) => CloseTableCellDetails();
         }
         await AutoConnect();
     }
@@ -149,7 +155,13 @@ public partial class SqPackBrowser : UserControl
     private void CloseTablePopups()
     {
         TableFilterPopup.IsOpen = false;
+        CloseTableCellDetails();
+    }
+
+    private void CloseTableCellDetails()
+    {
         CloseTableCell();
+        ResearchTablesPanel.CloseResearchCell();
     }
 
     private Task AutoConnect()
@@ -192,6 +204,8 @@ public partial class SqPackBrowser : UserControl
     private async void BrowserClosed(object? sender, EventArgs e)
     {
         closing = true;
+        liveTableFilter?.Cancel();
+        await liveTableFilterTask;
         FileTree.SetPathCoverageAvailable(false);
         operation?.Cancel();
         patchCatalogueCancellation?.Cancel();
@@ -347,6 +361,8 @@ public partial class SqPackBrowser : UserControl
         SetWorkStatus(page, message);
         try
         {
+            liveTableFilter?.Cancel();
+            await liveTableFilterTask;
             var result = await action(current.Token);
             current.Token.ThrowIfCancellationRequested();
             SetWorkStatus(page, result);
@@ -446,6 +462,7 @@ public partial class SqPackBrowser : UserControl
     private void ResetTable()
     {
         columnFilters.Clear();
+        showAllTableLines = false;
         ResetRows();
     }
 
@@ -459,7 +476,7 @@ public partial class SqPackBrowser : UserControl
         RenderTable();
     }
 
-    private async Task ReadRows()
+    private async Task ReadRows(Action? restoreWidths = null)
     {
         if (game is not { } source || selectedTable is not { } name) return;
         var filters = columnFilters.ToArray();
@@ -474,13 +491,18 @@ public partial class SqPackBrowser : UserControl
             if (session != TableSession)
             {
                 if (session.Tabs.State(name) is { } state)
-                    session.Tabs[name] = state with { Page = result, Offset = 0 };
+                    session.Tabs[name] = state with
+                    {
+                        Page = result, Offset = 0,
+                        Restore = () => { state.Restore(); restoreWidths?.Invoke(); }
+                    };
                 return $"已读取 {name}";
             }
             if (selectedTable != name) return "";
             firstTableOffset = 0;
             tablePage = result;
             RenderTable();
+            restoreWidths?.Invoke();
             QueueTablePresentation();
             return result.Rows.Count == 0 ? (filters.Length == 0 ? "表中没有数据行" : "整张表中没有匹配行") : $"已读取 {name}";
         });
@@ -497,15 +519,20 @@ public partial class SqPackBrowser : UserControl
         return new(view.Data.Columns, BuildTableRows(view), page.Language, page.HasMore ? page.NextOffset : null, raw);
     }
 
-    private void RenderTable(bool scrollToFirst = true, bool resetWidths = false)
+    private void RenderTable(bool scrollToFirst = true, bool resetWidths = false, bool preserveVerticalScroll = true)
     {
-        var restore = TableColumnSizing.Capture(TableGrid, !scrollToFirst, preserveWidths: !resetWidths);
+        var restore = TableColumnSizing.Capture(TableGrid, !scrollToFirst, preserveWidths: !resetWidths, preserveVerticalScroll: preserveVerticalScroll);
         tableIconCancellation?.Cancel();
         CloseTableCell();
         TableGrid.ItemsSource = null;
         TableGrid.FrozenColumnCount = 0;
         TableGrid.Columns.Clear();
         FitTableColumnsButton.IsEnabled = tablePage != null;
+        ShowAllTableLinesButton.IsEnabled = tablePage != null;
+        ShowAllTableLinesButton.Content = showAllTableLines ? "仅显示首行" : "显示完整内容";
+        TableGrid.MinRowHeight = 34;
+        TableGrid.RowHeight = showAllTableLines ? double.NaN : 34;
+        VirtualizingPanel.SetScrollUnit(TableGrid, showAllTableLines ? ScrollUnit.Pixel : ScrollUnit.Item);
         ClearTableFiltersButton.IsEnabled = columnFilters.Count != 0;
         TableInfo.Text = selectedTable == null ? "选择一张表查看完整内容" : "";
         TableGrid.ToolTip = null;
@@ -536,41 +563,17 @@ public partial class SqPackBrowser : UserControl
 
     private void AddTableColumn(int index, string name, string detail, string binding, bool hasIcons = false, bool iconOnly = false, bool hasLinks = false)
     {
-        var active = columnFilters.TryGetValue(index, out var term);
-        var heading = new DockPanel();
-        FrameworkElement indicator;
-        if (active)
-        {
-            var dot = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, VerticalAlignment = VerticalAlignment.Center };
-            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
-            indicator = dot;
-        }
-        else
-        {
-            var chevron = new System.Windows.Shapes.Path();
-            chevron.SetResourceReference(StyleProperty, "ChevronIcon");
-            chevron.SetResourceReference(System.Windows.Shapes.Path.DataProperty, "ChevronDown");
-            indicator = chevron;
-        }
-        indicator.Margin = new Thickness(6, 0, 0, 0);
-        DockPanel.SetDock(indicator, Dock.Right);
-        heading.Children.Add(indicator);
-        heading.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
-        var header = new Button
-        {
-            Content = heading,
-            ToolTip = detail + (active ? $" · 筛选：{term}" : " · 点击筛选"),
-            Padding = new Thickness(0, 2, 4, 2),
-            Margin = new Thickness(0),
-            BorderThickness = new Thickness(0),
-            Background = active ? Brushes.AliceBlue : Brushes.Transparent,
-            BorderBrush = Brushes.Transparent,
-        };
-        System.Windows.Automation.AutomationProperties.SetName(header, name);
+        var header = new TableFilterHeader(name, detail);
+        header.SetFilter(columnFilters.GetValueOrDefault(index));
         header.Click += (_, _) => OpenTableFilter(index, name, header);
         var column = hasIcons
             ? (DataGridColumn)new DataGridTemplateColumn { CellTemplate = TableIconTemplate(index, binding, !iconOnly, hasLinks) }
-            : new DataGridTextColumn { Binding = new Binding(binding), ElementStyle = TableValueStyle(index, hasLinks) };
+            : new DataGridTextColumn
+            {
+                Binding = TableCellPresentation.TextBinding(binding, showAllTableLines),
+                ElementStyle = TableValueStyle(index, hasLinks)
+            };
+        column.ClipboardContentBinding = new Binding(binding);
         column.Header = header;
         column.Width = DataGridLength.SizeToHeader;
         TableGrid.Columns.Add(column);
@@ -598,8 +601,10 @@ public partial class SqPackBrowser : UserControl
                 tablePage = previous with { Rows = (prepend ? next.Rows.Concat(previous.Rows) : previous.Rows.Concat(next.Rows)).ToArray(),
                     NextOffset = prepend ? previous.NextOffset : next.NextOffset, Raw = new SheetData(previous.Raw.Columns, rawRows) };
                 if (prepend) firstTableOffset = offset;
-                RenderTable(scrollToFirst: false);
-                if (prepend) TableColumnSizing.ShiftRows(TableGrid, next.Rows.Count);
+                var anchor = prepend && showAllTableLines ? TableColumnSizing.FirstVisibleRow(TableGrid, previous.Rows) : null;
+                RenderTable(scrollToFirst: false, preserveVerticalScroll: anchor == null);
+                if (anchor != null) TableGrid.ScrollIntoView(anchor);
+                else if (prepend && !showAllTableLines) TableColumnSizing.ShiftRows(TableGrid, next.Rows.Count);
                 QueueTablePresentation();
                 return $"已加载 {name} · {tablePage.Rows.Count:N0} 行";
             });
@@ -610,38 +615,100 @@ public partial class SqPackBrowser : UserControl
     private void OpenTableFilter(int index, string name, Button anchor)
     {
         CloseTableCell();
+        TableFilterPopup.IsOpen = false;
         editingColumn = index;
         TableFilterTitle.Text = $"{name} · 筛选";
-        TableFilterInput.Text = columnFilters.GetValueOrDefault(index, "");
-        TableFilterPopup.PlacementTarget = anchor;
+        TableFilterInput.Text = LatestTableFilterTerms().GetValueOrDefault(index, "");
+        TableFilterPopup.PlacementTarget = TableGrid;
+        TableFilterPopup.PlacementRectangle = new Rect(anchor.TranslatePoint(new Point(), TableGrid), anchor.RenderSize);
         TableFilterPopup.IsOpen = true;
         TableFilterInput.Focus();
         TableFilterInput.SelectAll();
     }
 
-    private async void TableFilterKeyDown(object sender, KeyEventArgs e)
+    private void TableFilterKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key is not (Key.Escape or Key.Enter)) return;
         e.Handled = true;
-        if (e.Key == Key.Escape) TableFilterPopup.IsOpen = false;
-        else await SetTableFilter(TableFilterInput.Text);
-    }
-    private async void ApplyTableFilter(object sender, RoutedEventArgs e) => await SetTableFilter(TableFilterInput.Text);
-    private async void ClearTableFilter(object sender, RoutedEventArgs e) => await SetTableFilter("");
-    private async void ClearTableFilters(object sender, RoutedEventArgs e)
-    {
-        columnFilters.Clear();
-        ResetRows();
-        await ReadRows();
+        TableFilterPopup.IsOpen = false;
     }
 
-    private async Task SetTableFilter(string text)
+    private Dictionary<int, string> LatestTableFilterTerms() =>
+        pendingLiveFilters is { } pending && ReferenceEquals(pending.Source, game) &&
+        pending.Session == TableSession && pending.Name == selectedTable ? pending.Terms : columnFilters;
+
+    private void TableFilterChanged(object sender, TextChangedEventArgs e)
     {
-        var term = text.Trim();
-        if (term.Length == 0) columnFilters.Remove(editingColumn);
-        else columnFilters[editingColumn] = term;
+        if (TableFilterPopup?.IsOpen != true || selectedTable == null || game == null) return;
+        liveTableFilter?.Cancel();
+        var request = new CancellationTokenSource();
+        liveTableFilter = request;
+        var filters = LatestTableFilterTerms().ToDictionary();
+        var term = TableFilterInput.Text.Trim();
+        if (term.Length == 0) filters.Remove(editingColumn);
+        else filters[editingColumn] = term;
+        pendingLiveFilters = (game, TableSession, selectedTable, filters);
+        liveTableFilterTask = RefreshTableFilter(liveTableFilterTask, request, game, TableSession, selectedTable, filters);
+    }
+
+    private async Task RefreshTableFilter(Task previous, CancellationTokenSource request, LocalGameSource source,
+        LocalTableSession session, string name, Dictionary<int, string> filters)
+    {
+        try
+        {
+            var token = request.Token;
+            await Task.Delay(160, token);
+            await previous;
+            token.ThrowIfCancellationRequested();
+            if (operation != null || !ReferenceEquals(source, game) || session != TableSession || selectedTable != name) return;
+            if (filters.Count == columnFilters.Count && filters.All(pair => columnFilters.GetValueOrDefault(pair.Key) == pair.Value)) return;
+            var result = await ReadTablePage(source, name, 0, filters.ToArray(), token);
+            token.ThrowIfCancellationRequested();
+            if (operation != null || !ReferenceEquals(source, game) || session != TableSession || selectedTable != name) return;
+
+            tablePresentationCancellation?.Cancel();
+            pendingTableView = null;
+            columnFilters.Clear();
+            foreach (var pair in filters) columnFilters.Add(pair.Key, pair.Value);
+            var restoreWidths = TableColumnSizing.Capture(TableGrid, preserveScroll: false);
+            tablePage = result;
+            firstTableOffset = 0;
+            RenderTable();
+            restoreWidths();
+            QueueTablePresentation();
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) { if (!closing) SetStatus("筛选表格失败：" + ex.Message, true); }
+        finally
+        {
+            if (ReferenceEquals(liveTableFilter, request))
+            {
+                liveTableFilter = null;
+                pendingLiveFilters = null;
+            }
+            request.Dispose();
+        }
+    }
+
+    private void HideTableColumn(object sender, RoutedEventArgs e)
+    {
+        TableFilterPopup.IsOpen = false;
+        var index = editingColumn + 1;
+        if (index >= 0 && index < TableGrid.Columns.Count) TableGrid.Columns[index].Width = new DataGridLength(0);
+    }
+
+    private async void ClearTableFilters(object sender, RoutedEventArgs e)
+    {
+        liveTableFilter?.Cancel();
+        columnFilters.Clear();
+        await ReloadTableFilters();
+    }
+
+    private async Task ReloadTableFilters()
+    {
+        var restoreWidths = TableColumnSizing.Capture(TableGrid, preserveScroll: false);
         ResetRows();
-        await ReadRows();
+        await ReadRows(restoreWidths);
     }
 
     private async void TableCellClicked(object sender, MouseButtonEventArgs e)

@@ -175,7 +175,7 @@
       <Button x:Name="LoadButton" DockPanel.Dock="Right" Content="读取模型" Style="{StaticResource Primary}" Click="LoadModel"
               Margin="6,0,0,0" VerticalAlignment="Top"/>
       <Button x:Name="CatalogueOptions" DockPanel.Dock="Right" Click="ToggleCatalogueOptions" Margin="8,0,0,0"
-              Style="{StaticResource PreviewToolbarButton}" Visibility="{Binding Visibility, ElementName=Browser}"
+              Style="{StaticResource PreviewToolbarButton}" MinWidth="88" Visibility="{Binding Visibility, ElementName=Browser}"
               AutomationProperties.Name="模型扫描选项">
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="扫描选项"/>
@@ -354,7 +354,7 @@
           <ModelVisual3D x:Name="ModelVisual"/>
           <ModelVisual3D x:Name="ItemEffectVisual"/>
         </Viewport3D>
-        <Button x:Name="ResetButton" Content="重置视图" Style="{StaticResource PreviewToolbarButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" IsEnabled="False" Click="ResetView"
+        <Button x:Name="ResetButton" Content="重置视图" Style="{StaticResource PreviewToolbarButton}" MinWidth="88" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" IsEnabled="False" Click="ResetView"
                 ToolTip="A/D 或方向键环绕模型 · 拖动环绕 · 中键拖动平移 · 滚轮缩放 · 空格预览跳跃"/>
         <TextBlock x:Name="EmptyViewport" Text="选择或输入模型路径" Foreground="#CFD8E5" Margin="12"
                    HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"

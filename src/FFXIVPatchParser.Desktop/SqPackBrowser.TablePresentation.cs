@@ -65,6 +65,19 @@ public partial class SqPackBrowser
         ApplyTableColumnSizing(page, viewportOnly: true);
     }
 
+    private void ToggleTableLines(object sender, RoutedEventArgs e)
+    {
+        if (tablePage is not { } page) return;
+        var anchor = TableColumnSizing.FirstVisibleRow(TableGrid, page.Rows);
+        var current = TableGrid.CurrentCell;
+        var column = current.Column?.DisplayIndex ?? -1;
+        showAllTableLines = !showAllTableLines;
+        RenderTable(scrollToFirst: false, preserveVerticalScroll: false);
+        if (anchor != null) TableGrid.ScrollIntoView(anchor);
+        if (current.Item is TableRow row && column >= 0 && column < TableGrid.Columns.Count)
+            SelectTableCell(row, column, focus: false);
+    }
+
     private void ApplyTableColumnSizing(TablePage page, bool viewportOnly = false)
     {
         var iconOnly = Enumerable.Range(0, TableGrid.Columns.Count - 1).Select(index => IconOnlyColumn(page, index)).ToArray();
@@ -76,13 +89,16 @@ public partial class SqPackBrowser
             var showText = !iconOnly[displayIndex - 1];
             var iconWidth = related?.PreviewIconPath == null ? 0 : TableIconSize + (showText ? TableIconSpacing : 0);
             return (showText ? row.GridValues[index] : "", iconWidth, related?.IsLink == true);
-        }, viewportOnly);
+        }, viewportOnly, showAllLines: showAllTableLines);
     }
 
-    private static Style TableValueStyle(int index, bool hasLinks)
+    private Style TableValueStyle(int index, bool hasLinks)
     {
         var style = new Style(typeof(TextBlock));
-        style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+        style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,
+            showAllTableLines ? TextTrimming.None : TextTrimming.CharacterEllipsis));
+        style.Setters.Add(new Setter(TextBlock.TextWrappingProperty,
+            showAllTableLines ? TextWrapping.Wrap : TextWrapping.NoWrap));
         if (hasLinks)
         {
             var linked = new DataTrigger { Binding = new Binding($"Related[{index}].IsLink"), Value = true };
@@ -94,7 +110,7 @@ public partial class SqPackBrowser
         return style;
     }
 
-    private static DataTemplate TableIconTemplate(int index, string binding, bool showText, bool hasLinks)
+    private DataTemplate TableIconTemplate(int index, string binding, bool showText, bool hasLinks)
     {
         var panel = new FrameworkElementFactory(typeof(DockPanel));
         panel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
@@ -115,7 +131,7 @@ public partial class SqPackBrowser
         {
             icon.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, TableIconSpacing, 0));
             var text = new FrameworkElementFactory(typeof(TextBlock));
-            text.SetBinding(TextBlock.TextProperty, new Binding(binding));
+            text.SetBinding(TextBlock.TextProperty, TableCellPresentation.TextBinding(binding, showAllTableLines));
             text.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             text.SetValue(FrameworkElement.StyleProperty, TableValueStyle(index, hasLinks));
             panel.AppendChild(text);

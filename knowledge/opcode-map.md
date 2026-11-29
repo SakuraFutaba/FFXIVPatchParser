@@ -1,6 +1,6 @@
 # 服务端封包与虚表索引
 
-SqPack 的研究页从所选游戏目录旁的 x64 客户端读取 Opcode，每个当前 Opcode 对应一行。已核对的 Packet 名和国服原注释按当前槽位填入。名称数据与客户端文件的 SHA-256 绑定，其他构建读出槽位和地址后，名称和注释留空。[国服枚举](https://github.com/SakuraFutaba/BossmodRebornCN/blob/64d015fc2e9baf6396982d0c2f82b01b7cb01180/BossMod/Network/ServerIPC.cs) · [国服调试表](https://github.com/SakuraFutaba/BossmodRebornCN/blob/64d015fc2e9baf6396982d0c2f82b01b7cb01180/BossMod/Debug/DebugOpcodes.cs) · [分支比较](https://github.com/SakuraFutaba/BossmodRebornCN/compare/461524e...64d015fc2e9baf6396982d0c2f82b01b7cb01180)
+SqPack 的 `OpcodeMap` 从所选游戏目录旁的 x64 客户端读取 Opcode，每个当前 Opcode 对应一行。已核对的 Packet 名和国服原注释按当前槽位填入。名称数据与客户端文件的 SHA-256 绑定，其他构建读出槽位和地址后使用 `Unk{PacketID}`，注释留空。[国服枚举](https://github.com/SakuraFutaba/BossmodRebornCN/blob/64d015fc2e9baf6396982d0c2f82b01b7cb01180/BossMod/Network/ServerIPC.cs) · [国服调试表](https://github.com/SakuraFutaba/BossmodRebornCN/blob/64d015fc2e9baf6396982d0c2f82b01b7cb01180/BossMod/Debug/DebugOpcodes.cs) · [分支比较](https://github.com/SakuraFutaba/BossmodRebornCN/compare/461524e...64d015fc2e9baf6396982d0c2f82b01b7cb01180)
 
 ## 上游变动
 
@@ -30,6 +30,20 @@ RVA 是相对 EXE 镜像基址的虚拟地址。两个分发表额外核对编�
 
 第二轮核对剩余 615 行，新增 62 个旧名称，当前共填入 222 个 Packet 名和 36 条旧注释。比对时把记录 Opcode 和长度的辅助函数从业务调用指纹中分离，核对各入口的字段访问、参数传递和被调用函数。比如 `QuestRecomplete` 保留槽 0，两版分支连续调用的三个函数指纹均相同。`MapUpdate` 系列在两版分支均传递四个字段地址和一个字节参数，各变体的字段位置相同。`Invite` 从 131 迁到 134，两版读取相同位置的子命令，并按同样的 15 项分发表转发。仍有 553 行缺少足够的命名证据，其中 283 行与其他 Opcode 共用 Zone 分支入口，270 行具有单独的入口。一个回收的 IDA 数据库对应的 PE 头时间戳比 7.15 样本早，提取的 696 个分支没有提供可独立确认的新增映射。[国服 7.58 名称表](../src/FFXIVPatchParser/Definitions/OpcodeResearch.Cn758.json)
 
-第三轮结合上下锚点的槽位偏移、区间内处理顺序、归一化函数签名及字段和调用结构，再补入 154 个名称。目前表中有 376 个已对应的包名，399 个包名留空。对于多个同族分支共享处理结构的区间，槽位顺序为额外证据，置信度低于两版唯一的函数指纹。多条旧记录竞争同一新槽位时，保留待定。
+第三轮结合上下锚点的槽位偏移、区间内处理顺序、归一化函数签名及字段和调用结构，再补入 154 个名称。该轮结束时表中有 376 个已对应的包名，399 个包名留空。对于多个同族分支共享处理结构的区间，槽位顺序为额外证据，置信度低于两版唯一的函数指纹。多条旧记录竞争同一新槽位时，保留待定。
 
-暂名中的数字在与旧 PacketID 完全相同时更新为当前 PacketID。比如 `ShowLogMessage120`、`ReadyCheck144` 和 `FreeCompany151` 更新为 `ShowLogMessage123`、`ReadyCheck147` 和 `FreeCompany154`。`MapUpdate4` 等名称中的变体数字沿用原值。按此规则发现 119 个暂名后缀迁移，其中两项结合两版共有的诊断格式串，改为 `DebugPrintAcceptedQuests` 和 `DebugPrintAcceptedLeves`，分别注释任务和理符的输出字段。[国服 7.58 名称表](../src/FFXIVPatchParser/Definitions/OpcodeResearch.Cn758.json)
+该轮临时把 119 个槽号后缀更新为当前 PacketID。另有两项结合两版共有的诊断格式串，改为 `DebugPrintAcceptedQuests` 和 `DebugPrintAcceptedLeves`，分别注释任务和理符的输出字段。现行名称使用下文的固定组内序号。[国服 7.58 名称表](../src/FFXIVPatchParser/Definitions/OpcodeResearch.Cn758.json)
+
+### 第四轮槽位核对
+
+按旧槽位顺序检查区间两端，独立比对中点的处理函数。偏移一致时抽查跨模块的分支与字段访问，再应用整段偏移。发现断点时，从中点递归拆分区间，直到能定位新增、移除或复用的位置。例如 `Cabinet` 的旧槽 457 对应现槽 469，两版均复制前 131 字节。紧随其后的现槽 470 读取同一对象的扩展数据，旧槽 458 对应现槽 471。旧槽 556 的独立 96 字节复制分支在当前版本消失，前后锚点分别是旧 555 → 现 569 和旧 557 → 现 570，偏移由 +14 变为 +13。[衣柜结构](https://github.com/aers/FFXIVClientStructs/blob/aad0de66f0a6b49f257d224499dd685ceba567da/FFXIVClientStructs/FFXIV/Client/Game/UI/Cabinet.cs)
+
+共用 Zone 分支的槽位继续追到模块内部的分发器。例如跨服通讯贝的现槽 81 按 Opcode 528 分流，更新同一缓存中的成员记录。宇宙探索把 Opcode 交给各模块的第二层分发器，按专用分支区分一批沿用旧 `Null` 暂名的槽位。现槽 757 由另一个已注册的回调处理，分支按四种事件子类型执行，相关对象读取 `MassivePcContentTextData`。仅能确认模块时保留模块名加当前 PacketID 的暂名。公开的同期国服 Opcode 表用于独立交叉核对。旧槽 2 → 现槽 3 两版均进入时钟同步处理，保留历史名 `Pong`。旧槽 3 → 现槽 4 的 `Init` 则沿用历史名称和相邻槽位顺序。[同期国服 Opcode 表](https://github.com/karashiiro/FFXIVOpcodes/blob/71be022a7d9a8e8cdbdaa9780cfc29eaae176664/FFXIVOpcodes/Ipcs_cn.cs)
+
+逐槽检查了新版 775 行，新增填充 342 个名称或暂名、订正 18 个已填名称，共 718 行有名，其中 12 行沿用 `Null` 或 `Unk` 暂名。旧枚举的 641 个描述性名称中，640 个有唯一对应，另一个是已移除的旧槽 556。当时留空的 57 行都进入两个共用 Zone 入口，40 行进入 `0x18DB6C9` 转发，17 行进入 `0x18DB6DD` 退出。其中 36 行已定位旧槽位，但历史记录也无名。现槽 396 至 407 只能确定覆盖旧槽 386 至 395 并增加了两项，各槽共用相同行为，无法逐项确定。余下 9 行尚缺可命名的处理分支。各行仍可按 PacketID、Opcode 和 Zone 分支地址查询。[国服 7.58 名称表](../src/FFXIVPatchParser/Definitions/OpcodeResearch.Cn758.json)
+
+### Packet 命名与复核
+
+同一功能组的暂名在首次整理时按槽位顺序分配序号。例如掉落组保留 `Loot1`、`Loot2`、`LootMessage`、`Loot4`、`Loot5`、`Loot6`，具体名称仍占用原来的组内位置。后续构建用匹配到的处理函数沿用名称，新成员使用未分配的序号。两版同一名称的实际 PacketID 相减才是槽位偏移。例如旧槽 319 和现槽 324 同为 `Loot1`，偏移为 +5。`EventPlay4` 和 `MapUpdate4` 等数字表示实际变体，继续使用原值。`Null` 保留槽号，57 个缺少名称的有效槽显示为 `Unk{PacketID}`。例如 279 为 `ActorSetPos`，两版分支采用相同的参数和条件，现槽 280 则进入同构建的通用转发。[国服 7.58 名称表](../src/FFXIVPatchParser/Definitions/OpcodeResearch.Cn758.json)
+
+国服两版的 255–258 对应 7.15 的 251–254。现槽 255 和 257 分别复制任务管理器的 160 字节、96 字节数组，256 和 258 都按 8 位下标更新第一个数组的完整字节。上下游资料暂未确认这些数组对应的游戏功能。259 至 264 覆盖或更新采集笔记、采集物品、制作笔记和已完成配方位表。261 使用 8 位下标，264 使用 16 位下标，两者都覆写整个字节。266 只确认写入日志区的 8 位和 16 位字段，267 保存数据后通知当前的理符任务分配处理器。367 直接输出 `FREE WORK INFO` 和工作区诊断字段，因此命名为 `DebugPrintFreeWorkInfo`。[QuestManager 结构](https://github.com/aers/FFXIVClientStructs/blob/aad0de66f0a6b49f257d224499dd685ceba567da/FFXIVClientStructs/FFXIV/Client/Game/QuestManager.cs) · [事件类型定义](https://github.com/aers/FFXIVClientStructs/blob/aad0de66f0a6b49f257d224499dd685ceba567da/FFXIVClientStructs/FFXIV/Client/Game/Event/EventHandler.cs)

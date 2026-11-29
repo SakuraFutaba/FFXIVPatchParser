@@ -2,6 +2,15 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              IsVisibleChanged="VisibilityChanged">
+  <UserControl.Resources>
+    <DataTemplate x:Key="SortableResearchColumnHeading">
+      <Grid HorizontalAlignment="Left">
+        <ContentPresenter Content="{Binding}"/>
+        <!-- 文字区域的鼠标事件交给 DataGridColumnHeader，箭头仍由共享按钮处理。 -->
+        <Border Background="Transparent" Margin="{Binding SortAreaMargin}" ToolTip="点击排序"/>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
   <Grid>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="196" MinWidth="120"/>
@@ -18,15 +27,49 @@
       </Grid.RowDefinitions>
       <TextBox x:Name="RowSearch" Style="{StaticResource SearchTextBox}" Tag="筛选当前研究表…"
                AutomationProperties.Name="筛选研究数据" TextChanged="FilterChanged" Margin="{StaticResource BrowserToolbarGap}"/>
-      <DataGrid x:Name="ResearchGrid" Grid.Row="1" Style="{StaticResource WorkspaceTableGrid}" SelectionUnit="Cell" SelectionMode="Extended"
+      <DataGrid x:Name="ResearchGrid" Grid.Row="1" Style="{StaticResource WorkspaceTableGrid}" CellStyle="{StaticResource WorkspaceTableCell}"
+                ColumnHeaderStyle="{StaticResource WorkspaceTableHeader}"
+                SelectionUnit="Cell" SelectionMode="Extended"
                 ClipboardCopyMode="ExcludeHeader"
-                RowHeight="28" AutomationProperties.Name="研究数据结果" ContextMenuOpening="ResearchContextMenuOpening">
+                RowHeight="28" AutomationProperties.Name="研究数据结果" ContextMenuOpening="ResearchContextMenuOpening"
+                PreviewMouseLeftButtonUp="ResearchCellClicked" PreviewKeyDown="ResearchGridKeyDown"
+                ScrollViewer.ScrollChanged="ResearchGridScrolled">
         <DataGrid.ContextMenu>
           <ContextMenu>
             <MenuItem Header="在文件系统定位字节" Click="OpenExecutableOffset"/>
           </ContextMenu>
         </DataGrid.ContextMenu>
       </DataGrid>
+      <StackPanel x:Name="ResearchWorkspaceActions" Orientation="Horizontal" Visibility="Collapsed">
+        <Button Style="{StaticResource PreviewToolbarButton}" x:Name="ClearColumnFiltersButton" Content="清除筛选" Click="ClearColumnFilters" IsEnabled="False"/>
+        <Button Style="{StaticResource PreviewToolbarButton}" x:Name="ResearchLinesButton" Content="显示完整内容" Click="ToggleLines" IsEnabled="False"/>
+        <Button Style="{StaticResource PreviewToolbarButton}" x:Name="FitResearchColumnsButton" Content="重置列宽" Click="ResetColumnSizing" IsEnabled="False"/>
+      </StackPanel>
+      <Popup x:Name="ColumnFilterPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+        <Border Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6" Padding="12" Width="300">
+          <StackPanel>
+            <TextBlock x:Name="ColumnFilterTitle" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBox x:Name="ColumnFilterInput" Style="{StaticResource SearchTextBox}" Tag="输入关键词" KeyDown="ColumnFilterKeyDown" TextChanged="ColumnFilterChanged"/>
+            <TextBlock Text="在整张表中匹配单元格内容，多个列条件同时生效。" Foreground="{StaticResource Muted}" Margin="0,6" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal">
+              <Button Content="隐藏此列" Click="HideColumn" ToolTip="从表头分隔线向右拖动可恢复此列"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Popup>
+      <Popup x:Name="ResearchCellPopup" Placement="Bottom" VerticalOffset="4" StaysOpen="True" AllowsTransparency="True">
+        <Border x:Name="ResearchCellContent" Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                CornerRadius="6" Padding="12" Width="500" PreviewKeyDown="ResearchCellPopupKeyDown">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,8">
+              <Button DockPanel.Dock="Right" Style="{StaticResource CopyButton}" Content="复制单元格" Click="CopyResearchCell" Margin="8,0,0,0"/>
+              <TextBlock x:Name="ResearchCellTitle" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+            <TextBox x:Name="ResearchCellText" IsReadOnly="True" MinHeight="42" MaxHeight="300" VerticalScrollBarVisibility="Auto"
+                     TextWrapping="Wrap" VerticalContentAlignment="Top"/>
+          </StackPanel>
+        </Border>
+      </Popup>
       <TextBlock x:Name="TableSummary" Grid.Row="1" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
                  TextAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16"
                  Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>

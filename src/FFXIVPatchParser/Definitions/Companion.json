@@ -1,0 +1,9 @@
+{
+  "sheet": "Companion",
+  "schemaHash": "60FAE1DFE0670A758C97140C927D22BAB43684CB2D96148FB91A3A6F20C2B7A7",
+  "defaultColumn": "Singular",
+  "definitions": [
+    { "index": 0, "name": "Singular" },
+    { "index": 28, "name": "Icon", "converter": { "type": "icon" } }
+  ]
+}

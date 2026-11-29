@@ -115,10 +115,10 @@
         <StackPanel x:Name="FileDetails" Visibility="Collapsed" Margin="{StaticResource BrowserToolbarGap}">
           <DockPanel>
             <StackPanel x:Name="FileWorkspaceActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
-              <Button x:Name="SwitchFilePreviewButton" Content="查看 Hex" Click="SwitchFilePreview" Visibility="Collapsed"/>
-              <Button x:Name="OpenFileEffectButton" Content="预览特效" Click="OpenFileEffect" Visibility="Collapsed"/>
-              <Button x:Name="JumpToFilePreviewButton" Click="JumpToFilePreview" Visibility="Collapsed"/>
-              <Button x:Name="ExportFileButton" Width="32" ToolTip="{Binding Content, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}" Style="{StaticResource ExportButton}" Content="导出原始文件" Click="ExportSelectedFile" IsEnabled="False"/>
+              <Button Style="{StaticResource PreviewToolbarButton}" x:Name="SwitchFilePreviewButton" Content="查看 Hex" Click="SwitchFilePreview" Visibility="Collapsed"/>
+              <Button Style="{StaticResource PreviewToolbarButton}" x:Name="OpenFileEffectButton" Content="预览特效" Click="OpenFileEffect" Visibility="Collapsed"/>
+              <Button Style="{StaticResource PreviewToolbarButton}" x:Name="JumpToFilePreviewButton" Click="JumpToFilePreview" Visibility="Collapsed"/>
+              <Button x:Name="ExportFileButton" ToolTip="{Binding Content, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}" Style="{StaticResource ExportButton}" Content="导出原始文件" Click="ExportSelectedFile" IsEnabled="False"/>
               <Button x:Name="CopyFilePathButton" Style="{StaticResource CopyButton}" Content="复制路径" Click="CopyFilePath" IsEnabled="False" Margin="0"/>
             </StackPanel>
             <StackPanel>
@@ -157,13 +157,12 @@
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                      AutomationProperties.Name="文件十六进制内容"/>
             <Border x:Name="FileHexNavigation" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="8,0,14,0" Padding="6" CornerRadius="0,0,6,6" BorderThickness="1"
-                    BorderBrush="{StaticResource Border}" Background="{StaticResource WorkspaceSurface}" Visibility="Collapsed">
+                    Margin="0" Padding="0" BorderThickness="0" Background="Transparent" Visibility="Collapsed">
               <StackPanel Orientation="Horizontal">
-                <Button x:Name="PreviousFileHexButton" Style="{StaticResource PreviousItemButton}" Margin="0,0,8,0" ToolTip="上一个字节区间" AutomationProperties.Name="上一个字节区间" Click="PreviousFileHex"/>
-                <TextBox x:Name="FileOffsetInput" Width="116" Tag="十六进制偏移" KeyDown="FileOffsetKeyDown"
+                <Button x:Name="PreviousFileHexButton" Style="{StaticResource PreviousItemButton}" Margin="0,0,6,0" ToolTip="上一个字节区间" AutomationProperties.Name="上一个字节区间" Click="PreviousFileHex"/>
+                <TextBox x:Name="FileOffsetInput" Style="{StaticResource PreviewToolbarTextBox}" Width="116" FontFamily="Consolas" Tag="十六进制偏移" KeyDown="FileOffsetKeyDown"
                          AutomationProperties.Name="十六进制偏移"/>
-                <Button Content="跳转" Click="GoToFileOffset" Margin="6,0,0,0"/>
+                <Button Style="{StaticResource PreviewToolbarButton}" Content="跳转" Click="GoToFileOffset" Margin="6,0,0,0"/>
                 <Button x:Name="NextFileHexButton" Style="{StaticResource NextItemButton}" ToolTip="下一个字节区间" AutomationProperties.Name="下一个字节区间"
                         Click="NextFileHex" Margin="6,0,0,0"/>
               </StackPanel>
@@ -199,15 +198,19 @@
             <ContentControl Grid.Row="2" x:Name="FooterTableToolbar" HorizontalContentAlignment="Stretch" IsTabStop="False">
               <DockPanel x:Name="TableToolbar">
                 <StackPanel x:Name="TableWorkspaceActions" DockPanel.Dock="Right" Orientation="Horizontal">
-                  <Button x:Name="TableModeButton" Content="切换至 Raw" Click="ToggleTableMode"/>
-                  <Button Content="导入定义…" Click="ImportTableDefinitions" ToolTip="导入 SaintCoinach 定义目录"/>
-                  <Button x:Name="ClearTableFiltersButton" Content="清除筛选" Click="ClearTableFilters" IsEnabled="False"/>
-                  <Button x:Name="FitTableColumnsButton" Content="重置列宽" Click="ResetTableColumnSizing" IsEnabled="False" Margin="0"
+                  <Button Style="{StaticResource PreviewToolbarButton}" x:Name="TableModeButton" Content="切换至 Raw" Click="ToggleTableMode"/>
+                  <Button Style="{StaticResource PreviewToolbarButton}" Content="导入定义…" Click="ImportTableDefinitions" ToolTip="导入 SaintCoinach 定义目录"/>
+                  <Button Style="{StaticResource PreviewToolbarButton}" x:Name="ClearTableFiltersButton" Content="清除筛选" Click="ClearTableFilters" IsEnabled="False"/>
+                  <Button Style="{StaticResource PreviewToolbarButton}" x:Name="ShowAllTableLinesButton" Content="显示完整内容" Click="ToggleTableLines" IsEnabled="False"
+                          ToolTip="切换单元格的首行与全文显示"/>
+                  <Button Style="{StaticResource PreviewToolbarButton}" x:Name="FitTableColumnsButton" Content="重置列宽" Click="ResetTableColumnSizing" IsEnabled="False" Margin="0"
                           ToolTip="按当前视图的表头和单元格最大宽度重置"/>
                 </StackPanel>
               </DockPanel>
             </ContentControl>
-            <DataGrid x:Name="TableGrid" Grid.Row="1" Style="{StaticResource WorkspaceTableGrid}" SelectionUnit="Cell" CanUserSortColumns="False" IsVisibleChanged="TableGridVisibilityChanged"
+            <DataGrid x:Name="TableGrid" Grid.Row="1" Style="{StaticResource WorkspaceTableGrid}" CellStyle="{StaticResource WorkspaceTableCell}"
+                      ColumnHeaderStyle="{StaticResource WorkspaceTableHeader}"
+                      SelectionUnit="Cell" CanUserSortColumns="False" IsVisibleChanged="TableGridVisibilityChanged"
                       RowBackground="{StaticResource WorkspaceSurface}" AlternatingRowBackground="#EAF0F8" AlternationCount="2"
                       RowHeaderWidth="0" RowHeaderStyle="{StaticResource HiddenTableRowHeader}"
                       CanUserReorderColumns="False" PreviewMouseLeftButtonUp="TableCellClicked" PreviewKeyDown="TableGridKeyDown"
@@ -220,11 +223,10 @@
             <Border Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6" Padding="12" Width="300">
               <StackPanel>
                 <TextBlock x:Name="TableFilterTitle" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <TextBox x:Name="TableFilterInput" Style="{StaticResource SearchTextBox}" Tag="输入关键词，Enter 应用" KeyDown="TableFilterKeyDown"/>
+                <TextBox x:Name="TableFilterInput" Style="{StaticResource SearchTextBox}" Tag="输入关键词" KeyDown="TableFilterKeyDown" TextChanged="TableFilterChanged"/>
                 <TextBlock Text="在整张表中匹配原始值，多个列条件同时生效。" Foreground="{StaticResource Muted}" Margin="0,6" TextWrapping="Wrap"/>
                 <StackPanel Orientation="Horizontal">
-                  <Button Content="应用" Click="ApplyTableFilter"/>
-                  <Button Content="清除此列" Click="ClearTableFilter"/>
+                  <Button Content="隐藏此列" Click="HideTableColumn" ToolTip="从表头分隔线向右拖动可恢复此列"/>
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -411,13 +413,13 @@
       </Grid>
       <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整游戏目录宽度"/>
       <DockPanel Grid.Column="2">
-        <Button x:Name="SwitchGamePreviewButton" DockPanel.Dock="Top" Content="查看 Hex"
+        <Button x:Name="SwitchGamePreviewButton" Style="{StaticResource PreviewToolbarButton}" DockPanel.Dock="Top" Content="查看 Hex"
                 Click="SwitchGamePreview" Margin="6,0,0,0" Visibility="Collapsed"/>
         <StackPanel x:Name="GameHexToolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="{StaticResource BrowserToolbarGap}">
           <Button x:Name="GameFilePrevious" Style="{StaticResource PreviousItemButton}" Click="PreviousGameBytes" ToolTip="上一页"/>
-          <TextBox x:Name="GameFileOffset" Width="140" KeyDown="GameOffsetEntered" ToolTip="输入十六进制文件偏移后按回车"/>
+          <TextBox x:Name="GameFileOffset" Style="{StaticResource PreviewToolbarTextBox}" Width="140" FontFamily="Consolas" Margin="6,0" KeyDown="GameOffsetEntered" ToolTip="输入十六进制文件偏移后按回车"/>
           <Button x:Name="GameFileNext" Style="{StaticResource NextItemButton}" Click="NextGameBytes" ToolTip="下一页"/>
-          <Button Content="跳转" Click="JumpToGameOffset" Margin="6,0,0,0"/>
+          <Button Style="{StaticResource PreviewToolbarButton}" Content="跳转" Click="JumpToGameOffset" Margin="6,0,0,0"/>
         </StackPanel>
         <Grid>
           <TextBlock x:Name="GameFilePath" Visibility="Collapsed"/>

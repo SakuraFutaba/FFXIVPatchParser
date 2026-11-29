@@ -4,10 +4,11 @@
  xmlns:local="clr-namespace:FFXIVPatchParser.Desktop"
  PreviewKeyDown="PlayerKeyDown">
  <UserControl.Resources>
-  <!-- Lucide 官方 SVG 移植；来源和 ISC 许可见 THIRD-PARTY-NOTICES.txt。 -->
-  <Geometry x:Key="MusicRepeat">M17 2 l4 4-4 4 M3 11v-1a4 4 0 0 1 4-4h14 M7 22 l-4-4 4-4 M21 13v1a4 4 0 0 1-4 4H3</Geometry>
+  <!-- 部分图标由 Lucide 官方 SVG 移植；来源和 ISC 许可见 THIRD-PARTY-NOTICES.txt。 -->
+  <Geometry x:Key="MusicPlayOnce">M3,3 L11,8 L3,13 Z M14,3 V13</Geometry>
+  <Geometry x:Key="MusicSequential">M2,3 H13 M2,7 H10 M2,11 H6 M9,9 L13,12 L9,15 M8,12 H13</Geometry>
   <Geometry x:Key="MusicRepeatOne">M17 2 l4 4-4 4 M3 11v-1a4 4 0 0 1 4-4h14 M7 22 l-4-4 4-4 M21 13v1a4 4 0 0 1-4 4H3 M11 10h1v4</Geometry>
-  <Geometry x:Key="MusicShuffle">M18 14 l4 4-4 4 M18 2 l4 4-4 4 M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22 M2 6h1.972a4 4 0 0 1 3.6 2.2 M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45</Geometry>
+  <Geometry x:Key="MusicShuffle">M2,4 H4 C7,4 9,12 12,12 H15 M12,9 L15,12 L12,15 M2,12 H4 C5,12 5.5,11 6.25,10 M9.75,6 C10.5,5 11,4 12,4 H15 M12,1 L15,4 L12,7</Geometry>
   <Geometry x:Key="MusicList">M16 5H3 M11 12H3 M11 19H3 M21 16V5 M21 16 A3 3 0 1 1 15 16 A3 3 0 1 1 21 16 Z</Geometry>
   <Geometry x:Key="FavoriteOutline">M16.697 5.5c-1.222-.06-2.679.51-3.89 2.16l-.805 1.09-.806-1.09C9.984 6.01 8.526 5.44 7.304 5.5c-1.243.07-2.349.78-2.91 1.91-.552 1.12-.633 2.78.479 4.82 1.074 1.97 3.257 4.27 7.129 6.61 3.87-2.34 6.052-4.64 7.126-6.61 1.111-2.04 1.03-3.7.477-4.82-.561-1.13-1.666-1.84-2.908-1.91zm4.187 7.69c-1.351 2.48-4.001 5.12-8.379 7.67l-.503.3-.504-.3c-4.379-2.55-7.029-5.19-8.382-7.67-1.36-2.5-1.41-4.86-.514-6.67.887-1.79 2.647-2.91 4.601-3.01 1.651-.09 3.368.56 4.798 2.01 1.429-1.45 3.146-2.1 4.796-2.01 1.954.1 3.714 1.22 4.601 3.01.896 1.81.846 4.17-.514 6.67z</Geometry>
   <Geometry x:Key="FavoriteFilled">M20.884 13.19c-1.351 2.48-4.001 5.12-8.379 7.67l-.503.3-.504-.3c-4.379-2.55-7.029-5.19-8.382-7.67-1.36-2.5-1.41-4.86-.514-6.67.887-1.79 2.647-2.91 4.601-3.01 1.651-.09 3.368.56 4.798 2.01 1.429-1.45 3.146-2.1 4.796-2.01 1.954.1 3.714 1.22 4.601 3.01.896 1.81.846 4.17-.514 6.67z</Geometry>
@@ -69,6 +70,13 @@
   </Style>
  </UserControl.Resources>
  <Grid x:Name="PlayerSurface" Height="66" Background="{DynamicResource ShellBase}">
+  <Popup x:Name="PlaybackModeHint" PlacementTarget="{Binding ElementName=PlaybackModeButton}" Placement="Top"
+         VerticalOffset="-6" AllowsTransparency="True" Focusable="False" IsHitTestVisible="False" StaysOpen="True">
+   <Border Background="{DynamicResource WorkspaceSurface}" BorderBrush="{DynamicResource ShellBorder}"
+           BorderThickness="1" CornerRadius="5" Padding="8,5">
+    <TextBlock x:Name="PlaybackModeHintText" Foreground="{DynamicResource ShellText}"/>
+   </Border>
+  </Popup>
   <Popup x:Name="QueuePopup" PlacementTarget="{Binding ElementName=PlayerSurface}" Placement="Custom"
          StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" Opened="QueueOpened" Closed="QueueClosed">
     <Border x:Name="QueuePanel" Width="760" Height="320" Background="{DynamicResource ShellRaised}" BorderBrush="{DynamicResource ShellBorder}" BorderThickness="1" CornerRadius="8" Padding="16,12" PreviewKeyDown="PlayerKeyDown">
@@ -105,11 +113,28 @@
      </Button>
      <Grid Grid.Column="1" Margin="8,4,8,0" VerticalAlignment="Center"><Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="20"/></Grid.RowDefinitions>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-       <ToggleButton x:Name="Shuffle" Style="{StaticResource MusicToggle}" Click="ShuffleChanged" ToolTip="随机播放已关闭" AutomationProperties.Name="随机播放已关闭"><Path Style="{StaticResource MusicLineIcon}" Data="{StaticResource MusicShuffle}"/></ToggleButton>
+       <ToggleButton x:Name="FavoriteButton" Style="{StaticResource MusicToggle}" IsEnabled="False"
+                     Click="Favorite" ToolTip="收藏" AutomationProperties.Name="收藏">
+        <Path x:Name="FavoriteGlyph">
+         <Path.Style>
+          <Style TargetType="Path" BasedOn="{StaticResource MusicPath}">
+           <Setter Property="Data" Value="{StaticResource FavoriteOutline}"/>
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding IsChecked, ElementName=FavoriteButton}" Value="True">
+             <Setter Property="Data" Value="{StaticResource FavoriteFilled}"/>
+            </DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </Path.Style>
+        </Path>
+       </ToggleButton>
        <Button Style="{StaticResource MusicIcon}" Click="Previous" ToolTip="上一首" AutomationProperties.Name="上一首"><Path Style="{StaticResource MusicPath}" Data="M3.3 1a.7.7 0 0 1 .7.7v5.15l9.95-5.744a.7.7 0 0 1 1.05.606v12.575a.7.7 0 0 1-1.05.607L4 9.149V14.3a.7.7 0 0 1-.7.7H1.7a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7z"/></Button>
        <local:PlayPauseButton x:Name="MainPlay" Style="{StaticResource MusicPlay}" Width="34" Height="34" Background="{DynamicResource ShellAccent}" Foreground="{DynamicResource ShellBase}" Margin="10,0" Click="PlayPause" IsEnabled="False"/>
        <Button Style="{StaticResource MusicIcon}" Click="Next" ToolTip="下一首" AutomationProperties.Name="下一首"><Path Style="{StaticResource MusicPath}" Data="M12.7 1a.7.7 0 0 0-.7.7v5.15L2.05 1.107A.7.7 0 0 0 1 1.712v12.575a.7.7 0 0 0 1.05.607L12 9.149V14.3a.7.7 0 0 0 .7.7h1.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7z"/></Button>
-       <Button x:Name="Repeat" Style="{StaticResource MusicIcon}" Click="RepeatChanged" ToolTip="循环：关闭" AutomationProperties.Name="切换循环模式"><Path x:Name="RepeatGlyph" Style="{StaticResource MusicLineIcon}" Data="{StaticResource MusicRepeat}"/></Button>
+       <Button x:Name="PlaybackModeButton" Style="{StaticResource MusicIcon}" Click="CyclePlaybackMode"
+               MouseEnter="PlaybackModeMouseEnter" MouseLeave="PlaybackModeMouseLeave" AutomationProperties.Name="播放方式">
+        <Path x:Name="PlaybackModeGlyph" Style="{StaticResource MusicLineIcon}" Data="{StaticResource MusicPlayOnce}"/>
+       </Button>
       </StackPanel>
       <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions><TextBlock x:Name="Elapsed" Text="0:00" FontSize="10" Foreground="{DynamicResource ShellMuted}" VerticalAlignment="Center"/><Slider x:Name="Position" Grid.Column="1" Style="{StaticResource MusicSlider}" Minimum="0" Maximum="1" ValueChanged="Seek" IsEnabled="False" AutomationProperties.Name="播放进度"/><local:LoopRangeMarks x:Name="LoopMarkers" Grid.Column="1" Margin="5,0" IsHitTestVisible="False"/><TextBlock x:Name="Duration" Grid.Column="2" Text="0:00" FontSize="10" Foreground="{DynamicResource ShellMuted}" VerticalAlignment="Center" HorizontalAlignment="Right"/></Grid>
      </Grid>
@@ -120,21 +145,6 @@
         </Canvas>
       </Button>
       <Slider x:Name="VolumeSlider" Width="76" Style="{StaticResource MusicSlider}" Minimum="0" Maximum="1" Value="0.6" ValueChanged="VolumeChanged" AutomationProperties.Name="音乐音量"/>
-      <ToggleButton x:Name="FavoriteButton" Style="{StaticResource MusicToggle}" Margin="10,0,2,0" IsEnabled="False"
-                    Click="Favorite" ToolTip="收藏" AutomationProperties.Name="收藏">
-       <Path x:Name="FavoriteGlyph">
-        <Path.Style>
-         <Style TargetType="Path" BasedOn="{StaticResource MusicPath}">
-          <Setter Property="Data" Value="{StaticResource FavoriteOutline}"/>
-          <Style.Triggers>
-           <DataTrigger Binding="{Binding IsChecked, ElementName=FavoriteButton}" Value="True">
-            <Setter Property="Data" Value="{StaticResource FavoriteFilled}"/>
-           </DataTrigger>
-          </Style.Triggers>
-         </Style>
-        </Path.Style>
-       </Path>
-      </ToggleButton>
       <ToggleButton x:Name="QueueToggle" Style="{StaticResource MusicToggle}" Click="ToggleQueue"
                     ToolTip="播放队列与本地曲库" AutomationProperties.Name="播放队列与本地曲库">
        <Path Style="{StaticResource MusicLineIcon}" Data="{StaticResource MusicList}"/>

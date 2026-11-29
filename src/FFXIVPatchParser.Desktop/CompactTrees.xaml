@@ -61,13 +61,16 @@
           <ControlTemplate.Triggers>
             <Trigger Property="HasItems" Value="False"><Setter TargetName="Expander" Property="Visibility" Value="Hidden"/></Trigger>
             <Trigger Property="IsExpanded" Value="False"><Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed"/></Trigger>
-            <Trigger SourceName="HeaderBorder" Property="IsMouseOver" Value="True">
-              <Setter TargetName="HeaderBorder" Property="Background" Value="{DynamicResource ShellRaised}"/>
-            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition SourceName="HeaderBorder" Property="IsMouseOver" Value="True"/>
+                <Condition Property="IsSelected" Value="False"/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName="HeaderBorder" Property="Background" Value="{DynamicResource DirectoryHover}"/>
+            </MultiTrigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="HeaderBorder" Property="Background" Value="{DynamicResource ShellHover}"/>
               <Setter TargetName="PART_Header" Property="TextElement.Foreground" Value="{DynamicResource ShellText}"/>
-              <Setter TargetName="PART_Header" Property="TextElement.FontWeight" Value="SemiBold"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
           </ControlTemplate.Triggers>
@@ -94,7 +97,7 @@
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PinnedRow" Property="Background" Value="{DynamicResource ControlHover}"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PinnedRow" Property="Background" Value="{DynamicResource DirectoryHover}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -148,13 +151,13 @@
   </Style>
   <Style x:Key="WorkspaceDirectoryTree" TargetType="TreeView" BasedOn="{StaticResource CompactPathTree}">
     <Setter Property="Background" Value="{DynamicResource ShellBase}"/>
-    <Setter Property="Foreground" Value="{DynamicResource ShellText}"/>
+    <Setter Property="Foreground" Value="{DynamicResource ShellMuted}"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Padding" Value="0,0,4,0"/>
   </Style>
   <Style x:Key="WorkspaceDirectoryList" TargetType="ListBox">
     <Setter Property="Background" Value="{DynamicResource ShellBase}"/>
-    <Setter Property="Foreground" Value="{DynamicResource ShellText}"/>
+    <Setter Property="Foreground" Value="{DynamicResource ShellMuted}"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
     <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
@@ -171,10 +174,16 @@
                   <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                 </Border>
                 <ControlTemplate.Triggers>
-                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource ShellRaised}"/></Trigger>
+                  <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                      <Condition Property="IsMouseOver" Value="True"/>
+                      <Condition Property="IsSelected" Value="False"/>
+                    </MultiTrigger.Conditions>
+                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource DirectoryHover}"/>
+                  </MultiTrigger>
                   <Trigger Property="IsSelected" Value="True">
                     <Setter TargetName="Row" Property="Background" Value="{DynamicResource ShellHover}"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="Foreground" Value="{DynamicResource ShellText}"/>
                   </Trigger>
                 </ControlTemplate.Triggers>
               </ControlTemplate>

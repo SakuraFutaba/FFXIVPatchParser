@@ -3,95 +3,162 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media.Media3D;
 
 namespace FFXIVPatchParser.Desktop;
 
 public partial class MapPreview
 {
-    private void ResizeMapScene(object sender, SizeChangedEventArgs e) =>
-        ((UIElement)sender).Clip = new System.Windows.Media.RectangleGeometry(new Rect(e.NewSize), 6, 6);
-
     private StartPosition? startPosition;
-    private StartPosition? capturedStartPosition;
+    private readonly Dictionary<(uint TerritoryId, string ScenePath), string> coordinateDrafts = [];
+    private bool updatingCoordinateText;
     private Point3D? sceneEntrance;
+    private (Point3D Anchor, Point3D Position)? provisionalRiderStart;
     private static string StartPositionsPath => Path.Combine(Workspace.Temp, "ui", "map-start-positions.json");
 
     private void ShowStartPosition(uint territoryId)
     {
         StartPositionControls.Visibility = territoryId != 0 ? Visibility.Visible : Visibility.Collapsed;
         startPosition = null;
-        capturedStartPosition = null;
         StartPositionStatus.Text = "";
-        if (territoryId == 0) return;
-        try
+        if (territoryId != 0)
         {
-            if (ReadStartPositions().TryGetValue(territoryId, out var saved) && saved != null && IsValidPosition(saved.Position))
-                startPosition = saved;
+            try
+            {
+                if (ReadStartPositions().TryGetValue(territoryId, out var saved) && saved != null && IsValidPosition(saved.Position))
+                    startPosition = saved;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                StartPositionStatus.Text = "无法读取预览起点：" + ex.Message;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            StartPositionStatus.Text = "无法读取预览起点：" + ex.Message;
-        }
-        StartPositionInput.Text = startPosition is { } savedStart ? FormatPosition(savedStart.Position) : "";
-        ClearStartPositionButton.IsEnabled = startPosition != null;
+        RefreshStartPositionControls();
     }
 
-    private void UseCurrentPosition(object sender, RoutedEventArgs e)
+    private void SaveCurrentView(object sender, RoutedEventArgs e)
     {
+        if (!SaveCurrentViewButton.IsEnabled) return;
         var view = camera.CaptureView();
         var point = view.Position;
-        capturedStartPosition = new(point.X, point.Y, point.Z, view.Yaw, view.Pitch, WritePivot(view.Pivot),
-            WritePivot(view.Rider), view.Rider.HasValue ? view.RiderYaw : null, view.FollowRider);
-        StartPositionInput.Text = FormatPosition(point);
-        StartPositionStatus.Text = "已取得当前镜头位置和朝向，请保存起点";
+        var rider = RiderVisible.IsChecked == true || view.FollowRider ? view.Rider : null;
+        UpdateStartPosition(new(point.X, point.Y, point.Z, view.Yaw, view.Pitch, WritePivot(view.Pivot),
+            WritePivot(rider), rider.HasValue ? view.RiderYaw : null, view.FollowRider));
     }
 
-    private void SaveStartPosition(object sender, RoutedEventArgs e)
+    private void RefreshStartPositionControls()
     {
+        (uint TerritoryId, string ScenePath)? key = selectedMap is { } map ? CameraMapKey(map) : null;
+        var draft = key is { } mapKey ? coordinateDrafts.GetValueOrDefault(mapKey) : null;
+        var ready = key.HasValue && displayedCameraMap == key && !sceneBounds.IsEmpty &&
+            StartPositionControls.Visibility == Visibility.Visible;
+        StartPositionInput.IsEnabled = SaveCurrentViewButton.IsEnabled = ready;
+        ClearStartPositionButton.IsEnabled = startPosition != null;
+        JumpCoordinatesButton.IsEnabled = ready && draft != null;
+        SetCoordinateText(draft ?? (ready ? FormatPosition(camera.Position) : ""));
+    }
+
+    private void ShowCameraPosition(Point3D position)
+    {
+        if (StartPositionInput.IsEnabled && displayedCameraMap is { } key && !coordinateDrafts.ContainsKey(key))
+            SetCoordinateText(FormatPosition(position));
+    }
+
+    private void SetCoordinateText(string text)
+    {
+        if (StartPositionInput.Text == text) return;
+        updatingCoordinateText = true;
+        try { StartPositionInput.Text = text; }
+        finally { updatingCoordinateText = false; }
+    }
+
+    private void CoordinateTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (updatingCoordinateText || StartPositionInput?.IsEnabled != true || displayedCameraMap is not { } key) return;
+        coordinateDrafts[key] = StartPositionInput.Text;
+        JumpCoordinatesButton.IsEnabled = true;
+        StartPositionStatus.Text = "";
+    }
+
+    private void CoordinateInputKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!JumpCoordinatesButton.IsEnabled) return;
+        if (e.Key == Key.Enter) GoToCoordinates(sender, e);
+        else if (e.Key == Key.Escape)
+        {
+            ResetCoordinateDraft();
+            StartPositionStatus.Text = "";
+        }
+        else return;
+        e.Handled = true;
+    }
+
+    private void ResetCoordinateDraft()
+    {
+        if (displayedCameraMap is { } key) coordinateDrafts.Remove(key);
+        RefreshStartPositionControls();
+    }
+
+    private void GoToCoordinates(object sender, RoutedEventArgs e)
+    {
+        if (!JumpCoordinatesButton.IsEnabled) return;
         if (!TryParsePosition(StartPositionInput.Text, out var point))
         {
             StartPositionStatus.Text = "请输入三个有效数字，例如 100, 5, 100。";
             return;
         }
-        var preset = capturedStartPosition ?? startPosition;
-        if (preset == null)
-        {
-            UpdateStartPosition(new(point.X, point.Y, point.Z));
-            return;
-        }
-        // 坐标框只显示三位小数。没有改动的分量保留原始精度。
-        if (IsValidPosition(preset.Position) && TryParsePosition(FormatPosition(preset.Position), out var displayed))
-            point = new(point.X == displayed.X ? preset.X : point.X, point.Y == displayed.Y ? preset.Y : point.Y,
-                point.Z == displayed.Z ? preset.Z : point.Z);
-        var pivot = ReadPivot(preset.Pivot);
-        var rider = ReadPivot(preset.Rider);
-        var offset = point - preset.Position;
-        UpdateStartPosition(preset with { X = point.X, Y = point.Y, Z = point.Z,
-            Pivot = WritePivot(pivot + offset), Rider = WritePivot(rider + offset) });
+        groundSample = null;
+        provisionalRiderStart = null;
+        camera.MoveToCoordinates(point);
+        ResetCoordinateDraft();
+        StartPositionStatus.Text = "";
+        MapSurface.Focus();
     }
 
     private void ClearStartPosition(object sender, RoutedEventArgs e) => UpdateStartPosition(null);
 
     private void GoToStart(object sender, RoutedEventArgs e)
     {
-        if (ApplyStartPosition()) MapSurface.Focus();
+        if (!ApplyStartPosition()) return;
+        ResetCoordinateDraft();
+        MapSurface.Focus();
     }
 
     private bool ApplyStartPosition()
     {
         if (sceneBounds.IsEmpty || (startPosition == null && sceneEntrance == null)) return false;
         groundSample = null;
-        if (startPosition is { Yaw: { } yaw, Pitch: { } pitch } saved && double.IsFinite(yaw) && double.IsFinite(pitch))
+        provisionalRiderStart = null;
+        if (startPosition is not { } saved)
         {
-            var rider = ReadPivot(saved.Rider) ?? GroundRiderPosition(DefaultRiderPosition());
-            var pivot = ReadPivot(saved.Pivot);
+            camera.FollowRiderAt(DefaultRiderPosition());
+            return true;
+        }
+
+        var pivot = ReadPivot(saved.Pivot);
+        var rider = ReadPivot(saved.Rider);
+        if (rider == null)
+        {
+            // 旧起点只保存镜头。用保存的取景中心推导落点，纯坐标记录则取所填坐标。
+            var anchor = pivot ?? saved.Position;
+            rider = GroundRiderPosition(anchor);
+            if (!previewComplete) provisionalRiderStart = (anchor, rider.Value);
+        }
+
+        if (saved is { Yaw: { } yaw, Pitch: { } pitch } && double.IsFinite(yaw) && double.IsFinite(pitch))
             camera.RestoreView(new(saved.Position, yaw, pitch, pivot, rider, saved.RiderYaw ?? yaw + Math.PI,
                 saved.FollowRider == true && pivot.HasValue));
-        }
-        else if (startPosition != null) camera.GoTo(startPosition.Position, GroundRiderPosition(DefaultRiderPosition()));
-        else camera.FollowRiderAt(DefaultRiderPosition());
+        else camera.GoTo(saved.Position, rider.Value);
         return true;
+    }
+
+    private void SettleSavedRiderStart()
+    {
+        if (provisionalRiderStart is not { } start) return;
+        provisionalRiderStart = null;
+        camera.RecheckRiderGround(start.Position, start.Anchor);
     }
 
     private void SetSceneEntrance(Point3D? coordinate)
@@ -115,12 +182,14 @@ public partial class MapPreview
             else entries.Remove(map.TerritoryId);
             WriteStartPositions(entries);
             startPosition = preset;
-            capturedStartPosition = null;
-            StartPositionInput.Text = preset != null ? FormatPosition(preset.Position) : "";
-            ClearStartPositionButton.IsEnabled = preset != null;
             StartPositionStatus.Text = preset != null ? "已保存此区域的预览起点"
                 : sceneEntrance != null ? "已恢复出生圈起点" : "已恢复自动视角";
-            FrameInitialRider();
+            if (preset == null)
+            {
+                FrameInitialRider();
+                ResetCoordinateDraft();
+            }
+            else RefreshStartPositionControls();
             UpdateStartButton();
             if (MapSurface.IsVisible && !sceneBounds.IsEmpty) MapSurface.Focus();
         }

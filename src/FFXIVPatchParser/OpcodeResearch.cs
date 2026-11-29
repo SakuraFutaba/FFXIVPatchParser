@@ -43,7 +43,7 @@ public static class OpcodeResearch
                 var zoneOffset = FileOffset(row.ZoneBranchRva);
                 rows.Add([$"{row.Slot}", $"{row.Opcode}", $"0x{row.VirtualOffset:X4}",
                     $"0x{row.BranchRva:X}", FormatRva(row.ZoneVirtualRva), FormatRva(row.ZoneBranchRva),
-                    packet?.Name ?? "", packet?.Comment ?? "",
+                    string.IsNullOrWhiteSpace(packet?.Name) ? $"Unk{row.Slot}" : packet.Name, packet?.Comment ?? "",
                     row.ZoneBranchRva is { } zone ? branchBytes.GetValueOrDefault(zone, "") : ""]);
                 offsets.Add([null, null, FileOffset(row.VirtualEntryRva), FileOffset(row.BranchRva),
                     FileOffset(row.ZoneVirtualRva), zoneOffset, null, null, zoneOffset]);

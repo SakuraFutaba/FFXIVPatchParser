@@ -9,16 +9,27 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class UldBrowser
 {
-    private sealed class LayoutNode(LayoutNodeData node)
+    private sealed class LayoutNode(LayoutNodeData node, uint componentId)
     {
         private readonly ScaleTransform scale = new(1, 1, node.OriginX, node.OriginY);
         private readonly RotateTransform rotation = new(0, node.OriginX, node.OriginY);
         private Canvas? canvas;
         private Border? marker;
+        private NodePose initialPose;
 
         public LayoutNodeData Node { get; } = node;
+        public uint ComponentId { get; } = componentId;
         public Canvas Canvas => canvas ??= CreateCanvas();
         public bool HasImage { get; set; }
+        public Image? Image { get; set; }
+        public bool IsDynamicImage { get; set; }
+        public NodePose InitialPose => initialPose;
+
+        public void SetInitialPose(NodePose pose)
+        {
+            initialPose = Merge(pose, initialPose);
+            Apply(default);
+        }
 
         private Canvas CreateCanvas()
         {
@@ -32,7 +43,11 @@ public partial class UldBrowser
             return element;
         }
 
-        public void Apply(NodePose pose) => ApplyTo(Canvas, pose);
+        public void Apply(NodePose pose) => ApplyTo(Canvas, Merge(pose, initialPose));
+
+        private static NodePose Merge(NodePose pose, NodePose fallback) => new(
+            pose.Position ?? fallback.Position, pose.Rotation ?? fallback.Rotation,
+            pose.Scale ?? fallback.Scale, pose.Alpha ?? fallback.Alpha, pose.PartId ?? fallback.PartId);
 
         private void ApplyTo(Canvas element, NodePose pose)
         {
@@ -77,7 +92,7 @@ public partial class UldBrowser
         }
     }
 
-    private readonly record struct NodePose(Vector? Position, double? Rotation, Vector? Scale, double? Alpha);
+    private readonly record struct NodePose(Vector? Position, double? Rotation, Vector? Scale, double? Alpha, uint? PartId);
 
     private sealed class UldTimeline
     {
@@ -88,6 +103,7 @@ public partial class UldBrowser
         private sealed record Track(KeyUsage Usage, Key[] Keys);
         private sealed record Segment(uint Start, uint End, Track[] Tracks);
         private readonly Segment[] segments;
+        private readonly (uint Start, uint End)[] activeRanges;
         public sealed record Label(uint TimelineId, ushort Id, uint Frame)
         {
             public override string ToString() => $"时间线 {TimelineId} · 标签 {Id} · 第 {Frame} 帧";
@@ -97,6 +113,11 @@ public partial class UldBrowser
 
         public UldTimeline(Timeline timeline)
         {
+            // 标签只设置局部时钟；普通片段（包括无属性的片段）决定节点此时是否参与绘制。
+            activeRanges = (timeline.FrameData ?? [])
+                .Where(segment => segment.StartFrame <= segment.EndFrame &&
+                    (segment.KeyGroups.Length == 0 || segment.KeyGroups.Any(group => group.Type != KeyGroupType.Label)))
+                .Select(segment => (segment.StartFrame, segment.EndFrame)).ToArray();
             Labels = (timeline.FrameData ?? []).SelectMany(segment => segment.KeyGroups)
                 .SelectMany(group => (group.Frames ?? []).OfType<Keyframes.LabelKeyframe>())
                 .Where(key => key.LabelId != 0)
@@ -110,7 +131,7 @@ public partial class UldBrowser
                             .OrderBy(key => key.Frame).ToArray()))
                         .Where(track => track.Keys.Length > 0).ToArray()))
                 .Where(segment => segment.Tracks.Length > 0).ToArray();
-            End = Math.Max(segments.Select(segment => segment.End).DefaultIfEmpty().Max(),
+            End = Math.Max(activeRanges.Select(segment => segment.End).DefaultIfEmpty().Max(),
                 Labels.Select(label => label.Frame).DefaultIfEmpty().Max());
         }
 
@@ -128,6 +149,9 @@ public partial class UldBrowser
                 // Lumina 当前会把 ULD 的 Byte1 轨道读为 SByte1；取回原始的 0–255 值。
                 (KeyUsage.Alpha, Keyframes.SByte1Keyframe value) =>
                     new Key(value.Keyframe, new(unchecked((byte)value.Value), 0)),
+                // 同一 Usage 槽在图片节点上表示切片编号；文本颜色使用另一种关键帧类型。
+                (KeyUsage.TextColor, Keyframes.UShort1Keyframe value) =>
+                    new Key(value.Keyframe, new(value.Value, 0)),
                 _ => null
             };
         }
@@ -148,11 +172,18 @@ public partial class UldBrowser
                         KeyUsage.Rotation => pose with { Rotation = value.X },
                         KeyUsage.Scale => pose with { Scale = value },
                         KeyUsage.Alpha => pose with { Alpha = Math.Clamp(Math.Truncate(value.X), 0, 255) / 255.0 },
+                        KeyUsage.TextColor => pose with { PartId = (uint)Math.Clamp(Math.Truncate(value.X), 0, ushort.MaxValue) },
                         _ => pose
                     };
                 }
             }
             return pose;
+        }
+
+        public bool TrySample(uint frame, out NodePose pose)
+        {
+            pose = Sample(frame);
+            return activeRanges.Length == 0 || activeRanges.Any(range => frame >= range.Start && frame <= range.End);
         }
 
         // 以两键间隔归一化为 1，积分各段速度，得到已经走过的位移比例。

@@ -16,11 +16,28 @@ public sealed record NamedModelEntry(string Category, string Name, string Source
     public IReadOnlyList<NamedModelEntry> SourceRows { get; init; } = [];
     public BattleNpcAppearance? BattleAppearance { get; init; }
     public string? EventScale { get; init; }
+    public string? IconPath { get; init; }
 }
 
 public sealed partial class LocalGameSource
 {
     private IReadOnlyList<NamedModelEntry>? namedModels;
+    private static string MountModelDescription(int type, int model, int body) => (type, model) switch
+    {
+        (2, 1) => "陆行鸟",
+        (2, 2) => "魔导装甲",
+        (3, 46) when body == 5 => "兵队水龙蜥",
+        (3, 46) => "龙蜥",
+        (3, 100) => "斯莱普尼尔（奥丁坐骑）",
+        (3, 168) => "马",
+        (3, 296) => "鳐鱼",
+        (3, 317) => "猎鹰",
+        (3, 448) => "烈羽争锋蒸汽炮台",
+        (3, 479) => "渡渡鸟",
+        (3, 907) => "强力机兵",
+        (3, 936) => "宇宙滑板",
+        _ => $"坐骑模型 {model:D4}"
+    };
     // 已对照国服 7.58 的副本、名称行和模型。上游模块及版本见 knowledge/model-catalog.md。
     private static readonly IReadOnlyDictionary<uint, uint> BossModNameRows = new Dictionary<uint, uint>
     {
@@ -77,7 +94,7 @@ public sealed partial class LocalGameSource
             static int Number(string value) => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : 0;
             var models = Read("ModelChara", 0, 1, 2, 3);
             var companion = Read("Companion", 0, 8);
-            var mounts = Read("Mount", 0, 8);
+            var mounts = Read("Mount", 0, 8, 30);
             var ornaments = Read("Ornament", 8, 0);
             var pets = Read("Pet", 0);
             var battle = Read("BNpcBase", 5, 4, 6, 7, 13);
@@ -102,7 +119,7 @@ public sealed partial class LocalGameSource
             }
             void Add(string category, string name, string sourceSheet, uint sourceId, uint modelRow, string nameSource,
                 uint? nameRowId = null, IReadOnlyList<BattleNpcModelName>? sourceNames = null,
-                BattleNpcAppearance? appearance = null, string? eventScale = null)
+                BattleNpcAppearance? appearance = null, string? eventScale = null, string? iconPath = null)
             {
                 token.ThrowIfCancellationRequested();
                 if (modelRow == 0 || !models.TryGetValue(modelRow, out var row)) return;
@@ -111,12 +128,37 @@ public sealed partial class LocalGameSource
                 {
                     result.Add(new(category, string.IsNullOrWhiteSpace(name) ? $"{sourceSheet} #{sourceId}" : name,
                         sourceSheet, sourceId, modelRow, type, model, body, variant, path, nameSource, nameRowId)
-                        { BattleNames = sourceNames ?? [], BattleAppearance = appearance, EventScale = eventScale });
+                        { BattleNames = sourceNames ?? [], BattleAppearance = appearance, EventScale = eventScale, IconPath = iconPath });
                     referenced.Add(modelRow);
                 }
             }
+            var namedMounts = mounts.Where(pair => !string.IsNullOrWhiteSpace(pair.Value[0]))
+                .ToLookup(pair => pair.Value[1], StringComparer.Ordinal);
             foreach (var (category, sheet, rows) in new[] { ("宠物", "Companion", companion), ("坐骑", "Mount", mounts), ("时尚配饰", "Ornament", ornaments) })
-                foreach (var (id, cells) in rows) Add(category, cells[0], sheet, id, (uint)Number(cells[1]), sheet + ".Singular (本地CHS)");
+                foreach (var (id, cells) in rows)
+                {
+                    var icon = sheet == "Mount" ? Number(cells[2]) : 0;
+                    var modelRow = (uint)Number(cells[1]);
+                    var name = cells[0];
+                    var source = sheet + ".Singular (本地CHS)";
+                    if (sheet == "Mount" && string.IsNullOrWhiteSpace(name) && models.TryGetValue(modelRow, out var model))
+                    {
+                        var sameModel = namedMounts[cells[1]].ToArray();
+                        var names = sameModel.Select(pair => pair.Value[0]).Distinct().ToArray();
+                        if (names.Length == 1)
+                        {
+                            name = names[0];
+                            source = $"同一 ModelChara #{modelRow} 的 Mount #{sameModel[0].Key} · 外观参考名";
+                        }
+                        else
+                        {
+                            name = MountModelDescription(Number(model[0]), Number(model[1]), Number(model[2]));
+                            source = $"ModelChara #{modelRow} · 模型类别描述";
+                        }
+                    }
+                    Add(category, name, sheet, id, modelRow, source,
+                        iconPath: icon > 0 ? RelationResolver.IconPath((uint)icon) : null);
+                }
 
             // TexTools Companions.GetUncachedPetList verifies these model/body identities.
             // Pet itself has NO ModelChara foreign key. Only verified identities are named here.

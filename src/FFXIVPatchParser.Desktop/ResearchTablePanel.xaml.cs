@@ -1,8 +1,11 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -17,6 +20,9 @@ public partial class ResearchTablePanel : UserControl
         SortDescription[]? Sort = null)
     {
         public DataGridColumn[]? Columns { get; set; }
+        public bool ColumnWidthsInitialized { get; set; }
+        public bool ShowAllLines { get; set; }
+        public Dictionary<int, string> Filters { get; } = [];
     }
 
     private readonly Dictionary<Kind, TableState> tables = [];
@@ -26,6 +32,7 @@ public partial class ResearchTablePanel : UserControl
     private CancellationTokenSource? readRequest;
     private bool changingTable;
     private bool stopping;
+    private int editingColumn;
 
     internal Func<long, Task>? ExecutableOffsetRequested { get; set; }
 
@@ -34,9 +41,9 @@ public partial class ResearchTablePanel : UserControl
         InitializeComponent();
         TableChoices.ItemsSource = new Choice[]
         {
-            new(Kind.Opcode, "Opcode 映射"),
-            new(Kind.Command, "文本指令"),
-            new(Kind.PortableExecutable, "PE 文件头")
+            new(Kind.Opcode, "OpcodeMap"),
+            new(Kind.Command, "AllTextCommand"),
+            new(Kind.PortableExecutable, "PEHeaders")
         };
         TableChoices.SelectedIndex = 0;
     }
@@ -59,7 +66,19 @@ public partial class ResearchTablePanel : UserControl
         return readTask;
     }
 
-    private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => ShowSelectedTable();
+    private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            ShowSelectedTable();
+            InitializeColumnWidths();
+        }
+        else
+        {
+            if (ColumnFilterPopup is { } popup) popup.IsOpen = false;
+            if (ResearchCellPopup != null) CloseResearchCell();
+        }
+    }
     private void TableChanged(object sender, SelectionChangedEventArgs e) => ShowSelectedTable();
 
     internal WorkspaceEditorTabs? Editors { get; set; }
@@ -72,6 +91,11 @@ public partial class ResearchTablePanel : UserControl
         readRequest?.Cancel();
         ResearchGrid.ItemsSource = null;
         ResearchGrid.Columns.Clear();
+        ColumnFilterPopup.IsOpen = false;
+        CloseResearchCell();
+        ClearColumnFiltersButton.IsEnabled = false;
+        FitResearchColumnsButton.IsEnabled = false;
+        ResearchLinesButton.IsEnabled = false;
         RowSearch.Clear();
         RowSearch.IsEnabled = false;
         SetSummary("选择一张研究表查看数据。");
@@ -93,6 +117,8 @@ public partial class ResearchTablePanel : UserControl
     {
         if (stopping || !IsVisible || TableChoices?.SelectedItem is not Choice choice || showing == choice.Kind) return;
         RememberTableView();
+        ColumnFilterPopup.IsOpen = false;
+        CloseResearchCell();
         showing = choice.Kind;
         readRequest?.Cancel();
         if (tables.TryGetValue(choice.Kind, out var cached))
@@ -103,6 +129,9 @@ public partial class ResearchTablePanel : UserControl
 
         ResearchGrid.ItemsSource = null;
         ResearchGrid.Columns.Clear();
+        ClearColumnFiltersButton.IsEnabled = false;
+        FitResearchColumnsButton.IsEnabled = false;
+        ResearchLinesButton.IsEnabled = false;
         RowSearch.Clear();
         RowSearch.IsEnabled = false;
         ResearchGrid.ToolTip = null;
@@ -168,12 +197,13 @@ public partial class ResearchTablePanel : UserControl
             ResearchGrid.ItemsSource = null;
             ResearchGrid.Columns.Clear();
             var columns = state.Columns ?? CreateColumns(table.Columns);
-            foreach (var column in columns) ResearchGrid.Columns.Add(column);
-            if (state.Columns == null)
+            foreach (var column in columns)
             {
-                TableColumnSizing.Apply(ResearchGrid, table.Rows, (row, index) => (row[index], 0, false));
-                state.Columns = columns;
+                column.SortDirection = null;
+                ResearchGrid.Columns.Add(column);
             }
+            state.Columns = columns;
+            SetRowMode(state.ShowAllLines);
             ResearchGrid.ItemsSource = new ListCollectionView(table.Rows.Select((row, rowIndex) => new ResearchRow(row,
                 table.Columns.Select((column, index) => column.Numeric ? ParseNumber(row[index]) : null).ToArray(),
                 table.ExecutableOffsets?[rowIndex])).ToArray());
@@ -194,6 +224,8 @@ public partial class ResearchTablePanel : UserControl
         }
         finally { changingTable = false; }
         ApplyFilter();
+        FitResearchColumnsButton.IsEnabled = ResearchGrid.Columns.Count > 0;
+        InitializeColumnWidths();
         if (state.Restore is { } restore)
             _ = Dispatcher.InvokeAsync(() =>
             {
@@ -201,19 +233,81 @@ public partial class ResearchTablePanel : UserControl
             }, DispatcherPriority.Loaded);
     }
 
-    private static DataGridColumn[] CreateColumns(IReadOnlyList<ResearchColumn> columns)
+    private void InitializeColumnWidths()
     {
+        if (!IsVisible || showing is not { } kind || !tables.TryGetValue(kind, out var state) ||
+            state.Columns == null || state.ColumnWidthsInitialized) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (IsVisible && showing == kind && tables.GetValueOrDefault(kind) == state && !state.ColumnWidthsInitialized)
+                ResetColumnSizing();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void ResetColumnSizing(object sender, RoutedEventArgs e) => ResetColumnSizing();
+
+    private void ToggleLines(object sender, RoutedEventArgs e)
+    {
+        if (showing is not { } kind || !tables.TryGetValue(kind, out var state)) return;
+        CloseResearchCell();
+        var rows = ResearchGrid.Items.OfType<ResearchRow>().ToArray();
+        var firstRow = TableColumnSizing.FirstVisibleRow(ResearchGrid, rows);
+        var restore = TableColumnSizing.Capture(ResearchGrid, preserveScroll: true, preserveVerticalScroll: false);
+        state.ShowAllLines = !state.ShowAllLines;
+        SetRowMode(state.ShowAllLines);
+        if (firstRow != null) ResearchGrid.ScrollIntoView(firstRow);
+        ResetColumnSizing();
+        restore();
+    }
+
+    private void SetRowMode(bool showAllLines)
+    {
+        ResearchLinesButton.Content = showAllLines ? "仅显示首行" : "显示完整内容";
+        ResearchGrid.RowHeight = showAllLines ? double.NaN : 28;
+        ResearchGrid.MinRowHeight = 28;
+        VirtualizingPanel.SetScrollUnit(ResearchGrid, showAllLines ? ScrollUnit.Pixel : ScrollUnit.Item);
         var cellStyle = new Style(typeof(TextBlock));
-        cellStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
-        cellStyle.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(TextBlock.Text)) { RelativeSource = RelativeSource.Self }));
+        cellStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,
+            showAllLines ? TextTrimming.None : TextTrimming.CharacterEllipsis));
+        cellStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty,
+            showAllLines ? TextWrapping.Wrap : TextWrapping.NoWrap));
+        for (var index = 0; index < ResearchGrid.Columns.Count; index++)
+        {
+            var column = (DataGridTextColumn)ResearchGrid.Columns[index];
+            var path = $"Cells[{index}]";
+            var columnStyle = new Style(typeof(TextBlock), cellStyle);
+            columnStyle.Setters.Add(new Setter(ToolTipProperty, new Binding(path)));
+            column.ElementStyle = columnStyle;
+            column.Binding = TableCellPresentation.TextBinding(path, showAllLines);
+        }
+    }
+
+    private void ResetColumnSizing()
+    {
+        if (showing is not { } kind || !tables.TryGetValue(kind, out var state)) return;
+        var rows = ResearchGrid.Items.OfType<ResearchRow>().ToArray();
+        TableColumnSizing.Apply(ResearchGrid, rows, (row, index) => (row.Cells[index], 0, false), viewportOnly: true,
+            maximumAutoWidth: index => kind != Kind.Command ? double.PositiveInfinity : state.Table.Columns[index].Title switch
+            {
+                "别名" => 300,
+                "用法与参数" => 520,
+                _ => double.PositiveInfinity
+            }, showAllLines: state.ShowAllLines);
+        state.ColumnWidthsInitialized = true;
+    }
+
+    private DataGridColumn[] CreateColumns(IReadOnlyList<ResearchColumn> columns)
+    {
+        var heading = (DataTemplate)FindResource("SortableResearchColumnHeading");
         return columns.Select((column, index) =>
         {
             var bindingPath = $"Cells[{index}]";
+            var header = new TableFilterHeader(column.Title, column.Title);
+            header.Click += (_, _) => OpenColumnFilter(index, header);
             return new DataGridTextColumn
             {
-                Header = column.Title, Binding = new Binding(bindingPath),
+                Header = header, HeaderTemplate = heading, ClipboardContentBinding = new Binding(bindingPath),
                 SortMemberPath = column.Numeric ? $"Numbers[{index}]" : bindingPath,
-                ElementStyle = cellStyle
             };
         }).ToArray();
     }
@@ -234,6 +328,7 @@ public partial class ResearchTablePanel : UserControl
 
     private void ResearchContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
+        CloseResearchCell();
         var element = e.OriginalSource as DependencyObject;
         while (element != null && element is not (DataGridCell or DataGrid))
             element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
@@ -249,6 +344,79 @@ public partial class ResearchTablePanel : UserControl
             return;
         }
         ((MenuItem)ResearchGrid.ContextMenu.Items[0]).Tag = offset;
+    }
+
+    private void ResearchCellClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (SqPackBrowser.FindAncestor<DataGridCell>(e.OriginalSource as DependencyObject) is { } cell)
+            OpenResearchCell(cell, focusValue: false);
+    }
+
+    internal void DismissCellOnOutsideClick(MouseButtonEventArgs e)
+    {
+        if (!ResearchCellPopup.IsOpen || ResearchCellContent.IsMouseOver) return;
+        if (e.ChangedButton == MouseButton.Left &&
+            SqPackBrowser.FindAncestor<DataGridCell>(e.OriginalSource as DependencyObject)?.DataContext is ResearchRow) return;
+        CloseResearchCell();
+    }
+
+    internal void CloseResearchCell()
+    {
+        ResearchCellPopup.IsOpen = false;
+        ResearchCellPopup.PlacementTarget = null;
+    }
+
+    private void ResearchGridScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.HorizontalChange != 0 || e.VerticalChange != 0) CloseResearchCell();
+    }
+
+    private void ResearchGridKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && SqPackBrowser.FindAncestor<DataGridCell>(e.OriginalSource as DependencyObject) is { } cell)
+        {
+            OpenResearchCell(cell, focusValue: true);
+            e.Handled = true;
+        }
+    }
+
+    private void OpenResearchCell(DataGridCell cell, bool focusValue)
+    {
+        var index = ResearchGrid.Columns.IndexOf(cell.Column);
+        if (cell.DataContext is not ResearchRow row || index < 0 || cell.Column.Header is not TableFilterHeader heading) return;
+        if (ResearchCellPopup.IsOpen && ReferenceEquals(ResearchCellPopup.PlacementTarget, cell))
+        {
+            if (focusValue) ResearchCellText.Focus();
+            else CloseResearchCell();
+            return;
+        }
+        ColumnFilterPopup.IsOpen = false;
+        ResearchCellTitle.Text = heading.Title;
+        ResearchCellText.Text = row.Cells[index];
+        ResearchCellText.ScrollToHome();
+        CellImageLayout.Anchor(ResearchCellPopup, cell);
+        ResearchCellPopup.IsOpen = true;
+        if (focusValue) ResearchCellText.Focus();
+    }
+
+    internal void ResearchCellPopupKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !ResearchCellPopup.IsOpen) return;
+        var restoreFocus = ResearchCellContent.IsKeyboardFocusWithin;
+        var cell = ResearchCellPopup.PlacementTarget;
+        CloseResearchCell();
+        if (restoreFocus) cell?.Focus();
+        e.Handled = true;
+    }
+
+    private void CopyResearchCell(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetDataObject(ResearchCellText.Text, true);
+            MainWindow.Notify(this, "已复制单元格内容");
+        }
+        catch (ExternalException ex) { MainWindow.Notify(this, "复制失败 · " + ex.Message); }
     }
 
     private async void OpenExecutableOffset(object sender, RoutedEventArgs e)
@@ -268,11 +436,64 @@ public partial class ResearchTablePanel : UserControl
 
     private void ApplyFilter()
     {
-        if (ResearchGrid?.ItemsSource is not ListCollectionView rows) return;
+        if (ResearchGrid?.ItemsSource is not ListCollectionView rows ||
+            showing is not { } kind || !tables.TryGetValue(kind, out var state)) return;
+        CloseResearchCell();
         var query = RowSearch.Text.Trim();
-        rows.Filter = query.Length == 0 ? null : item => item is ResearchRow row &&
-            row.Cells.Any(value => value.Contains(query, StringComparison.OrdinalIgnoreCase));
-        SetSummary(rows.Count > 0 ? "" : query.Length != 0 ? "没有匹配的数据行。"
+        var filters = state.Filters;
+        var filtering = query.Length > 0 || filters.Count > 0;
+        rows.Filter = filtering ? item => item is ResearchRow row &&
+            filters.All(filter => row.Cells[filter.Key].Contains(filter.Value, StringComparison.OrdinalIgnoreCase)) &&
+            (query.Length == 0 || row.Cells.Any(value => value.Contains(query, StringComparison.OrdinalIgnoreCase))) : null;
+        ClearColumnFiltersButton.IsEnabled = filters.Count > 0;
+        ResearchLinesButton.IsEnabled = rows.Count > 0;
+        for (var index = 0; index < ResearchGrid.Columns.Count; index++)
+            ((TableFilterHeader)ResearchGrid.Columns[index].Header).SetFilter(filters.GetValueOrDefault(index));
+        SetSummary(rows.Count > 0 ? "" : filtering ? "没有匹配的数据行。"
             : ResearchGrid.ToolTip as string ?? "当前表没有数据。");
+    }
+
+    private void OpenColumnFilter(int index, TableFilterHeader header)
+    {
+        if (showing is not { } kind || !tables.TryGetValue(kind, out var state)) return;
+        CloseResearchCell();
+        ColumnFilterPopup.IsOpen = false;
+        editingColumn = index;
+        ColumnFilterTitle.Text = $"{header.Title} · 筛选";
+        ColumnFilterInput.Text = state.Filters.GetValueOrDefault(editingColumn, "");
+        ColumnFilterPopup.PlacementTarget = header;
+        ColumnFilterPopup.IsOpen = true;
+        ColumnFilterInput.Focus();
+        ColumnFilterInput.SelectAll();
+    }
+
+    private void ColumnFilterKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Escape or Key.Enter)) return;
+        e.Handled = true;
+        ColumnFilterPopup.IsOpen = false;
+    }
+
+    private void ColumnFilterChanged(object sender, TextChangedEventArgs e)
+    {
+        if (ColumnFilterPopup?.IsOpen == true) SetColumnFilter(ColumnFilterInput.Text);
+    }
+    private void HideColumn(object sender, RoutedEventArgs e) => TableColumnSizing.HideColumn(ColumnFilterPopup);
+
+    private void SetColumnFilter(string value)
+    {
+        if (showing is not { } kind || !tables.TryGetValue(kind, out var state)) return;
+        var term = value.Trim();
+        if (term.Length == 0) state.Filters.Remove(editingColumn);
+        else state.Filters[editingColumn] = term;
+        ApplyFilter();
+    }
+
+    private void ClearColumnFilters(object sender, RoutedEventArgs e)
+    {
+        if (showing is not { } kind || !tables.TryGetValue(kind, out var state)) return;
+        state.Filters.Clear();
+        ColumnFilterPopup.IsOpen = false;
+        ApplyFilter();
     }
 }

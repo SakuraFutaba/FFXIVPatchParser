@@ -1,0 +1,8 @@
+{
+  "sheet": "ClassJob",
+  "schemaHash": "BE4FB65F7AED9FF215BDC532234EF76693842ACD0251DE9CC0EB3EB22537FC14",
+  "defaultColumn": "Name",
+  "definitions": [
+    { "index": 0, "name": "Name" }
+  ]
+}

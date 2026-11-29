@@ -1,0 +1,9 @@
+{
+  "sheet": "GeneralAction",
+  "schemaHash": "67458790331BDF7DEB526E7E874B2BF6FC934A3DE3A2281880F227022CC2A851",
+  "defaultColumn": "Name",
+  "definitions": [
+    { "index": 0, "name": "Name" },
+    { "index": 7, "name": "Icon", "converter": { "type": "icon" } }
+  ]
+}

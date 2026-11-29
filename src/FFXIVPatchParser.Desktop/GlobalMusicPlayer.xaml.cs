@@ -44,6 +44,7 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
     public GlobalMusicPlayer()
     {
         InitializeComponent();
+        InitializePlaybackMode();
         Current = this;
         Playback.KeepPlaybackAlive = true;
         // 队列按路径和音轨区分，来源预览可以切换同一文件的音轨。
@@ -261,24 +262,6 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
     private async void Choose(object sender, MouseButtonEventArgs e) { if (QueueList.SelectedItem is MusicEntry item) { order.Reset(); await SelectAsync(Enqueue(item)); } }
     private async void ChooseKey(object sender, KeyEventArgs e) { if (e.Key == Key.Enter && QueueList.SelectedItem is MusicEntry item) { e.Handled = true; order.Reset(); await SelectAsync(Enqueue(item)); } }
     private void Filter(object sender, RoutedEventArgs e) => Refresh();
-    private void RepeatChanged(object sender, RoutedEventArgs e)
-    {
-        order.Repeat = (MusicRepeatMode)(((int)order.Repeat + 1) % 3);
-        Playback.LoopTrack = order.Repeat == MusicRepeatMode.One;
-        Repeat.SetResourceReference(ForegroundProperty, order.Repeat == MusicRepeatMode.Off ? "ShellMuted" : "ShellAccent");
-        RepeatGlyph.Data = (Geometry)FindResource(order.Repeat == MusicRepeatMode.One ? "MusicRepeatOne" : "MusicRepeat");
-        Repeat.ToolTip = "循环：" + (order.Repeat == MusicRepeatMode.All ? "列表循环" : order.Repeat == MusicRepeatMode.One ? "单曲循环" : "关闭");
-        AutomationProperties.SetName(Repeat, Repeat.ToolTip.ToString());
-        SyncTransport();
-    }
-    private void ShuffleChanged(object sender, RoutedEventArgs e)
-    {
-        order.Shuffle = Shuffle.IsChecked == true;
-        order.Reset();
-        var label = order.Shuffle ? "随机播放已开启" : "随机播放已关闭";
-        Shuffle.ToolTip = label;
-        AutomationProperties.SetName(Shuffle, label);
-    }
     private async void PlayPause(object sender, RoutedEventArgs e) { await Playback.TogglePlaybackAsync(); SyncTransport(); }
     private void ToggleQueue(object sender, RoutedEventArgs e)
     {
@@ -303,6 +286,7 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
 
     private void DetachQueueHost(object sender, RoutedEventArgs e)
     {
+        ClosePlaybackMode();
         QueuePopup.IsOpen = false;
         if (queueHost is not { } owner) return;
         owner.PreviewMouseDown -= DismissQueueOnOutsideClick;
@@ -317,7 +301,11 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
             QueuePopup.IsOpen = false;
     }
 
-    private void CloseQueue(object? sender, EventArgs e) => QueuePopup.IsOpen = false;
+    private void CloseQueue(object? sender, EventArgs e)
+    {
+        QueuePopup.IsOpen = false;
+        ClosePlaybackMode();
+    }
     private void SyncTransport()
     {
         if (currentIndex >= 0)
@@ -340,7 +328,7 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
         finally { syncingPosition = false; }
         Elapsed.Text = FormatTime(Playback.PositionSeconds);
         Duration.Text = FormatTime(Playback.DurationSeconds);
-        var loop = order.Repeat == MusicRepeatMode.One ? Playback.RecordedLoop : null;
+        var loop = order.Mode == MusicPlaybackMode.RepeatOne ? Playback.RecordedLoop : null;
         LoopMarkers.SetRange(loop, Playback.DurationSeconds);
         Position.ToolTip = loop is { } range ? $"循环 {FormatTime(range.Start)} – {FormatTime(range.End)}" : null;
         MainPlay.ToolTip = string.IsNullOrWhiteSpace(Playback.PlaybackStatus) ? (Playback.IsPlaying ? "暂停" : "播放") : Playback.PlaybackStatus;
@@ -373,5 +361,5 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
         QueueToggle.Focus();
         e.Handled = true;
     }
-    public void Dispose() { ++selectionVersion; ++libraryVersion; QueuePopup.IsOpen = false; transportTimer.Stop(); favoriteFeedbackTimer.Stop(); Playback.ShutdownPlayback(); if (ReferenceEquals(Current, this)) Current = null; }
+    public void Dispose() { ++selectionVersion; ++libraryVersion; QueuePopup.IsOpen = false; ClosePlaybackMode(); transportTimer.Stop(); favoriteFeedbackTimer.Stop(); Playback.ShutdownPlayback(); if (ReferenceEquals(Current, this)) Current = null; }
 }

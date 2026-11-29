@@ -111,14 +111,14 @@ public partial class MainWindow
         UpdateWorkspaceEdge();
         ShowWorkspaceActions(actions);
         PlaceMediaScanButton();
-        var nativeTables = WorkspaceCategory == NativeTablePageTab;
+        var onlyNativeTabs = WorkspaceCategory == NativeTablePageTab && !SqPackView.HasResearchEditorTabs;
         NativeHeaderColumn.Width = activeNavigation == SqPackNav ? GridLength.Auto : new GridLength(0);
         // 只显示原生表时，让标签占满预览栏。
-        Grid.SetColumnSpan(LocalTableHeader, nativeTables ? 2 : 1);
+        Grid.SetColumnSpan(LocalTableHeader, onlyNativeTabs ? 2 : 1);
         FitWorkspaceActions();
         LocalTableHeader.Visibility = activeNavigation == SqPackNav ? Visibility.Visible : Visibility.Collapsed;
         DiffTableHeader.Visibility = diff ? Visibility.Visible : Visibility.Collapsed;
-        MediaEditorHeader.Visibility = !diff && !nativeTables && activeNavigation != CatalogNav && activeNavigation != SettingsNav
+        MediaEditorHeader.Visibility = !diff && !onlyNativeTabs && activeNavigation != CatalogNav && activeNavigation != SettingsNav
             ? Visibility.Visible : Visibility.Collapsed;
         if (MediaEditorHeader.Visibility == Visibility.Visible)
         {
@@ -128,7 +128,8 @@ public partial class MainWindow
                 else patchGameEditors.Render(MediaEditorTabStrip);
             }
             else SqPackView.RenderEditorTabs(MediaEditorTabStrip,
-                startsAtEditorEdge: activeNavigation != SqPackNav || SqPackView.LocalTableTabStrip.Children.Count == 0);
+                startsAtEditorEdge: activeNavigation != SqPackNav || SqPackView.LocalTableTabStrip.Children.Count == 0,
+                showResearch: () => ResearchTablePageTab.IsChecked = true);
         }
         UpdateDirectoryHeader();
         WorkspaceFrame.Visibility = EditorTabWell.Visibility = pane != null ? Visibility.Visible : Visibility.Collapsed;
@@ -155,7 +156,9 @@ public partial class MainWindow
         }
         if (activeNavigation == SqPackNav)
             return ResearchTablePageTab.IsChecked == true
-                ? (view.ResearchTablesPanel.TableChoices, []) : (view.TablesList, [view.TableWorkspaceActions]);
+                ? (view.ResearchTablesPanel.TableChoices, [view.ResearchTablesPanel.ClearColumnFiltersButton,
+                    view.ResearchTablesPanel.ResearchLinesButton, view.ResearchTablesPanel.FitResearchColumnsButton])
+                : (view.TablesList, [view.TableWorkspaceActions]);
         if (activeNavigation == LocalImagesNav)
         {
             if (IconPageTab.IsChecked == true) return (view.LocalIconBrowser.Filters, []);
@@ -267,7 +270,9 @@ public partial class MainWindow
     private void FitWorkspaceActions()
     {
         EditorActionsScroll.MaxWidth = Math.Max(80, EditorBar.ActualWidth - 160);
-        LocalTableHeader.MaxWidth = WorkspaceCategory == ResearchTablePageTab ? Math.Max(120, EditorBar.ActualWidth / 2) : double.PositiveInfinity;
+        LocalTableHeader.MaxWidth = activeNavigation == SqPackNav &&
+            (WorkspaceCategory == ResearchTablePageTab || SqPackView.HasResearchEditorTabs)
+            ? Math.Max(120, EditorBar.ActualWidth / 2) : double.PositiveInfinity;
     }
 
     private void PlaceMediaScanButton()
@@ -277,7 +282,7 @@ public partial class MainWindow
         var host = secondRow ? inline : ScanMediaHeader;
         if (ReferenceEquals(host.Content, ScanMediaButton)) return;
         (secondRow ? ScanMediaHeader : inline).Content = null;
-        ScanMediaButton.Margin = secondRow ? new Thickness(0, 0, 6, 4) : default;
+        ScanMediaButton.Margin = default;
         host.Content = ScanMediaButton;
     }
 
@@ -297,7 +302,7 @@ public partial class MainWindow
             if (action.Parent is not Panel original) continue;
             toolbarPlacements.Add(new(action, original, original.Children.IndexOf(action), action.Margin));
             original.Children.Remove(action);
-            action.Margin = new Thickness(4, 0, 0, 0);
+            action.Margin = new Thickness(EditorActionsHost.Children.Count == 0 ? 0 : 6, 0, 0, 0);
             EditorActionsHost.Children.Add(action);
         }
         EditorActionsScroll.ScrollToRightEnd();

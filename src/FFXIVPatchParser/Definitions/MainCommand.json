@@ -1,0 +1,9 @@
+{
+  "sheet": "MainCommand",
+  "schemaHash": "FEA69EAFB2A46BE8F9353DED6CC9F1244B43D28163EA1B0CCDA0963A57EFA7EF",
+  "defaultColumn": "Name",
+  "definitions": [
+    { "index": 0, "name": "Icon", "converter": { "type": "icon" } },
+    { "index": 5, "name": "Name" }
+  ]
+}

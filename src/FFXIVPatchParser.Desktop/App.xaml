@@ -15,6 +15,7 @@
   <SolidColorBrush x:Key="Border" Color="#D2DDE9"/>
   <SolidColorBrush x:Key="ShellBase" Color="#E7EDF5"/>
   <SolidColorBrush x:Key="ShellRaised" Color="#F4F7FB"/>
+  <SolidColorBrush x:Key="DirectoryHover" Color="#DFE7F1"/>
   <SolidColorBrush x:Key="ShellHover" Color="#D7E2EF"/>
   <SolidColorBrush x:Key="ShellBorder" Color="#C7D3E2"/>
   <SolidColorBrush x:Key="ShellText" Color="#22364F"/>
@@ -22,7 +23,7 @@
   <SolidColorBrush x:Key="ShellAccent" Color="#3065AA"/>
   <SolidColorBrush x:Key="ShellTrack" Color="#A5B5C9"/>
   <SolidColorBrush x:Key="ShellWindowOutline" Color="#40617A96"/>
-  <FontFamily x:Key="WorkbenchTabFont">Segoe WPC, Segoe UI, Microsoft YaHei, Global User Interface</FontFamily>
+  <FontFamily x:Key="WorkbenchFont">Segoe WPC, Segoe UI, Microsoft YaHei, Global User Interface</FontFamily>
   <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" BasedOn="{StaticResource ControlFocusVisual}"/>
   <Style TargetType="ScrollViewer">
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -68,11 +69,14 @@
     </Setter>
   </Style>
   <Style TargetType="Window">
-    <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+    <Setter Property="FontFamily" Value="{StaticResource WorkbenchFont}"/>
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="Foreground" Value="{StaticResource Ink}"/>
     <Setter Property="Background" Value="{StaticResource WorkspaceCanvas}"/>
     <Setter Property="UseLayoutRounding" Value="True"/>
+  </Style>
+  <Style TargetType="UserControl">
+    <Setter Property="FontFamily" Value="{StaticResource WorkbenchFont}"/>
   </Style>
   <Style x:Key="WorkspaceEmptyNotice" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{StaticResource Muted}"/>
@@ -121,10 +125,14 @@
     </Setter>
   </Style>
   <Style x:Key="PreviewToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="MinWidth" Value="90"/>
-    <Setter Property="Height" Value="30"/>
+    <Setter Property="Height" Value="28"/>
     <Setter Property="Padding" Value="9,4"/>
+    <Setter Property="Margin" Value="0,0,6,0"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="PreviewToolbarIconButton" TargetType="Button" BasedOn="{StaticResource PreviewToolbarButton}">
+    <Setter Property="Width" Value="28"/>
+    <Setter Property="Padding" Value="0"/>
   </Style>
   <Style x:Key="CaptionButton" TargetType="Button">
     <Setter Property="Width" Value="44"/>
@@ -157,11 +165,8 @@
     <Setter Property="Width" Value="28"/><Setter Property="Height" Value="28"/>
   </Style>
   <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{StaticResource Accent}"/><Setter Property="BorderBrush" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="White"/></Style>
-  <Style x:Key="DirectionalButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Width" Value="26"/>
-    <Setter Property="MinHeight" Value="26"/>
+  <Style x:Key="DirectionalButton" TargetType="Button" BasedOn="{StaticResource PreviewToolbarIconButton}">
     <Setter Property="Margin" Value="0"/>
-    <Setter Property="Padding" Value="0"/>
     <Setter Property="ContentTemplate">
       <Setter.Value>
         <DataTemplate>
@@ -176,11 +181,7 @@
   <Style x:Key="NextItemButton" TargetType="Button" BasedOn="{StaticResource DirectionalButton}">
     <Setter Property="Content" Value="{StaticResource ChevronRight}"/>
   </Style>
-  <Style x:Key="MediaPlaybackButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Width" Value="38"/>
-    <Setter Property="Height" Value="30"/>
-    <Setter Property="Padding" Value="0"/>
-  </Style>
+  <Style x:Key="MediaPlaybackButton" TargetType="Button" BasedOn="{StaticResource PreviewToolbarIconButton}"/>
   <Style x:Key="StopPlaybackButton" TargetType="Button" BasedOn="{StaticResource MediaPlaybackButton}">
     <Setter Property="ToolTip" Value="停止"/>
     <Setter Property="AutomationProperties.Name" Value="停止"/>
@@ -212,10 +213,7 @@
       </Canvas>
     </Viewbox>
   </DataTemplate>
-  <Style x:Key="CopyButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Width" Value="30"/>
-    <Setter Property="Height" Value="28"/>
-    <Setter Property="Padding" Value="5,4"/>
+  <Style x:Key="CopyButton" TargetType="Button" BasedOn="{StaticResource PreviewToolbarIconButton}">
     <Setter Property="ContentTemplate" Value="{StaticResource CopyIcon}"/>
     <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
     <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
@@ -283,6 +281,17 @@
   <Style x:Key="SearchTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
     <Setter Property="local:App.ShowSearchClearButton" Value="True"/>
   </Style>
+  <Style x:Key="PreviewToolbarComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Padding" Value="8,3"/>
+    <Setter Property="Margin" Value="0,0,6,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="PreviewToolbarTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Padding" Value="8,3"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
   <Style x:Key="RoundedPreviewFrame" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource WorkspaceSurface}"/>
     <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
@@ -301,21 +310,56 @@
   </Style>
   <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#F1F5FA"/><Setter Property="Foreground" Value="#4B5D75"/><Setter Property="Padding" Value="10,7"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="BorderBrush" Value="{StaticResource Border}"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
   <Style x:Key="WorkspaceTableHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-    <Setter Property="Padding" Value="10,0"/>
+    <Setter Property="Padding" Value="5,0"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="DataGridCell">
+    <Setter Property="Padding" Value="10,0"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="DataGridCell">
+          <Grid>
+            <Border x:Name="CellSurface" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+            </Border>
+            <Border x:Name="SelectionOutline" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" IsHitTestVisible="False"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding Column.Width.IsAbsolute, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+                <Condition Binding="{Binding Column.Width.Value, RelativeSource={RelativeSource TemplatedParent}}" Value="0"/>
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="CellSurface" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="SelectionOutline" Property="Visibility" Value="Collapsed"/>
+            </MultiDataTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="WorkspaceTableCellBase" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+    <Style.Triggers>
+      <Trigger Property="IsSelected" Value="True">
+        <Setter Property="Background" Value="{StaticResource ControlSelection}"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ShellAccent}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="WorkspaceTableCell" TargetType="DataGridCell" BasedOn="{StaticResource WorkspaceTableCellBase}">
+    <Setter Property="Padding" Value="5,0"/>
   </Style>
   <Style x:Key="WorkspaceTableGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="ColumnHeaderHeight" Value="34"/>
-    <Setter Property="ColumnHeaderStyle" Value="{StaticResource WorkspaceTableHeader}"/>
     <Setter Property="local:App.ClipBottomCornerRadius" Value="9"/>
   </Style>
   <Style x:Key="HiddenTableRowHeader" TargetType="DataGridRowHeader"><Setter Property="Template" Value="{x:Null}"/></Style>
-  <Style TargetType="DataGridCell"><Setter Property="Padding" Value="10,0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style>
-  <Style x:Key="ExportButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Width" Value="32"/>
-    <Setter Property="Height" Value="30"/>
-    <Setter Property="Padding" Value="0"/>
+  <Style x:Key="ExportButton" TargetType="Button" BasedOn="{StaticResource PreviewToolbarIconButton}">
     <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
     <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
     <Setter Property="ContentTemplate">
@@ -354,7 +398,6 @@
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="NavSurface" Property="Background" Value="{StaticResource ShellHover}"/>
               <Setter Property="Foreground" Value="{StaticResource ShellText}"/>
-              <Setter Property="FontWeight" Value="SemiBold"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

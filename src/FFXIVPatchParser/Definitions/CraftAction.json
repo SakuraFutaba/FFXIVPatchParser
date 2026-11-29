@@ -1,0 +1,9 @@
+{
+  "sheet": "CraftAction",
+  "schemaHash": "3C5A2DAA827DB17444A912CCF8B1F490CABD6125B67B9D54D66FB079E89EC2C7",
+  "defaultColumn": "Name",
+  "definitions": [
+    { "index": 0, "name": "Name" },
+    { "index": 4, "name": "Icon", "converter": { "type": "icon" } }
+  ]
+}

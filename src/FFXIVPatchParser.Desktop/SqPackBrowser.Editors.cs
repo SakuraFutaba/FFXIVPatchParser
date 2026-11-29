@@ -27,9 +27,13 @@ public partial class SqPackBrowser
         _ => null
     };
 
-    internal void RenderEditorTabs(Panel panel, bool startsAtEditorEdge = true)
+    internal bool HasResearchEditorTabs => editors[EditorGroup.Research].HasDocuments;
+
+    internal void RenderEditorTabs(Panel panel, bool startsAtEditorEdge = true, Action? showResearch = null)
     {
-        if (CurrentEditorGroup is { } group && editors.TryGetValue(group, out var tabs)) tabs.Render(panel, startsAtEditorEdge);
+        if (currentPage == SqPackPage.Tables)
+            editors[EditorGroup.Research].Render(panel, startsAtEditorEdge, IsResearchTableMode ? null : showResearch);
+        else if (CurrentEditorGroup is { } group && editors.TryGetValue(group, out var tabs)) tabs.Render(panel, startsAtEditorEdge);
         else panel.Children.Clear();
     }
 
@@ -51,7 +55,11 @@ public partial class SqPackBrowser
                 if (tree != null) PathTreeView.ClearSelection(tree);
                 empty();
             }, single);
-            tabs.Changed += () => { if (CurrentEditorGroup == group) EditorTabsChanged?.Invoke(); };
+            tabs.Changed += () =>
+            {
+                if (CurrentEditorGroup == group || (group == EditorGroup.Research && currentPage == SqPackPage.Tables))
+                    EditorTabsChanged?.Invoke();
+            };
             tabs.Opened += document => EditorDocumentOpened?.Invoke(document);
             tabs.Closed += closed => EditorClosed?.Invoke(group, closed);
             if (tree != null) tabs.BindPin(tree, element =>

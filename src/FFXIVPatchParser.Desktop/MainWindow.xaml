@@ -1,7 +1,7 @@
 <Window x:Class="FFXIVPatchParser.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FFXIVPatchParser.Desktop"
  xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
  Title="FFXIV Patch Parser" Width="1480" Height="920" MinWidth="1180" MinHeight="760" WindowStartupLocation="CenterScreen" Background="{StaticResource ShellBase}"
- UseLayoutRounding="True" PreviewKeyDown="NavigationKeys">
+ Style="{StaticResource {x:Type Window}}" UseLayoutRounding="True" PreviewKeyDown="NavigationKeys">
 <shell:WindowChrome.WindowChrome>
   <shell:WindowChrome CaptionHeight="38" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="21"/>
 </shell:WindowChrome.WindowChrome>
@@ -114,12 +114,12 @@
     <DockPanel x:Name="EditorBar" Grid.Column="1" Height="{StaticResource EditorTabRowHeight}" Margin="0,0,0,4" LastChildFill="True">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
         <StackPanel x:Name="CharacterImportToolbar" Orientation="Horizontal" Visibility="Collapsed">
-          <Button Content="导入角色" Click="ImportModelAppearance" Margin="0"/>
-          <Button Content="导入套装" Click="ImportModelGearset" Margin="6,0,0,0"/>
-          <Button Content="导入模板码" Click="ImportModelTemplate" Margin="6,0,0,0"/>
+          <Button Style="{StaticResource PreviewToolbarButton}" Content="导入角色" Click="ImportModelAppearance" Margin="0"/>
+          <Button Style="{StaticResource PreviewToolbarButton}" Content="导入套装" Click="ImportModelGearset" Margin="6,0,0,0"/>
+          <Button Style="{StaticResource PreviewToolbarButton}" Content="导入模板码" Click="ImportModelTemplate" Margin="6,0,0,0"/>
         </StackPanel>
         <ContentControl x:Name="ScanMediaHeader" IsTabStop="False">
-          <Button x:Name="ScanMediaButton" Click="ScanCurrentMedia" Margin="0"
+          <Button x:Name="ScanMediaButton" Style="{StaticResource PreviewToolbarButton}" Click="ScanCurrentMedia" Margin="0"
                   IsEnabled="False" Visibility="Collapsed"/>
         </ContentControl>
         <ScrollViewer x:Name="EditorActionsScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
@@ -144,7 +144,7 @@
         <Path Data="M 1,2 H 15 L 10,8 V 13 L 6,15 V 8 Z" Width="16" Height="16" Stretch="Uniform"
               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
       </Button>
-      <TextBlock x:Name="PageTitle" Text="Patch · 文件系统" FontFamily="{StaticResource WorkbenchTabFont}" Language="zh-CN"
+      <TextBlock x:Name="PageTitle" Text="Patch · 文件系统" FontFamily="{StaticResource WorkbenchFont}" Language="zh-CN"
                  FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource ShellText}" Margin="8,0,0,0"
                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
     </DockPanel>
@@ -275,13 +275,14 @@
       <DockPanel>
         <StackPanel x:Name="DiffActions" Orientation="Horizontal" DockPanel.Dock="Right">
           <CheckBox x:Name="DiffLinked" IsChecked="True" Content="关联显示" Margin="0,0,12,0" VerticalAlignment="Center" Click="ToggleDiffRelations" ToolTip="按字段定义显示引用表内容；取消勾选查看 Raw。差异判断和筛选仍以原始值为准。"/>
-          <Button x:Name="ClearFiltersButton" Content="清除筛选" Click="ClearFilters" Visibility="Collapsed" Padding="8,3"/>
+          <Button Style="{StaticResource PreviewToolbarButton}" x:Name="ClearFiltersButton" Content="清除筛选" Click="ClearFilters" Visibility="Collapsed"/>
           <TextBlock Text="− 旧值" Foreground="#CF222E" VerticalAlignment="Center" Margin="8,0"/>
           <TextBlock Text="+ 新值" Foreground="#116329" VerticalAlignment="Center"/>
           <CheckBox x:Name="ChangedColumnsOnly" Content="只看变化列" IsChecked="True" VerticalAlignment="Center" Margin="14,0" Click="ColumnsChanged"/>
-          <Button x:Name="FitDiffColumnsButton" Content="重置列宽" Click="ResetDiffColumnSizing" IsEnabled="False" Padding="10,4"
+          <Button Style="{StaticResource PreviewToolbarButton}" x:Name="DiffShowAllLines" Content="显示完整内容" IsEnabled="False" Click="DiffLineModeChanged"/>
+          <Button Style="{StaticResource PreviewToolbarButton}" x:Name="FitDiffColumnsButton" Content="重置列宽" Click="ResetDiffColumnSizing" IsEnabled="False"
                   ToolTip="按当前视图的表头和单元格最大宽度重置"/>
-          <Button x:Name="RetryMatchButton" Content="重新匹配" Padding="10,4" Margin="0" Click="RetryMatch" Visibility="Collapsed"/>
+          <Button Style="{StaticResource PreviewToolbarButton}" x:Name="RetryMatchButton" Content="重新匹配" Margin="0" Click="RetryMatch" Visibility="Collapsed"/>
         </StackPanel>
         <StackPanel VerticalAlignment="Center">
           <TextBlock x:Name="DiffSummary" Text="加载补丁 ZIP 后自动匹配 CHS 历史版本" Visibility="Collapsed"/>
@@ -329,7 +330,8 @@
         <GridSplitter Grid.Column="1" x:Name="DiffTableSplitter" Style="{StaticResource WorkspaceSplitter}"
                       AutomationProperties.Name="调整变化表目录宽度"/>
         <Grid Grid.Column="2">
-          <DataGrid x:Name="DiffGrid" Style="{StaticResource WorkspaceTableGrid}" CanUserSortColumns="False" CanUserReorderColumns="False" RowHeight="32" SelectionUnit="Cell" FrozenColumnCount="1"
+          <DataGrid x:Name="DiffGrid" Style="{StaticResource WorkspaceTableGrid}" ColumnHeaderStyle="{StaticResource WorkspaceTableHeader}"
+                    CanUserSortColumns="False" CanUserReorderColumns="False" RowHeight="32" SelectionUnit="Cell" FrozenColumnCount="1"
                     RowHeaderWidth="0" RowHeaderStyle="{StaticResource HiddenTableRowHeader}"
                     PreviewMouseLeftButtonUp="InspectCellClick" PreviewMouseRightButtonUp="OpenDiffCellActions" PreviewKeyDown="InspectCellKeyDown"
                     ScrollViewer.ScrollChanged="DiffGridScrolled" LostMouseCapture="DiffGridLostMouseCapture"/>
@@ -352,9 +354,9 @@
         <Border Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6" Padding="12" Width="300">
           <StackPanel>
             <TextBlock x:Name="ColumnFilterTitle" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
-            <TextBox x:Name="ColumnFilterInput" Style="{StaticResource SearchTextBox}" Tag="输入关键词，Enter 应用" KeyDown="ColumnFilterKeyDown"/>
+            <TextBox x:Name="ColumnFilterInput" Style="{StaticResource SearchTextBox}" Tag="输入关键词" KeyDown="ColumnFilterKeyDown" TextChanged="ColumnFilterChanged"/>
             <TextBlock Text="匹配旧值或新值；多个列条件同时满足。" Foreground="#667085" FontSize="11" Margin="0,6"/>
-            <StackPanel Orientation="Horizontal"><Button Content="应用" Click="ApplyColumnFilter"/><Button Content="清除此列" Click="ClearColumnFilter"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><Button Content="隐藏此列" Click="HideDiffColumn" ToolTip="从表头分隔线向右拖动可恢复此列"/></StackPanel>
           </StackPanel>
         </Border>
       </Popup>

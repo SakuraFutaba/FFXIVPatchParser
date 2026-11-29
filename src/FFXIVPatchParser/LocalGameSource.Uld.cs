@@ -14,7 +14,9 @@ public sealed partial class LocalGameSource
             token.ThrowIfCancellationRequested();
             if (entry.KnownPath is { } path && path.EndsWith(".uld", StringComparison.OrdinalIgnoreCase)) paths.Add(path);
         }
-        lock (gate) if (game.FileExists("ui/uld/ActionBar.uld")) paths.Add("ui/uld/ActionBar.uld");
+        lock (gate)
+            foreach (var sample in new[] { "ui/uld/ActionBar.uld", "ui/uld/ActionBarCustom.uld" })
+                if (game.FileExists(sample)) paths.Add(sample);
         return paths.Order(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 

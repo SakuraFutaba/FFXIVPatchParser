@@ -32,6 +32,7 @@ public partial class MapPreview : UserControl
         InitializeComponent();
         camera = new(MapSurface, MapViewport, MapCamera, Math.PI * 0.14, Math.PI * 0.22);
         camera.GroundRider = GroundRiderPosition;
+        camera.PositionChanged += ShowCameraPosition;
         camera.RiderPoseChanged += (position, yaw, moving) =>
             SetRiderPose(new((float)position.X, (float)position.Y, (float)position.Z), yaw, moving);
         MapVisual.Content = visibleScene;
@@ -94,6 +95,7 @@ public partial class MapPreview : UserControl
         maps = null;
         selectedMap = null;
         scenes.Clear();
+        coordinateDrafts.Clear();
         MapList.ItemsSource = null;
         MapCount.Text = "";
         MapName.Text = "区域信息";
@@ -288,6 +290,7 @@ public partial class MapPreview : UserControl
         visibleScene.Children.Clear();
         MapViewport.Children.Remove(RiderVisual);
         RiderControls.Visibility = Visibility.Collapsed;
+        provisionalRiderStart = null;
         groundSample = null;
         FocusedObject.Text = "";
         FocusedObject.ToolTip = null;
@@ -299,7 +302,7 @@ public partial class MapPreview : UserControl
         EmptyScene.Visibility = Visibility.Visible;
         EmptyScene.Text = "选择一个区域查看 3D 场景";
         ResetCameraButton.IsEnabled = ResetNearCameraButton.IsEnabled = false;
-        CopyCurrentPositionButton.IsEnabled = false;
+        RefreshStartPositionControls();
         MapStatus.Text = "";
         MapName.ToolTip = null;
         CancelButton.Visibility = RetryButton.Visibility = Visibility.Collapsed;
@@ -332,6 +335,7 @@ public partial class MapPreview : UserControl
 
         var request = new CancellationTokenSource();
         previewRequest = request;
+        if (!showImage && !IsLobbyMap(entry)) camera.BeginRiderSceneLoad();
         CancelButton.Visibility = Visibility.Visible;
         EmptyScene.Text = "正在读取场景数据…";
         MapStatus.Text = showImage ? "正在读取地图纹理…" : "正在读取场景布局…";
@@ -377,6 +381,7 @@ public partial class MapPreview : UserControl
         {
             if (previewRequest == request)
             {
+                camera.FinishRiderSceneLoad();
                 previewRequest = null;
                 CancelButton.Visibility = Visibility.Collapsed;
             }

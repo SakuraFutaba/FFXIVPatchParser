@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/FFXIVPatchParser/FFXIVPatchParser.csproj" />
+  <Project Path="src/FFXIVPatchParser.Desktop/FFXIVPatchParser.Desktop.csproj" />
+</Solution>

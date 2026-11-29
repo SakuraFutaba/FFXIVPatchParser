@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -12,6 +13,33 @@ public partial class App : Application
     {
         EventManager.RegisterClassHandler(typeof(FrameworkElement), Keyboard.PreviewGotKeyboardFocusEvent,
             new KeyboardFocusChangedEventHandler(ReplaceThemeFocusVisual), handledEventsToo: true);
+        EventManager.RegisterClassHandler(typeof(DataGrid), UIElement.PreviewMouseLeftButtonDownEvent,
+            new MouseButtonEventHandler(ClearTableSelectionOnBlankClick));
+    }
+
+    private static void ClearTableSelectionOnBlankClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not DataGrid { IsEnabled: true } grid || grid.SelectionUnit == DataGridSelectionUnit.FullRow ||
+            (grid.SelectedCells.Count == 0 && !grid.CurrentCell.IsValid) ||
+            grid.Template?.FindName("DG_ScrollViewer", grid) is not ScrollViewer scrollViewer ||
+            scrollViewer.Template?.FindName("PART_ScrollContentPresenter", scrollViewer) is not ScrollContentPresenter viewport ||
+            !new Rect(viewport.RenderSize).Contains(e.GetPosition(viewport)))
+            return;
+
+        // 表格背景可能直接命中模板边框。用内容视口限定范围，并排除可交互的子控件。
+        var hit = e.OriginalSource as DependencyObject;
+        while (hit != null && !ReferenceEquals(hit, grid))
+        {
+            if (hit is DataGrid or DataGridCell or DataGridColumnHeadersPresenter or DataGridRowHeader or
+                ScrollBar or Thumb or ButtonBase or TextBoxBase or Popup)
+                return;
+            hit = hit is FrameworkContentElement content ? content.Parent :
+                hit is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(hit) : null;
+        }
+        if (hit == null) return;
+
+        grid.UnselectAllCells();
+        grid.ClearValue(DataGrid.CurrentCellProperty);
     }
 
     private static void ReplaceThemeFocusVisual(object sender, KeyboardFocusChangedEventArgs e)

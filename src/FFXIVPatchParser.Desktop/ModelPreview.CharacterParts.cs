@@ -244,7 +244,7 @@ public partial class ModelPreview
             {
                 Text = name, TextAlignment = align, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.Wrap,
                 LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxHeight = 32,
-                FontWeight = Equals(PartSlot.SelectedItem, slot) ? FontWeights.SemiBold : FontWeights.Normal
+                Foreground = (System.Windows.Media.Brush)FindResource(Equals(PartSlot.SelectedItem, slot) ? "ShellText" : "ShellMuted")
             });
             if (id != null)
                 text.Children.Add(new TextBlock { Text = id, TextAlignment = align, FontSize = 10, Foreground = (System.Windows.Media.Brush)FindResource("Muted") });

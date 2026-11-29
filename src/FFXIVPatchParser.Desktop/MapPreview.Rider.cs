@@ -19,9 +19,9 @@ public partial class MapPreview
     private readonly MatrixTransform3D seatTransform = new();
     private bool riderFramePending;
     private bool selectingMount;
-    private enum RiderAction { Idle, Forward, Jump, Takeoff, JumpLoop, FlyIdle, FlyForward, Land }
+    private enum RiderAction { Idle, Forward, Jump, Takeoff, JumpLoop, FlyIdle, FlyForward, Land, FlyLand }
     private RiderAction riderAction;
-    private bool wasAirborne, riderMoving;
+    private bool wasAirborne, wasFlying, riderMoving;
     private CharacterAppearancePreset? loadedAppearance;
 
     private async void SetRiderSource(LocalGameSource? game)
@@ -136,6 +136,12 @@ public partial class MapPreview
             var warnings = await Task.WhenAll(LoadActions(animal, mountFiles, "坐骑", false),
                 LoadActions(human, riderFiles, animal == null ? "角色" : "骑手", animal != null));
             token.ThrowIfCancellationRequested();
+            if (riderFiles.Count == 0 && animal?.SeatConcealsRider == true)
+            {
+                // 部分封闭载具把 n_mount 缩到 1%，只显示本体，仍照常播放坐骑动作。
+                group.Children.Remove(human.Group);
+                warnings[1] = null;
+            }
             RiderStatus.Text = string.Join(" · ", warnings.OfType<string>());
             AnimateRider(null, EventArgs.Empty);
         }
@@ -171,14 +177,18 @@ public partial class MapPreview
     {
         var airborne = camera.RiderAirborne || camera.RiderFlying;
         var next = airborne && !wasAirborne ? (camera.RiderFlying ? RiderAction.Takeoff : RiderAction.Jump)
-            : !airborne && wasAirborne ? RiderAction.Land
-            : (riderAction is RiderAction.Jump or RiderAction.Takeoff or RiderAction.Land) && riderClock.Elapsed.TotalSeconds < ((mountActor ?? playerActor)?.Duration(riderAction) ?? 0.22) ? riderAction
+            : !airborne && wasAirborne ? (wasFlying ? RiderAction.FlyLand : RiderAction.Land)
+            : PlayOnce(riderAction) && riderClock.Elapsed.TotalSeconds < ((mountActor ?? playerActor)?.Duration(riderAction) ?? 0.22) ? riderAction
             : camera.RiderFlying ? (moving ? RiderAction.FlyForward : RiderAction.FlyIdle)
             : airborne ? RiderAction.JumpLoop : moving ? RiderAction.Forward : RiderAction.Idle;
         if (next != riderAction) riderClock.Restart();
         riderAction = next;
         wasAirborne = airborne;
+        wasFlying = camera.RiderFlying;
     }
+
+    private static bool PlayOnce(RiderAction action) =>
+        action is RiderAction.Takeoff or RiderAction.Jump or RiderAction.Land or RiderAction.FlyLand;
 
     private async void AnimateRider(object? sender, EventArgs e)
     {
@@ -222,6 +232,11 @@ public partial class MapPreview
         private readonly List<MeshGeometry3D> meshes = [];
         private readonly Dictionary<RiderAction, (ModelAnimationClip Clip, LocalGameSource.ModelSkinningBinding Binding)> actions = [];
         public Model3DGroup Group { get; } = new();
+        public bool SeatConcealsRider =>
+            actions.TryGetValue(RiderAction.Idle, out var idle) &&
+            idle.Clip.GetBoneTransform("n_mount", 0) is { } seat &&
+            System.Numerics.Matrix4x4.Decompose(seat, out var scale, out _, out _) &&
+            Math.Max(Math.Abs(scale.X), Math.Max(Math.Abs(scale.Y), Math.Abs(scale.Z))) is > 0 and <= 0.02f;
 
         public MapActor(GameModelPreview model)
         {
@@ -243,56 +258,90 @@ public partial class MapPreview
         public async Task Load(LocalGameSource game, IEnumerable<string> paths, string directory, bool rider, CancellationToken token)
         {
             var prefix = rider ? "cbnm_mt_" : "cbnm_";
-            NotSupportedException? incompatibleSkeleton = null;
+            var slots = new List<(string Path, GameAnimationSlot Slot)>();
             foreach (var path in paths)
             {
-                GameAnimationMetadata metadata;
-                try { metadata = game.ReadAnimationMetadata(path, token); }
+                try { slots.AddRange(game.ReadAnimationMetadata(path, token).Slots.Select(slot => (path, slot))); }
                 catch (FileNotFoundException) { continue; }
-                foreach (var (action, name) in new[] {
-                    (RiderAction.Idle, prefix + "id0"), (RiderAction.Forward, prefix + "02f_lp0"),
-                    (RiderAction.Takeoff, "cbnm_fmt_takeoff"), (RiderAction.Jump, "cbnm_jump_1"),
-                    (RiderAction.JumpLoop, rider ? "cbnm_mt_jump_lp0" : "cbnm_jump_2"),
-                    (RiderAction.Land, "cbnm_jump_3"), (RiderAction.FlyIdle, "cbnm_fmt_id0"),
-                    (RiderAction.FlyForward, "cbnm_fmt_02f_lp0") })
+            }
+            (RiderAction Action, string[] Names)[] requested =
+            [
+                (RiderAction.Idle, [prefix + "id0", "cbnm_fmt_id0"]),
+                (RiderAction.Forward, [prefix + "02f_lp0", prefix + "01f_lp0"]),
+                (RiderAction.Takeoff, ["cbnm_fmt_takeoff"]),
+                (RiderAction.Jump, ["cbnm_jump_1"]),
+                (RiderAction.JumpLoop, [rider ? "cbnm_mt_jump_lp0" : "cbnm_jump_2"]),
+                (RiderAction.Land, ["cbnm_jump_3"]),
+                (RiderAction.FlyIdle, ["cbnm_fmt_id0"]),
+                (RiderAction.FlyForward, ["cbnm_fmt_02f_lp0", "cbnm_fmt_01f_lp0", "cbnm_fmt_glide_lp"]),
+                (RiderAction.FlyLand, ["cbnm_fmt_landing"])
+            ];
+            NotSupportedException? incompatibleSkeleton = null;
+            var bindings = new Dictionary<(string Path, int Slot), (ModelAnimationClip, LocalGameSource.ModelSkinningBinding)>();
+            var rejected = new HashSet<(string Path, int Slot)>();
+            foreach (var (action, names) in requested)
+            foreach (var (path, slot) in names.SelectMany(name => slots.Where(candidate => candidate.Slot.Name == name)))
+            {
+                var key = (path, slot.Index);
+                if (rejected.Contains(key)) continue;
+                if (!bindings.TryGetValue(key, out var animation))
                 {
-                    if (actions.ContainsKey(action)) continue;
-                    var slot = metadata.Slots.FirstOrDefault(s => s.Name == name);
-                    if (slot == null) continue;
-                    ModelAnimationClip clip;
-                    try { clip = await game.BakeModelAnimationAsync(model.Path, path, slot.Index, directory, token, 60, faceModelPath: model.FaceModelPath); }
+                    try
+                    {
+                        var clip = await game.BakeModelAnimationAsync(model.Path, path, slot.Index, directory, token, 60, faceModelPath: model.FaceModelPath);
+                        animation = (clip, LocalGameSource.CreateModelSkinningBinding(model, clip));
+                    }
                     catch (NotSupportedException ex) when (rider && !token.IsCancellationRequested)
                     {
                         incompatibleSkeleton = ex;
-                        break;
+                        rejected.Add(key);
+                        continue;
                     }
-                    actions[action] = (clip, LocalGameSource.CreateModelSkinningBinding(model, clip));
+                    bindings.Add(key, animation);
                 }
-                if (actions.Count == 8) return;
+                actions[action] = animation;
+                break;
             }
-            if (actions.Count == 0)
-                throw new InvalidDataException(incompatibleSkeleton?.Message ?? "缺少可播放的动作槽。", incompatibleSkeleton);
+            if (!actions.ContainsKey(RiderAction.Idle))
+                throw new InvalidDataException(incompatibleSkeleton?.Message ?? "缺少可播放的待机动作。", incompatibleSkeleton);
         }
 
-        public double? Duration(RiderAction state) => actions.TryGetValue(state, out var action)
-            ? (double)action.Clip.Frames.Length / action.Clip.FramesPerSecond : null;
+        private (ModelAnimationClip Clip, LocalGameSource.ModelSkinningBinding Binding)? FindAction(RiderAction state)
+        {
+            if (actions.TryGetValue(state, out var action)) return action;
+            var fallback = state switch
+            {
+                RiderAction.Takeoff => actions.ContainsKey(RiderAction.Jump) ? RiderAction.Jump : RiderAction.FlyIdle,
+                RiderAction.FlyLand => RiderAction.Land,
+                // 部分坐骑只有飞行前进和地面待机的骑手轨道，优先复用同一坐骑的移动姿势。
+                RiderAction.Forward => RiderAction.FlyForward,
+                RiderAction.FlyForward => RiderAction.Forward,
+                _ => RiderAction.Idle
+            };
+            return actions.TryGetValue(fallback, out action) || actions.TryGetValue(RiderAction.Idle, out action) ? action : null;
+        }
+
+        public double? Duration(RiderAction state)
+        {
+            var fallback = state switch
+            {
+                RiderAction.Takeoff => RiderAction.Jump,
+                RiderAction.FlyLand => RiderAction.Land,
+                _ => state
+            };
+            return actions.TryGetValue(state, out var action) || actions.TryGetValue(fallback, out action)
+                ? (double)action.Clip.Frames.Length / action.Clip.FramesPerSecond : null;
+        }
 
         private ModelAnimationClip? lastClip;
         private int lastFrame;
         public Frame? SelectFrame(double time, RiderAction state)
         {
-            var fallback = state switch
-            {
-                RiderAction.Takeoff => actions.ContainsKey(RiderAction.Jump) ? RiderAction.Jump : RiderAction.FlyIdle,
-                RiderAction.FlyForward => RiderAction.Forward,
-                _ => RiderAction.Idle
-            };
-            if (!actions.TryGetValue(state, out var action) && !actions.TryGetValue(fallback, out action)
-                && !actions.TryGetValue(RiderAction.Idle, out action)) return null;
+            if (FindAction(state) is not { } action) return null;
             var sample = (int)(time * action.Clip.FramesPerSecond);
             var length = action.Clip.Frames.Length;
             if (length == 0) return null;
-            var frame = state is RiderAction.Takeoff or RiderAction.Jump or RiderAction.Land ? Math.Min(sample, length - 1) : sample % length;
+            var frame = PlayOnce(state) ? Math.Min(sample, length - 1) : sample % length;
             return lastClip == action.Clip && lastFrame == frame ? null : new(action.Clip, action.Binding, frame);
         }
 

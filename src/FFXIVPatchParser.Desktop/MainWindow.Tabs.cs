@@ -6,7 +6,7 @@ namespace FFXIVPatchParser.Desktop;
 public partial class MainWindow
 {
     private sealed record DiffTableState(DiffResult Result, SheetData? Before, SheetData? After,
-        KeyValuePair<int, string>[] Filters, int LoadedRows, bool Linked, bool ChangedOnly, Action Restore);
+        KeyValuePair<int, string>[] Filters, int LoadedRows, bool Linked, bool ChangedOnly, bool ShowAllLines, Action Restore);
     private readonly TableTabCollection<DiffTableState> diffTableTabs = new();
     private int diffTableSourceVersion;
     internal string? CurrentDiffTableName => relationSheet;
@@ -15,7 +15,8 @@ public partial class MainWindow
     {
         if (relationSheet is { } name && diff != null && diffTableTabs.Contains(name))
             diffTableTabs[name] = new(diff, rawBefore, rawAfter, columnFilters.ToArray(), loadedDiffRows,
-                DiffLinked.IsChecked == true, ChangedColumnsOnly.IsChecked == true, TableTabs.Capture(DiffGrid));
+                DiffLinked.IsChecked == true, ChangedColumnsOnly.IsChecked == true, showAllDiffLines,
+                TableTabs.Capture(DiffGrid));
     }
 
     private void RenderDiffTableTabs() => TableTabs.Render(DiffTableTabStrip, diffTableTabs.Names, diffTableTabs.Opening ?? relationSheet, diffTableTabs.Preview,
@@ -43,6 +44,8 @@ public partial class MainWindow
         diff = null; filteredRows = [];
         DiffGrid.ItemsSource = null; DiffGrid.Columns.Clear();
         FitDiffColumnsButton.IsEnabled = false;
+        DiffShowAllLines.IsEnabled = false;
+        SetDiffLineMode(false);
         columnFilters.Clear(); ColumnFilterPopup.IsOpen = false;
         ClearFiltersButton.Visibility = Visibility.Collapsed;
         DiffEmptyMessage.Visibility = Visibility.Collapsed;
@@ -55,6 +58,7 @@ public partial class MainWindow
             foreach (var pair in state.Filters) columnFilters[pair.Key] = pair.Value;
             DiffLinked.IsChecked = state.Linked;
             ChangedColumnsOnly.IsChecked = state.ChangedOnly;
+            SetDiffLineMode(state.ShowAllLines);
             loadedDiffRows = state.LoadedRows;
             filteredRows = diff.Rows.Where(row => CellPresentation.Matches(row, columnFilters)).ToArray();
             ClearFiltersButton.Content = $"清除筛选 ({columnFilters.Count})";
@@ -114,6 +118,8 @@ public partial class MainWindow
         diff = null; filteredRows = [];
         DiffGrid.ItemsSource = null; DiffGrid.Columns.Clear();
         FitDiffColumnsButton.IsEnabled = false;
+        DiffShowAllLines.IsEnabled = false;
+        SetDiffLineMode(false);
         columnFilters.Clear(); ColumnFilterPopup.IsOpen = false;
         ClearFiltersButton.Visibility = Visibility.Collapsed;
         DiffEmptyMessage.Visibility = Visibility.Collapsed;

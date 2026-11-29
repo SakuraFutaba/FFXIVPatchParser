@@ -41,7 +41,7 @@
                   AutomationProperties.Name="调整变更资源目录树宽度"/>
     <DockPanel Grid.Column="2">
       <DockPanel DockPanel.Dock="Top" Margin="{StaticResource BrowserToolbarGap}">
-        <Button x:Name="WorkspaceActions" DockPanel.Dock="Right" Content="选择旧版目录…" Click="ChooseOrigin" Margin="6,0,0,0"/>
+        <Button Style="{StaticResource PreviewToolbarButton}" x:Name="WorkspaceActions" DockPanel.Dock="Right" Content="选择旧版目录…" Click="ChooseOrigin" Margin="6,0,0,0"/>
       </DockPanel>
       <ContentControl x:Name="PreviewHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </DockPanel>

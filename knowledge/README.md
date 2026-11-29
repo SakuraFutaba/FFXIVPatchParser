@@ -22,6 +22,7 @@ flowchart LR
 | SqPack 索引怎样定位文件，图片和音频 Diff 的候选怎样筛出来？ | [SqPack 与媒体](sqpack-media.md) |
 | ATEX 特效贴图怎样读取和导出？ | [ATEX 特效贴图](sqpack-media.md#atex-特效贴图) |
 | ULD 怎样描述界面坐标、纹理切片、组件和时间线？ | [ULD 界面资源与静态合成](uld.md) |
+| 快捷栏怎样恢复初始状态，角色目录怎样决定整组 HUD、按键、宏与套装图标？ | [快捷栏初始化与角色设置](uld.md#快捷栏的初始状态与角色设置) |
 | 怎样验证 AVFX 的调度、发射和纹理引用？ | [AVFX 调度与粒子预览](sqpack-media.md#avfx-调度与粒子预览) |
 | `Channeling.File` 怎样定位游戏里的连线特效？ | [Channeling 表与连线特效](sqpack-media.md#channeling-表与连线特效) |
 | EXL、EXH、EXD 各保存什么，Raw 快照怎样保留字段和子行？ | [Excel 表格与 Raw 快照](excel.md) |

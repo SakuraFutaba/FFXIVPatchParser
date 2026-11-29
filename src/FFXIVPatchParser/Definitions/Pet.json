@@ -1,0 +1,6 @@
+{
+  "sheet": "Pet",
+  "schemaHash": "4750E5BC0F2DCDCC78CCD848027D91198D970DA664380DACB959ED1379110C95",
+  "defaultColumn": "Name",
+  "definitions": [{ "index": 0, "name": "Name" }]
+}

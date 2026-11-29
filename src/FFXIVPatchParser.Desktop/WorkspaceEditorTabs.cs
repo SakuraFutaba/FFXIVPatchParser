@@ -67,6 +67,7 @@ internal sealed class WorkspaceEditorTabs(string group, Action clear, bool singl
     }
 
     internal bool IsCurrent(string key) => string.Equals(current, key, StringComparison.OrdinalIgnoreCase);
+    internal bool HasDocuments => items.Count > 0;
 
     internal void PinCurrent()
     {
@@ -115,8 +116,13 @@ internal sealed class WorkspaceEditorTabs(string group, Action clear, bool singl
         Changed?.Invoke();
     }
 
-    internal void Render(Panel host, bool startsAtEditorEdge = true) => TableTabs.Render(host, items.Names, current, items.Preview,
-        async key => { if (key != current && items.State(key) is { } entry) await ActivateAsync(entry); },
+    internal void Render(Panel host, bool startsAtEditorEdge = true, Action? showGroup = null) =>
+        TableTabs.Render(host, items.Names, showGroup == null ? current : null, items.Preview,
+        async key =>
+        {
+            showGroup?.Invoke();
+            if (!IsCurrent(key) && items.State(key) is { } entry) await ActivateAsync(entry);
+        },
         key => { if (items.Pin(key)) Changed?.Invoke(); }, async key => await CloseAsync(key),
         key => items.State(key)!.Title,
         (key, target, after) => { if (items.Move(key, target, after)) Changed?.Invoke(); }, startsAtEditorEdge);

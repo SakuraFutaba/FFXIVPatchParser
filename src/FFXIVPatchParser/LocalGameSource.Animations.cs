@@ -70,8 +70,11 @@ public sealed partial class LocalGameSource
             var owner = AnimationOwner(modelPath);
             if (owner == null || !owner.StartsWith("chara/human/", StringComparison.Ordinal)) return [];
             var paths = new List<string>();
-            foreach (var source in ReadSkeletonParents(owner).Where(p => p.StartsWith("chara/human/", StringComparison.Ordinal))
-                         .Reverse().Prepend(owner).Distinct(StringComparer.Ordinal))
+            var owners = ReadSkeletonParents(owner).Where(p => p.StartsWith("chara/human/", StringComparison.Ordinal))
+                .Reverse().Prepend(owner);
+            // 国服 7.58 的男性维埃拉骨架没有父条目。缺少专属骑姿时，同一坐骑的人男包可按共同骨骼重定向。
+            if (owner == "chara/human/c1701") owners = owners.Append("chara/human/c0101");
+            foreach (var source in owners.Distinct(StringComparer.Ordinal))
             {
                 foreach (var file in new[] { "mount01.pap", "mount.pap" })
                 {

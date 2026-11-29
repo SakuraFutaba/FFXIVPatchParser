@@ -21,8 +21,10 @@
     <GridSplitter Grid.Column="1" Grid.RowSpan="3" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整 ULD 目录宽度"/>
     <DockPanel Grid.Column="2" Visibility="Collapsed">
       <StackPanel x:Name="WorkspaceActions" DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
+        <Button x:Name="ImportActionBarButton" Style="{StaticResource PreviewToolbarButton}" Content="导入角色设置" Click="ImportActionBarSettings"
+                Visibility="Collapsed" ToolTip="读取角色目录中的界面布局、快捷栏与共享设置，用于离线预览。"/>
         <Button Style="{StaticResource PreviousItemButton}" Click="PreviousTheme" ToolTip="上一个主题" AutomationProperties.Name="上一个主题" Margin="0,0,6,0"/>
-        <ComboBox x:Name="Theme" local:ComboStep.HasExternalButtons="True" Width="112" SelectedIndex="0" SelectionChanged="ThemeChanged" AutomationProperties.Name="ULD 主题">
+        <ComboBox x:Name="Theme" Style="{StaticResource PreviewToolbarComboBox}" local:ComboStep.HasExternalButtons="True" Width="112" SelectedIndex="0" SelectionChanged="ThemeChanged" AutomationProperties.Name="ULD 主题">
           <ComboBoxItem Content="深色"/>
           <ComboBoxItem Content="浅色"/>
           <ComboBoxItem Content="经典 FF"/>
@@ -30,7 +32,7 @@
           <ComboBoxItem Content="透明白"/>
           <ComboBoxItem Content="透明绿"/>
         </ComboBox>
-        <Button Style="{StaticResource NextItemButton}" Click="NextTheme" Margin="6,0,0,0" ToolTip="下一个主题" AutomationProperties.Name="下一个主题"/>
+        <Button Style="{StaticResource NextItemButton}" Click="NextTheme" ToolTip="下一个主题" AutomationProperties.Name="下一个主题"/>
       </StackPanel>
       <Button DockPanel.Dock="Right" Style="{StaticResource NextItemButton}" Click="NextUld" Margin="6,0,0,0" ToolTip="下一个 ULD" AutomationProperties.Name="下一个 ULD"/>
       <Button DockPanel.Dock="Left" Style="{StaticResource PreviousItemButton}" Click="PreviousUld" ToolTip="上一个 ULD" AutomationProperties.Name="上一个 ULD" Margin="0,0,6,0"/>
@@ -42,6 +44,7 @@
                 BorderThickness="0" Padding="0" local:App.ClipBottomCornerRadius="9">
       <TabControl.Resources>
         <Style TargetType="TabItem">
+          <Setter Property="Foreground" Value="{StaticResource Muted}"/>
           <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
           <Setter Property="Padding" Value="12,5"/>
           <Setter Property="Template">
@@ -50,7 +53,7 @@
                 <Border x:Name="Tab" BorderThickness="0,0,0,2" BorderBrush="Transparent" Background="Transparent"
                         CornerRadius="4,4,0,0" Padding="{TemplateBinding Padding}">
                   <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                    TextElement.FontFamily="{DynamicResource WorkbenchTabFont}" Language="zh-CN"/>
+                                    TextElement.FontFamily="{DynamicResource WorkbenchFont}" Language="zh-CN"/>
                 </Border>
                 <ControlTemplate.Triggers>
                   <Trigger Property="IsMouseOver" Value="True">
@@ -58,7 +61,7 @@
                   </Trigger>
                   <Trigger Property="IsSelected" Value="True">
                     <Setter TargetName="Tab" Property="BorderBrush" Value="{StaticResource Accent}"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
                   </Trigger>
                   <Trigger Property="IsKeyboardFocused" Value="True">
                     <Setter TargetName="Tab" Property="Background" Value="{StaticResource ControlPressed}"/>
@@ -71,7 +74,7 @@
       </TabControl.Resources>
       <TabItem Header="静态布局">
         <Grid>
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel Margin="8">
             <TextBlock DockPanel.Dock="Left" Text="布局 / 组件" VerticalAlignment="Center"/>
             <StackPanel x:Name="LayoutPicker" DockPanel.Dock="Left" Orientation="Horizontal" Margin="10,0">
@@ -85,7 +88,37 @@
                       Checked="NodeMarkersChanged" Unchecked="NodeMarkersChanged" VerticalAlignment="Center" Margin="12,0,0,0"/>
             <TextBlock x:Name="RenderInfo" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
           </DockPanel>
-          <DockPanel x:Name="TimelineControls" Grid.Row="1" Margin="8,0,8,8" IsEnabled="False">
+          <WrapPanel x:Name="ActionBarSettings" Grid.Row="1" Margin="8,0,8,8" Visibility="Collapsed">
+            <ComboBox x:Name="ActionBarMode" Style="{StaticResource PreviewToolbarComboBox}" local:ComboStep.HasExternalButtons="True" Width="120" Margin="0,0,6,4" SelectedIndex="0"
+                      SelectionChanged="ActionBarSettingsChanged" AutomationProperties.Name="快捷栏预览状态">
+              <ComboBoxItem Content="初始状态"/>
+              <ComboBoxItem x:Name="ImportedActionBarMode" Content="角色设置" IsEnabled="False"/>
+            </ComboBox>
+            <ComboBox x:Name="ActionBarScope" Style="{StaticResource PreviewToolbarComboBox}" local:ComboStep.HasExternalButtons="True" Width="104" Margin="0,0,6,4" SelectedIndex="0"
+                      SelectionChanged="ActionBarSettingsChanged" AutomationProperties.Name="快捷栏显示范围">
+              <ComboBoxItem Content="单栏"/><ComboBoxItem Content="界面布局"/>
+            </ComboBox>
+            <ComboBox x:Name="ActionBarHudLayout" Style="{StaticResource PreviewToolbarComboBox}" Width="178" Margin="0,0,6,4" SelectionChanged="ActionBarSettingsChanged" AutomationProperties.Name="HUD 布局"/>
+            <ComboBox x:Name="ActionBarNumber" Style="{StaticResource PreviewToolbarComboBox}" Width="182" Margin="0,0,6,4" SelectionChanged="ActionBarSettingsChanged" AutomationProperties.Name="快捷栏编号"/>
+            <ComboBox x:Name="ActionBarJob" Style="{StaticResource PreviewToolbarComboBox}" Width="236" Margin="0,0,6,4" SelectionChanged="ActionBarSettingsChanged" AutomationProperties.Name="快捷栏职业"
+                      ToolTip="选择要显示的职业。共享快捷栏自动使用共享槽位。"/>
+            <ComboBox x:Name="ActionBarZoom" Style="{StaticResource PreviewToolbarComboBox}" local:ComboStep.HasExternalButtons="True" Width="108" Margin="0,0,6,4" SelectedIndex="0"
+                      SelectionChanged="ActionBarZoomChanged" AutomationProperties.Name="界面布局缩放">
+              <ComboBoxItem Content="适应窗口"/><ComboBoxItem Content="100%"/><ComboBoxItem Content="150%"/><ComboBoxItem Content="200%"/>
+            </ComboBox>
+            <Button x:Name="ExportActionBarButton" Style="{StaticResource PreviewToolbarButton}" Content="导出布局" Margin="0,0,6,4" Click="ExportActionBarLayout" ToolTip="按保存的游戏分辨率导出透明 PNG，预览缩放不影响导出尺寸。"/>
+            <TextBlock x:Name="ActionBarSettingsInfo" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="6,0,0,4" TextWrapping="Wrap"/>
+          </WrapPanel>
+          <DockPanel x:Name="ActionBarCooldownControls" Grid.Row="2" Margin="8,0,8,8" Visibility="Collapsed">
+            <CheckBox x:Name="ActionBarCooldownEnabled" DockPanel.Dock="Left" Content="冷却预览" VerticalAlignment="Center" Margin="0,0,8,0" Checked="ActionBarCooldownChanged" Unchecked="ActionBarCooldownChanged"/>
+            <ComboBox x:Name="ActionBarCooldownCommand" DockPanel.Dock="Left" Style="{StaticResource PreviewToolbarComboBox}" Width="182" Margin="0,0,6,0" SelectionChanged="ActionBarCooldownCommandChanged" AutomationProperties.Name="预览冷却的技能"/>
+            <Button x:Name="ActionBarCooldownPlay" DockPanel.Dock="Left" Style="{StaticResource PreviewToolbarButton}" Content="播放" Click="PlayActionBarCooldown"/>
+            <Button DockPanel.Dock="Left" Style="{StaticResource PreviewToolbarButton}" Content="重置" Click="ResetActionBarCooldown"/>
+            <TextBlock x:Name="ActionBarCooldownInfo" DockPanel.Dock="Right" Width="156" TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            <Slider x:Name="ActionBarCooldownTime" Minimum="0" Maximum="5" TickFrequency="0.0333333333333" SmallChange="0.0333333333333" LargeChange="1" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True"
+                    ValueChanged="ActionBarCooldownTimeChanged" VerticalAlignment="Center" AutomationProperties.Name="技能使用后经过秒数"/>
+          </DockPanel>
+          <DockPanel x:Name="TimelineControls" Grid.Row="2" Margin="8,0,8,8" IsEnabled="False">
             <TextBlock DockPanel.Dock="Left" Text="时间线" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <ComboBox x:Name="TimelineLabels" DockPanel.Dock="Left" Width="165" Margin="0,0,6,0" ToolTip="跳到所选资源标签的帧位置" SelectionChanged="JumpToTimelineLabel" AutomationProperties.Name="资源标签定位"/>
             <Button x:Name="PlayTimelineButton" DockPanel.Dock="Left" Content="播放" Click="ToggleTimelinePlayback" Margin="0,0,6,0" ToolTip="按每秒 30 帧播放当前布局时间线"/>
@@ -97,8 +130,8 @@
                     SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True" ValueChanged="TimelineFrameChanged"
                     AutoToolTipPlacement="None" AutomationProperties.Name="ULD 时间线帧" VerticalAlignment="Center"/>
           </DockPanel>
-          <ScrollViewer x:Name="PreviewScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                        Background="#20252E" ToolTip="展示 ULD 静态节点。文字、图标和可见性等状态可能由游戏运行时设置。">
+          <ScrollViewer x:Name="PreviewScroll" Grid.Row="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                        Background="#20252E" SizeChanged="ActionBarViewportChanged" ToolTip="快捷栏按保存的游戏分辨率定位。右键技能可预览变暗与不可用标记；冷却可通过上方时间轴调整。">
             <Grid MinWidth="{Binding ViewportWidth, ElementName=PreviewScroll}" MinHeight="{Binding ViewportHeight, ElementName=PreviewScroll}">
               <Canvas x:Name="PreviewCanvas" Width="0" Height="0" Margin="16"
                       HorizontalAlignment="Center" VerticalAlignment="Center"/>

@@ -1,0 +1,10 @@
+{
+  "sheet": "Marker",
+  "schemaHash": "D862422B8F67CB057776C26A32BF8290D027229B6B216DAE32E842AB55C4BCF7",
+  "defaultColumn": "Name",
+  "definitions": [
+    { "index": 0, "name": "Icon", "converter": { "type": "icon" } },
+    { "index": 1, "name": "Order" },
+    { "index": 2, "name": "Name" }
+  ]
+}

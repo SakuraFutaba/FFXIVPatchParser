@@ -132,10 +132,10 @@ public partial class MapPreview
             terrainBounds = cached.TerrainBounds;
             SetSceneEntrance(cached.Entrance);
             camera.SetBounds(sceneBounds, CameraFramingBounds());
+            previewComplete = true;
             ShowCameraControls();
             MapStatus.Text = "";
             MapName.ToolTip = cached.Warning == null ? cached.Summary : $"{cached.Summary}\n{cached.Warning}";
-            previewComplete = true;
             return;
         }
 
@@ -237,6 +237,7 @@ public partial class MapPreview
         var warning = result.Warnings.Count == 0 ? null : string.Join("\n", result.Warnings.Take(12));
         MapName.ToolTip = warning == null ? summary : $"{summary}\n{warning}";
         previewComplete = true;
+        SettleSavedRiderStart();
         scenes.AddFirst(new CachedScene(entry.ScenePath, visibleScene.Children.ToArray(), sceneBounds, terrainBounds,
             sceneEntrance, summary, warning, layoutTree, eventLabels));
         if (scenes.Count > 2) scenes.RemoveLast();
@@ -296,7 +297,6 @@ public partial class MapPreview
         RiderControls.Visibility = lobby ? Visibility.Collapsed : Visibility.Visible;
         ResetCameraButton.IsEnabled = true;
         ResetNearCameraButton.IsEnabled = !lobby;
-        CopyCurrentPositionButton.IsEnabled = true;
         if (selectedMap is { } entry)
         {
             displayedCameraMap = CameraMapKey(entry);
@@ -305,6 +305,8 @@ public partial class MapPreview
             else FrameInitialRider();
         }
         else FrameInitialRider();
+        camera.FinishRiderSceneLoad();
+        RefreshStartPositionControls();
         UpdateStartButton();
         if (MapList.IsKeyboardFocusWithin || SceneMode.IsKeyboardFocused) MapSurface.Focus();
     }
@@ -329,6 +331,7 @@ public partial class MapPreview
 
     private void FrameInitialRider()
     {
+        provisionalRiderStart = null;
         if (ApplyStartPosition()) return;
         camera.FollowRiderAt(DefaultRiderPosition());
     }

@@ -224,22 +224,38 @@ public sealed partial class LocalGameSource
             var targetNames = sharedTarget.BoneNames;
             var targetParents = sharedTarget.ReferenceParents!;
             var sourceToTarget = names.Select(name => Array.IndexOf(targetNames, name)).ToArray();
+            var mountedHuman = papPath.Contains("/mt_", StringComparison.Ordinal) && owner.StartsWith("chara/human/", StringComparison.Ordinal);
+            var mappedTargets = sourceToTarget.Where(target => target >= 0).ToHashSet();
             for (var b = 0; b < bones; b++)
             {
                 var target = sourceToTarget[b];
-                if (target < 0 || targetParents[target] != (parents[b] < 0 ? -1 : sourceToTarget[parents[b]]))
+                if (mountedHuman && target < 0) continue;
+                var parent = parents[b];
+                var targetParent = target < 0 ? -1 : targetParents[target];
+                if (mountedHuman)
+                {
+                    while (parent >= 0 && sourceToTarget[parent] < 0) parent = parents[parent];
+                    while (targetParent >= 0 && !mappedTargets.Contains(targetParent)) targetParent = targetParents[targetParent];
+                }
+                if (target < 0 || targetParent != (parent < 0 ? -1 : sourceToTarget[parent]))
                     throw new NotSupportedException("共享动作与当前角色的骨骼层级不匹配。");
+                if (parents[b] != parent)
+                {
+                    // 种族专属骨可能只存在于来源，跨过它后参照姿势也应相对共同祖先计算。
+                    parents[b] = parent;
+                    reference[b] = parent < 0 ? bindPose[b] : bindPose[b] * inverse[parent];
+                }
             }
-            sharedBind = sourceToTarget.Select(target => sharedTarget.Frames[0][target]).ToArray();
+            sharedBind = sourceToTarget.Select((target, b) => target >= 0 ? sharedTarget.Frames[0][target] : bindPose[b]).ToArray();
             // 附加骨保持局部参考姿势，因此其蒙皮矩阵等于最近一个有动作的祖先。
             targetToSource = new int[targetNames.Length];
             for (var target = 0; target < targetNames.Length; target++)
             {
                 var ancestor = target;
-                int source;
-                while ((source = Array.IndexOf(sourceToTarget, ancestor)) < 0 && ancestor >= 0)
+
+                while (ancestor >= 0 && Array.IndexOf(sourceToTarget, ancestor) < 0)
                     ancestor = targetParents[ancestor];
-                targetToSource[target] = source;
+                targetToSource[target] = ancestor < 0 ? -1 : Array.IndexOf(sourceToTarget, ancestor);
             }
         }
         var targetInverse = new Matrix4x4[bones];

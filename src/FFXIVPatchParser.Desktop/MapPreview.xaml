@@ -41,16 +41,24 @@
       <Grid>
       <Border Background="{StaticResource ShellBase}">
         <DataGrid x:Name="MapList" BorderThickness="0" RowHeight="32" MinColumnWidth="0" SelectionMode="Single" SelectionChanged="SelectMap"
-                  Background="{StaticResource ShellBase}" RowBackground="{StaticResource ShellBase}" AlternatingRowBackground="{StaticResource ShellBase}"
-                  Foreground="{StaticResource ShellText}" GridLinesVisibility="None" Margin="0,0,4,0" ColumnHeaderHeight="28"
+                  Background="{StaticResource ShellBase}"
+                  Foreground="{StaticResource ShellMuted}" GridLinesVisibility="None" Margin="0,0,4,0" ColumnHeaderHeight="28"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="地图目录">
           <DataGrid.RowStyle>
             <Style TargetType="DataGridRow">
+              <!-- 背景放在行样式中，避免 DataGrid 的背景传递覆盖悬停与选中状态。 -->
+              <Setter Property="Background" Value="{StaticResource ShellBase}"/>
               <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource ShellRaised}"/></Trigger>
+                <MultiTrigger>
+                  <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True"/>
+                    <Condition Property="IsSelected" Value="False"/>
+                  </MultiTrigger.Conditions>
+                  <Setter Property="Background" Value="{StaticResource DirectoryHover}"/>
+                </MultiTrigger>
                 <Trigger Property="IsSelected" Value="True">
                   <Setter Property="Background" Value="{StaticResource ShellHover}"/>
-                  <Setter Property="FontWeight" Value="SemiBold"/>
+                  <Setter Property="Foreground" Value="{StaticResource ShellText}"/>
                 </Trigger>
               </Style.Triggers>
             </Style>
@@ -58,7 +66,7 @@
           <DataGrid.CellStyle>
             <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
               <Setter Property="Background" Value="Transparent"/>
-              <Setter Property="Foreground" Value="{StaticResource ShellText}"/>
+              <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridRow}}"/>
               <Setter Property="Padding" Value="12,0,4,0"/>
               <Setter Property="ClipToBounds" Value="True"/>
             </Style>
@@ -69,7 +77,7 @@
               <Setter Property="Padding" Value="12,0,4,0"/>
               <Setter Property="VerticalContentAlignment" Value="Center"/>
               <Setter Property="Foreground" Value="{StaticResource ShellMuted}"/>
-              <Setter Property="FontFamily" Value="{StaticResource WorkbenchTabFont}"/>
+              <Setter Property="FontFamily" Value="{StaticResource WorkbenchFont}"/>
             </Style>
           </DataGrid.ColumnHeaderStyle>
           <DataGrid.Columns>
@@ -103,15 +111,15 @@
       <DockPanel x:Name="WorkspaceActions" Margin="{StaticResource BrowserToolbarGap}">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button x:Name="ReplayTitleCameraButton" Content="重播标题镜头" Click="ReplayTitleCamera" Visibility="Collapsed"
-                  Margin="8,0,0,0" Padding="9,4"/>
-          <Button x:Name="GoToStartButton" Content="跳到起点" Click="GoToStart" Visibility="Collapsed" Padding="9,4" Margin="8,0,0,0"/>
-          <Button x:Name="ResetCameraButton" Content="地图总览" Click="ResetView" IsEnabled="False" Padding="9,4" Margin="8,0,0,0" ToolTip="恢复场景的默认取景"/>
-          <Button x:Name="ResetNearCameraButton" Content="人物视角" Click="ResetNearView" IsEnabled="False" Padding="9,4" Margin="6,0,0,0"
-                  ToolTip="回到人物身后的第三人称视角&#10;WASD 或方向键环绕 · Ctrl+↑/↓ 调节镜头高度 · 滚轮缩放&#10;右键+WASD 移动 · 左右键同按前进 · Shift 十倍速&#10;飞行时前进和后退跟随镜头俯仰 · 空格上升 · Q 下降着陆&#10;地面按空格跳跃或起飞 · 双击物体聚焦"/>
-          <Button x:Name="CancelButton" Content="取消" Click="CancelPreview" Visibility="Collapsed" Padding="7,3" Margin="8,0,0,0"/>
-          <Button x:Name="RetryButton" Content="重新加载" Click="RetryPreview" Visibility="Collapsed" Padding="7,3" Margin="8,0,0,0"/>
+                  Style="{StaticResource PreviewToolbarButton}"/>
+          <Button x:Name="GoToStartButton" Content="跳到起点" Click="GoToStart" Visibility="Collapsed" Style="{StaticResource PreviewToolbarButton}"/>
+          <Button x:Name="ResetCameraButton" Content="地图总览" Click="ResetView" IsEnabled="False" Style="{StaticResource PreviewToolbarButton}" ToolTip="恢复场景的默认取景"/>
+          <Button x:Name="ResetNearCameraButton" Content="人物视角" Click="ResetNearView" IsEnabled="False" Style="{StaticResource PreviewToolbarButton}" Margin="0"
+                  ToolTip="回到人物身后的第三人称视角&#10;W/S 沿镜头方向前进或后退 · A/D 转向 · 方向键环绕&#10;按住左键或右键隐藏指针，拖动转镜头，A/D 左右平移&#10;中键切换自动前进 · W/S 或左右键同按取消&#10;Ctrl+↑/↓ 调节镜头高度 · 滚轮缩放 · Shift 十倍速&#10;飞行时移动跟随镜头俯仰 · 空格上升 · Q 下降着陆&#10;地面按空格跳跃或起飞 · 双击物体聚焦"/>
+          <Button x:Name="CancelButton" Content="取消" Click="CancelPreview" Visibility="Collapsed" Style="{StaticResource PreviewToolbarButton}" Margin="6,0,0,0"/>
+          <Button x:Name="RetryButton" Content="重新加载" Click="RetryPreview" Visibility="Collapsed" Style="{StaticResource PreviewToolbarButton}" Margin="6,0,0,0"/>
         </StackPanel>
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,12,0">
           <RadioButton x:Name="SceneMode" Content="3D 场景" IsChecked="True" GroupName="MapMode" Checked="ChangeMode" VerticalAlignment="Center" Margin="0,0,14,0"/>
           <RadioButton x:Name="ImageMode" Content="游戏地图" GroupName="MapMode" Checked="ChangeMode" VerticalAlignment="Center" IsEnabled="False"/>
         </StackPanel>
@@ -119,7 +127,7 @@
       <Border x:Name="MapSurface" Grid.Row="1" Background="#1E2938" ClipToBounds="True" Focusable="True"
               FocusVisualStyle="{x:Null}" PreviewMouseDown="FocusSceneObject" PreviewMouseWheel="InterruptTitleCamera"
               PreviewKeyDown="InterruptTitleCamera" AutomationProperties.Name="3D 地图视口">
-        <Grid ClipToBounds="True" SizeChanged="ResizeMapScene">
+        <Grid ClipToBounds="True">
           <Viewport3D x:Name="EnvironmentSkyViewport" IsHitTestVisible="False" Visibility="Collapsed">
             <Viewport3D.Camera>
               <PerspectiveCamera Position="0,0,0" LookDirection="{Binding LookDirection, ElementName=MapCamera}"
@@ -169,10 +177,41 @@
           <Button x:Name="MapContentLink" Style="{StaticResource MapFieldLink}" Click="OpenMapField" HorizontalAlignment="Left"
                   Margin="0,4,0,0" Visibility="Collapsed"/>
           <StackPanel x:Name="RiderControls" Margin="0,10,0,4" Visibility="Collapsed">
-            <CheckBox x:Name="RiderVisible" Content="显示人物与坐骑" IsChecked="True"
+            <CheckBox x:Name="RiderVisible" Content="显示人物与坐骑" IsChecked="False"
                       Checked="RiderVisibilityChanged" Unchecked="RiderVisibilityChanged"/>
-            <ComboBox x:Name="RiderMount" DisplayMemberPath="Name" SelectionChanged="RiderMountChanged"
-                      AutomationProperties.Name="坐骑" Margin="0,5,0,0"/>
+            <ComboBox x:Name="RiderMount" TextSearch.TextPath="Name" SelectionChanged="RiderMountChanged"
+                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                      AutomationProperties.Name="坐骑" Margin="0,5,0,0">
+              <ComboBox.ItemsPanel>
+                <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+              </ComboBox.ItemsPanel>
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel x:Name="MountItem">
+                    <DockPanel.ToolTip>
+                      <ToolTip DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                        <TextBlock>
+                          <TextBlock.Text>
+                            <MultiBinding StringFormat="Mount #{0} · {1}">
+                              <Binding Path="SourceRowId"/>
+                              <Binding Path="NameSource"/>
+                            </MultiBinding>
+                          </TextBlock.Text>
+                        </TextBlock>
+                      </ToolTip>
+                    </DockPanel.ToolTip>
+                    <Image DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,4,0"
+                           Visibility="Collapsed" Loaded="MountIconLoaded" DataContextChanged="MountIconContextChanged"/>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding SourceRowId}" Value="0">
+                      <Setter TargetName="MountItem" Property="ToolTip" Value="{x:Null}"/>
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
             <TextBlock x:Name="RiderStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
           </StackPanel>
           <StackPanel x:Name="EnvironmentControls" Margin="0,10,0,4" Visibility="Collapsed">
@@ -279,14 +318,25 @@
           <Expander x:Name="StartPositionControls" Header="预览起点" Margin="0,9,0,0" IsExpanded="True" Visibility="Collapsed">
             <StackPanel Margin="0,6,0,0">
               <TextBlock x:Name="SceneEntranceHint" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
-              <TextBox x:Name="StartPositionInput" Tag="世界坐标 X, Y, Z" AutomationProperties.Name="预览起点坐标"
-                       ToolTip="输入当前区域的世界坐标，按 X、Y、Z 排列。Y 是高度。"/>
-              <UniformGrid Columns="3" Margin="0,6,0,5">
-                <Button x:Name="CopyCurrentPositionButton" Content="当前视角" Click="UseCurrentPosition" IsEnabled="False"
-                        ToolTip="记录当前镜头的位置和朝向，点击保存起点后生效。" Padding="2,3" Margin="0,0,4,0"/>
-                <Button Content="保存起点" Click="SaveStartPosition" Padding="2,3" Margin="0,0,4,0"/>
-                <Button x:Name="ClearStartPositionButton" Content="撤销保存" Click="ClearStartPosition" IsEnabled="False" Padding="2,3" Margin="0"/>
-              </UniformGrid>
+              <DockPanel>
+                <Button x:Name="JumpCoordinatesButton" DockPanel.Dock="Right" Content="跳转" Click="GoToCoordinates"
+                        IsEnabled="False" Padding="6,3" Margin="4,0,0,0" ToolTip="跳转到输入的坐标 (Enter)"/>
+                <TextBox x:Name="StartPositionInput" Tag="世界坐标 X, Y, Z" AutomationProperties.Name="当前镜头坐标"
+                         IsEnabled="False" TextChanged="CoordinateTextChanged" PreviewKeyDown="CoordinateInputKeyDown"
+                         ToolTip="当前镜头坐标。输入 X、Y、Z 后按 Enter 跳转，按 Esc 返回实时坐标。Y 为高度。"/>
+              </DockPanel>
+              <DockPanel Margin="0,4,0,5">
+                <Button x:Name="ClearStartPositionButton" DockPanel.Dock="Right" Content="撤销保存" Click="ClearStartPosition"
+                        IsEnabled="False" Padding="2,3" Margin="4,0,0,0"/>
+                <Button x:Name="SaveCurrentViewButton" Content="保存当前视角为起点" Click="SaveCurrentView" IsEnabled="False"
+                        ToolTip="保存当前镜头的位置和朝向。" Padding="2,3" Margin="0">
+                  <Button.ContentTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </DataTemplate>
+                  </Button.ContentTemplate>
+                </Button>
+              </DockPanel>
               <TextBlock x:Name="StartPositionStatus" Foreground="{StaticResource Muted}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
           </Expander>

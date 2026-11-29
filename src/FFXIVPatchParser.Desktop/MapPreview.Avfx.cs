@@ -40,6 +40,7 @@ internal sealed class AvfxPreviewWindow : Window
 
     public AvfxPreviewWindow(LocalGameSource source, IReadOnlyList<string> paths)
     {
+        SetResourceReference(StyleProperty, typeof(Window));
         this.source = source;
         Title = "AVFX 粒子预览";
         Width = 740;

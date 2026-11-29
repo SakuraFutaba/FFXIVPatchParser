@@ -70,12 +70,20 @@ CHS 7.58，构建 `2026.11.03.0000.0000`。项目全量导出 7,912 张表，共
 
 ## 从本地资源核对文本指令
 
-国服 7.58，构建 `2026.11.03.0000.0000`。在 SqPack 表格的研究表里搜索 `/petsize`，可以找到 `TextCommand` 第 34 行。帮助分开列出了召唤兽名字和尺寸两个参数组，其中包含「烈日巴哈姆特」。同表记录指令本名、简写、地区别名、地区简写和本地化帮助。这个构建有 541 个至少有一种拼写的指令行，其中 2 行含双斜线形式。`TextCommandParam` 另有 608 个非空词条；单凭词条顺序无法确定它属于哪条指令。[读取实现](../src/FFXIVPatchParser/LocalGameSource.CommandResearch.cs) · [TextCommand 定义](../src/FFXIVPatchParser/Definitions/TextCommand.json)
+国服 7.58，构建 `2026.11.03.0000.0000`。在 SqPack 的 `AllTextCommand` 中筛选 `/petsize`，可以找到 `TextCommand` 第 34 行。研究表按帮助的段落显示「参数词条」，每组一行。通用参数与 `TextCommandParam` 核对，例如 `/partycmd` 的「加入 / add」和「移除 / kick」。召唤兽专名用本地 `Pet.Name` 核对，尺寸继续使用通用词表。展开该单元格可查看两组完整内容。[读取实现](../src/FFXIVPatchParser/LocalGameSource.CommandResearch.cs) · [TextCommand 定义](../src/FFXIVPatchParser/Definitions/TextCommand.json)
 
-在同一构建的客户端只读数据段搜索完整 ASCII 字符串 `SolBahamutSize`，得到 RVA `0x211D548`，附近还有 `PhoenixSize` 和 `WeaponAutoPutAway`。这些相邻词提供了设置键的线索。完整的双斜线字面量 `//gm` 位于 RVA `0x2199650`。字符串出现只证明客户端携带这个拼写，其注册、权限、参数和运行时行为仍需单独核实。7.15 的固定地址同样需要对应版本的客户端样本才能验证。
+含双斜线形式的行归入「开发者指令」。`AllTextCommand` 共 542 行，包括原生表的 `//setGearset`、`//eventReset`，以及从客户端补入的 `//gm`。设置键已移除。国服 7.15 的 `//gm` 字符串位于 `0x1F7BE20`，由 `0x8753E5` 引用，7.58 则为 `0x2199650` 和 `0x911E05`。两版都在指令初始化函数中把该拼写注册到字符串映射。[FFXIVClientStructs 调试指令接口](https://ffxiv.wildwolf.dev/api/FFXIVClientStructs.FFXIV.Component.Shell.ShellCommands.html)
+
+7.58 注册对象的虚表位于 `0x219AC40`，首级分派入口为 `0x936530`。沿控制流查找比较第一个子命令的调用，排除后续参数和输出文本后，318 处比较对应 315 个不同拼写。其中 30 个也见于 Sapphire 文档。程序按 EXE 指纹载入这些词条，归到 `//gm` 行的「参数词条」列。核对范围是客户端的一级分支，国服服务端实际支持的命令及参数层级仍待验证。[Sapphire GM 指令](https://sapphire.xiv.dev/commands/gm-commands) · [7.58 子命令目录](../src/FFXIVPatchParser/Definitions/DeveloperCommands.Cn758.json)
 
 ### 定位文本指令表的初始化
 
 国服 7.58 同一个程序内有三份以零结尾的 ASCII 字符串 `TextCommand`。在 IDA 的 Strings 视图查找此名，选取与 `TextCommandParam` 交叉引用到同一个函数的那份。本机两份字符串的 RVA 分别为 `0x2199398`、`0x21993B8`，引用点分别为 `0x90F337`、`0x90F3CD`，根据 PE 异常目录，二者均在起点为 `0x90F1E0` 的函数范围内。
 
 在该函数中，RVA `0x90F3B8` 的调用传入列号 5 和 8。目标函数 `0xD9840` 把表名写到对象的 `+0x1E0`，把这两个列号分别写到 `+0x248`、`+0x249`。这三个字段与上游的 `CommandSheetName`、`CommandColumn`、`AliasColumn` 一致，也和国服 EXH 的指令、地区别名列一致。另一处 `0x92D753` 的引用使用行号和列号 7 查询帮助。这些地址均为该构建的 RVA。上游给出的 `EvaluateTextCommand` 调用点签名在此构建命中数为零，跨版本定位应重新核对两条表名引用和列号。[上游 ShellCommandModule](https://github.com/aers/FFXIVClientStructs/blob/a318c0b058f99585f2a4a559dfb7ef7e01bacb92/FFXIVClientStructs/FFXIV/Component/Shell/ShellCommandModule.cs)
+
+### 召唤兽尺寸的两组参数
+
+7.58 客户端在 `0x9118EC` 注册 `TextCommand` 第 34 行，处理对象虚表为 `0x219DA58`，执行函数为 `0x925E80`。`0x925F3F` 的分派只接受 `Pet` 行号 10、14、30、31、32、46，分别对应亚灵神巴哈姆特、亚灵神不死鸟、红宝石伊弗利特、黄宝石泰坦、绿宝石迦楼罗、烈日巴哈姆特。「全部」使用 `TextCommandParam` 70/71。`0x925FDE` 把第二个参数的行号归到 428/429、430/431、432/433 三组，分别对应小、中、大。省略尺寸会循环切换单个召唤兽的尺寸，选择「全部」时需要指定尺寸。[官方英文指令说明](https://na.finalfantasyxiv.com/lodestone/playguide/db/text_command/ded8f6e43d6/) · [Pet 表定义](../src/FFXIVPatchParser/Definitions/Pet.json)
+
+六个允许的 `Pet` 行号由 EXE 的分支限定，显示名称在 `Pet` 第 0 列。7.15 的执行入口 `0x880A70` 在 `0x880B2F` 对同一组行号分派，两版的配置索引相差 3。`SolBahamutSize` 在两版 `.rdata` 中分别位于 `0x1EFF458`、`0x211D548`，是烈日巴哈姆特的尺寸设置键。比较新旧客户端时，可以用新增设置键发现候选，再沿第 34 行的执行函数核对支持的 `Pet` 行号及本地化名称。7.0 Benchmark 的结论仍需对应样本复验。[Dalamud 配置项定义](https://dalamud.dev/api/Dalamud.Game.Config/Enums/UiConfigOption/#solbahamutsize)
