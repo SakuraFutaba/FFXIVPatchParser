@@ -26,7 +26,8 @@ public sealed partial class LocalGameSource
         var overrides = new Dictionary<uint, uint>();
         for (var i = 0; i < keys; i++) overrides[U32(p + 12 + 8 * i)] = U32(p + 16 + 8 * i);
         material = material with { ShaderFlags = U32(p + 8), ShaderKeys = overrides };
-        if (material.ShaderPackage is "character.shpk" or "characterlegacy.shpk" && material.DiffuseTexture is { } diffuse)
+        if (material.ShaderPackage is "character.shpk" or "characterlegacy.shpk" or "characterscroll.shpk" &&
+            material.DiffuseTexture is { } diffuse)
         {
             // 角色包的遮罩来自法线蓝色通道，不能将任意漫反射或法线 Alpha 当作透明度。
             // Penumbra MaterialExporter.ProcessCharacterNormalOperation 使用同一通道。
@@ -58,7 +59,7 @@ public sealed partial class LocalGameSource
                     }
                 }
                 if (!hasMask) return material;
-                var characterCutoff = ReadShaderAlphaDefaults(material.ShaderPackage, token).Cutoff ?? 0;
+                float? characterCutoff = null;
                 for (var c = 0; c < constants; c++)
                 {
                     var atConstant = p + 12 + 8 * (keys + c);
@@ -66,11 +67,12 @@ public sealed partial class LocalGameSource
                     if (U32(atConstant) == AlphaThreshold && U16(atConstant + 6) >= 4 && offset + 4 <= valueSize)
                         characterCutoff = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(values + offset, 4));
                 }
+                var cutoffValue = characterCutoff ?? ReadShaderAlphaDefaults(material.ShaderPackage, token).Cutoff ?? 0;
                 return material with
                 {
                     SurfaceTexture = new(diffuse.Path, diffuse.Width, diffuse.Height, pixels),
                     AlphaMode = (material.ShaderFlags & 0x10) != 0 ? GameMaterialAlphaMode.Blend : GameMaterialAlphaMode.Mask,
-                    AlphaCutoff = float.IsFinite(characterCutoff) ? Math.Clamp(characterCutoff, 0, 1) : 0,
+                    AlphaCutoff = float.IsFinite(cutoffValue) ? Math.Clamp(cutoffValue, 0, 1) : 0,
                     Warning = material.Warning + " 透明遮罩取自法线蓝色通道；预览保留原始纹理。"
                 };
             }

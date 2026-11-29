@@ -7,8 +7,21 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class SqPackBrowser
 {
+    internal bool IsResearchTableMode { get; private set; }
+
+    internal void ShowTableMode(bool research)
+    {
+        IsResearchTableMode = research;
+        CloseTablePopups();
+        UpdateVisiblePanels();
+        RenderLocalTableTabs();
+        DisplayBrowserStatus();
+        EditorTabsChanged?.Invoke();
+    }
+
     internal void SetTableTabHeader(ContentControl header, bool useHeader)
     {
+        InlineTableTabs.Visibility = currentPage == SqPackPage.Files ? Visibility.Collapsed : Visibility.Visible;
         var target = useHeader ? header : InlineTableTabs;
         if (target.Content == TableTabsScroll) return;
         (useHeader ? InlineTableTabs : header).Content = null;
@@ -70,8 +83,15 @@ public partial class SqPackBrowser
             localTableTabs[name] = new(tablePage, firstTableOffset, columnFilters.ToArray(), showRelations, TableTabs.Capture(TableGrid));
     }
 
-    private void RenderLocalTableTabs() => TableTabs.Render(LocalTableTabStrip, localTableTabs.Names, selectedTable, localTableTabs.Preview,
-        async name => await OpenLocalTableAsync(name), PinLocalTable, async name => await CloseLocalTableTab(name));
+    private bool IsResearchTablePage => currentPage == SqPackPage.Tables && IsResearchTableMode;
+
+    private void RenderLocalTableTabs() => TableTabs.Render(LocalTableTabStrip, localTableTabs.Names,
+        IsResearchTablePage ? null : selectedTable, localTableTabs.Preview, async name =>
+        {
+            if (IsResearchTablePage) PageRequested?.Invoke(SqPackPage.Tables);
+            await OpenLocalTableAsync(name);
+        }, PinLocalTable, async name => await CloseLocalTableTab(name),
+        move: (name, target, after) => { if (localTableTabs.Move(name, target, after)) RenderLocalTableTabs(); });
 
     private void PinLocalTable(string name)
     {
@@ -91,6 +111,12 @@ public partial class SqPackBrowser
         selectedTable = name;
         ResetTable();
         localTableTabs.Open(name);
+        if (currentPage == SqPackPage.Tables)
+        {
+            var version = editorSourceVersion;
+            EditorDocumentOpened?.Invoke(new("Tables/" + name, name, name, () =>
+                version == editorSourceVersion ? OpenLocalTableAsync(name) : Task.CompletedTask));
+        }
         if (pin) localTableTabs.Pin(name);
         var state = localTableTabs.State(name);
         if (state?.Page != null)
@@ -120,8 +146,22 @@ public partial class SqPackBrowser
     private async Task CloseLocalTableTab(string name)
     {
         if (operation != null) return;
-        var index = localTableTabs.Close(name);
+        if (selectedTable == name) SaveLocalTableTab();
+        var tabs = localTableTabs;
+        var state = tabs.State(name);
+        var index = tabs.Close(name);
         if (index < 0) return;
+        if (tabs == tableBrowserSession.Tabs)
+        {
+            var version = editorSourceVersion;
+            bool CanReopen() => version == editorSourceVersion && !tabs.Contains(name);
+            EditorClosed?.Invoke(EditorGroup.NativeTables, new("Tables/" + name, CanReopen, async () =>
+            {
+                if (!CanReopen()) return;
+                tabs.RestorePinned(name, index, state);
+                await OpenLocalTableAsync(name);
+            }));
+        }
         if (selectedTable == name)
         {
             NavigationStarting?.Invoke();

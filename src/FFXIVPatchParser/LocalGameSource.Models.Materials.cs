@@ -14,6 +14,7 @@ public sealed record GameModelMaterial(string Reference, string? Path, string? S
     public float AlphaCutoff { get; init; }
     public GameTexture? SurfaceTexture { get; init; }
     public GameTexture? MetalnessTexture { get; init; }
+    public GameTexture? EmissiveTexture { get; init; }
     public uint ShaderFlags { get; init; }
     public IReadOnlyDictionary<uint, uint> ShaderKeys { get; init; } = new Dictionary<uint, uint>();
     internal LocalGameSource.CharacterSurface? CharacterTint { get; init; }
@@ -155,7 +156,15 @@ public sealed partial class LocalGameSource
                 ?? textures.FirstOrDefault(t => t.EndsWith("_d.tex", StringComparison.OrdinalIgnoreCase)
                 || t.EndsWith("_base.tex", StringComparison.OrdinalIgnoreCase));
             token.ThrowIfCancellationRequested();
-            var image = diffuse == null ? null : (textureReader != null ? textureReader(diffuse) : ReadTexture(diffuse));
+            GameTexture? image = null;
+            if (diffuse != null)
+            {
+                try { image = textureReader != null ? textureReader(diffuse) : ReadTexture(diffuse); }
+                catch (FileNotFoundException) when (shader == "characterscroll.shpk")
+                {
+                    // 仍可用本材质的色表和索引贴图合成基色。
+                }
+            }
             var material = new GameModelMaterial(reference, path, shader, textures, image, image == null
                 ? $"{reference}：无独立漫反射纹理，使用灰模；未模拟游戏材质着色器。"
                 : $"{reference}：使用原始漫反射近似；未模拟染色、法线和游戏材质着色器。");

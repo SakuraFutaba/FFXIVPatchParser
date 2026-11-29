@@ -1,0 +1,12 @@
+{
+  "sheet": "TextCommand",
+  "schemaHash": "BA0EF2928928036519FC05F195AF9A77FFC69412080E1410FDF6A5C880B6E0FF",
+  "defaultColumn": "Command",
+  "definitions": [
+    { "index": 5, "name": "Command" },
+    { "index": 6, "name": "ShortCommand" },
+    { "index": 7, "name": "Description" },
+    { "index": 8, "name": "Alias" },
+    { "index": 9, "name": "ShortAlias" }
+  ]
+}

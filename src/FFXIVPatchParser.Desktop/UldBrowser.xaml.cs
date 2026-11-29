@@ -88,6 +88,8 @@ public partial class UldBrowser : UserControl
         AssetInfo.Text = PartInfo.Text = RenderInfo.Text = "";
         Status.Text = value == null ? "请在设置中连接游戏目录。" : "";
         UldPath.ItemsSource = null;
+        UldDirectoryList.ItemsSource = null;
+        UldSearch.Clear();
         Render();
         if (IsVisible) InitializeUld();
     }
@@ -119,6 +121,7 @@ public partial class UldBrowser : UserControl
                 UldPath.Text = selected;
             }
             finally { settingUldPaths = false; }
+            UpdateUldDirectory();
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!token.IsCancellationRequested) Status.Text = "读取已知 ULD 目录失败，仍可输入路径：" + ex.Message; }
@@ -135,6 +138,34 @@ public partial class UldBrowser : UserControl
         UldPath.SelectedIndex = current < 0 ? 0 : (current + delta + UldPath.Items.Count) % UldPath.Items.Count;
     }
 
+    private void FilterUldDirectory(object sender, TextChangedEventArgs e) => UpdateUldDirectory();
+
+    private void UpdateUldDirectory()
+    {
+        if (UldPath?.ItemsSource is not IReadOnlyList<string> paths || UldDirectoryList == null) return;
+        var query = UldSearch.Text.Trim();
+        settingUldPaths = true;
+        try
+        {
+            UldDirectoryList.ItemsSource = query.Length == 0 ? paths :
+                paths.Where(path => path.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            SelectDirectoryPath(requestedUld ?? UldPath.Text);
+        }
+        finally { settingUldPaths = false; }
+    }
+
+    private void SelectDirectoryPath(string path)
+    {
+        UldDirectoryList.SelectedItem = UldDirectoryList.Items.OfType<string>().FirstOrDefault(item =>
+            item.Equals(path, StringComparison.OrdinalIgnoreCase));
+        if (UldDirectoryList.SelectedItem is { } item) UldDirectoryList.ScrollIntoView(item);
+    }
+
+    private async void SelectUldDirectory(object sender, SelectionChangedEventArgs e)
+    {
+        if (!settingUldPaths && UldDirectoryList.SelectedItem is string path) await OpenUldAsync(path);
+    }
+
     private async void UldSelected(object sender, SelectionChangedEventArgs e)
     {
         if (!settingUldPaths && UldPath?.SelectedItem is string path) await OpenUldAsync(path);
@@ -147,7 +178,62 @@ public partial class UldBrowser : UserControl
         await OpenUldAsync(UldPath.Text, retry: true);
     }
 
-    private async Task OpenUldAsync(string path, bool retry = false)
+    internal WorkspaceEditorTabs? Editors { get; set; }
+
+    internal void CloseEditor()
+    {
+        revision++;
+        requestedUld = "";
+        loadingUld = false;
+        file = null;
+        StopTimelinePlayback();
+        UldDirectoryList.SelectedIndex = -1;
+        UldPath.SelectedIndex = -1;
+        UldPath.Text = "";
+        Assets.ItemsSource = Parts.ItemsSource = Layouts.ItemsSource = null;
+        NodeTree.Items.Clear();
+        TimelineTree.Items.Clear();
+        textures.Clear(); baseTextures.Clear(); texturePaths.Clear(); crops.Clear();
+        AssetImage.Source = PartImage.Source = null;
+        Status.Text = "选择 ULD 查看界面布局。";
+        Render();
+    }
+
+    private Task OpenUldAsync(string path, bool retry = false)
+    {
+        if (Editors == null || !IsVisible || stopped || source == null || string.IsNullOrWhiteSpace(path))
+            return ReadUldAsync(path, retry);
+        return Editors.OpenAsync(path, SqPackBrowser.EditorFileName(path), () =>
+        {
+            settingUldPaths = true;
+            try
+            {
+                UldPath.SelectedItem = path;
+                UldPath.Text = path;
+                SelectDirectoryPath(path);
+            }
+            finally { settingUldPaths = false; }
+            return ReadUldAsync(path, retry);
+        }, CaptureEditor, refresh: retry);
+    }
+
+    private Action? CaptureEditor()
+    {
+        if (file == null) return null;
+        var view = (Layout: Layouts.SelectedIndex, Asset: Assets.SelectedIndex, Part: Parts.SelectedIndex,
+            Frame: TimelineFrame.Value, PreviewScroll.HorizontalOffset, PreviewScroll.VerticalOffset);
+        return () =>
+        {
+            Layouts.SelectedIndex = view.Layout;
+            Assets.SelectedIndex = view.Asset;
+            Parts.SelectedIndex = view.Part;
+            TimelineFrame.Value = view.Frame;
+            PreviewScroll.ScrollToHorizontalOffset(view.HorizontalOffset);
+            PreviewScroll.ScrollToVerticalOffset(view.VerticalOffset);
+        };
+    }
+
+    private async Task ReadUldAsync(string path, bool retry = false)
     {
         if (!IsVisible || stopped) return;
         if (source is not { } game) { Status.Text = "请先连接游戏目录。"; return; }

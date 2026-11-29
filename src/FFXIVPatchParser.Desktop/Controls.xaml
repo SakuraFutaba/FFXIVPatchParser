@@ -7,32 +7,83 @@
   <SolidColorBrush x:Key="ControlSelection" Color="#E6F0FF"/>
   <SolidColorBrush x:Key="ControlSelectionInk" Color="#17366C"/>
   <SolidColorBrush x:Key="ControlTrack" Color="#E1E7EF"/>
+  <Thickness x:Key="BrowserToolbarGap">0,0,0,4</Thickness>
+
+  <Style x:Key="WorkspaceCommandButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Width" Value="28"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Padding" Value="6"/>
+    <Setter Property="Margin" Value="0,0,4,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource ShellText}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ShellHover}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ShellBorder}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Surface" Property="Background" Value="Transparent"/>
+              <Setter TargetName="Surface" Property="Opacity" Value="0.35"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
   <Style x:Key="ControlFocusVisual">
     <Setter Property="Control.Template" Value="{x:Null}"/>
   </Style>
 
   <Style x:Key="WorkspacePageTab" TargetType="RadioButton">
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-    <Setter Property="Padding" Value="12,5"/>
+    <Setter Property="FontFamily" Value="{DynamicResource WorkbenchTabFont}"/>
+    <Setter Property="Language" Value="zh-CN"/>
+    <Setter Property="Foreground" Value="{DynamicResource ShellMuted}"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Padding" Value="8,0"/>
+    <Setter Property="Margin" Value="0,0,2,0"/>
     <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle">
+      <Setter.Value>
+        <Style>
+          <Setter Property="Control.Template">
+            <Setter.Value>
+              <ControlTemplate><Border Margin="1" BorderThickness="1" CornerRadius="4" BorderBrush="{DynamicResource Accent}"/></ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="Tab" BorderThickness="0,0,0,2" BorderBrush="Transparent" Background="Transparent"
-                  CornerRadius="4,4,0,0" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
+          <Grid>
+            <Border x:Name="Tab" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <Border x:Name="ActiveLine" Height="2" Margin="8,0,8,1" VerticalAlignment="Bottom" CornerRadius="1"
+                    Background="{DynamicResource Accent}" Visibility="Collapsed" IsHitTestVisible="False"/>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Tab" Property="Background" Value="{StaticResource ControlHover}"/>
+              <Setter TargetName="Tab" Property="Background" Value="{DynamicResource ShellHover}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Tab" Property="Background" Value="{DynamicResource ShellBorder}"/>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-              <Setter Property="FontWeight" Value="SemiBold"/>
-            </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="Tab" Property="Background" Value="{StaticResource ControlPressed}"/>
+              <Setter TargetName="ActiveLine" Property="Visibility" Value="Visible"/>
+              <Setter Property="Foreground" Value="{DynamicResource ShellText}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -100,7 +151,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ScrollBar">
-          <Grid Background="Transparent">
+          <Grid x:Name="Surface" Background="Transparent" Opacity="0" IsHitTestVisible="False">
             <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
               <Track.Resources>
                 <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">40</sys:Double>
@@ -116,6 +167,32 @@
             </Track>
           </Grid>
           <ControlTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}}" Value="True">
+              <Setter TargetName="Surface" Property="IsHitTestVisible" Value="True"/>
+            </DataTrigger>
+            <Trigger Property="IsMouseCaptureWithin" Value="True">
+              <Setter TargetName="Surface" Property="IsHitTestVisible" Value="True"/>
+            </Trigger>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ScrollViewer}}, FallbackValue=False}" Value="False"/>
+                <Condition Binding="{Binding IsMouseCaptureWithin, RelativeSource={RelativeSource Self}}" Value="False"/>
+              </MultiDataTrigger.Conditions>
+              <MultiDataTrigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.8"/>
+                  </Storyboard>
+                </BeginStoryboard>
+              </MultiDataTrigger.EnterActions>
+              <MultiDataTrigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Surface" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1"/>
+                  </Storyboard>
+                </BeginStoryboard>
+              </MultiDataTrigger.ExitActions>
+            </MultiDataTrigger>
             <Trigger Property="Orientation" Value="Horizontal">
               <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
               <Setter TargetName="Decrease" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}"/>
@@ -554,13 +631,16 @@
   </Style>
 
   <Style TargetType="ToolTip">
-    <Setter Property="Background" Value="{DynamicResource ShellBase}"/>
+    <Setter Property="Background" Value="{DynamicResource WorkspaceSurface}"/>
     <Setter Property="Foreground" Value="{DynamicResource ShellText}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource ShellBorder}"/>
+    <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Padding" Value="8,5"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToolTip">
-          <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
             <ContentPresenter/>
           </Border>
         </ControlTemplate>

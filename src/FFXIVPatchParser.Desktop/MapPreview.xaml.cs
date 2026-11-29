@@ -51,11 +51,22 @@ public partial class MapPreview : UserControl
         MapBrowserPanel.Visibility = MapBrowserDivider.Visibility = visibility;
         MapBrowserColumn.MinWidth = visible ? 215 : 0;
         MapBrowserColumn.Width = visible ? mapBrowserWidth : new(0);
-        MapDividerColumn.Width = new(visible ? 8 : 0);
+        MapDividerColumn.Width = new(visible ? 4 : 0);
         if (visible) StartCatalogue();
     }
 
     internal Task OpenMapFileAsync(NamedMapEntry entry, bool mapImage)
+    {
+        if (Editors == null) return ReadMapFileAsync(entry, mapImage);
+        var key = $"{entry.TerritoryId}/{entry.MapId}/{entry.ScenePath}";
+        return Editors.OpenAsync(key, entry.Name, () => ReadMapFileAsync(entry, mapImage), () =>
+        {
+            mapImage = ImageMode.IsChecked == true;
+            return mapImage ? MapImage.CaptureView() : null;
+        }, location: entry.ScenePath);
+    }
+
+    private Task ReadMapFileAsync(NamedMapEntry entry, bool mapImage)
     {
         var changed = selectedMap != entry;
         if (changed)
@@ -185,7 +196,7 @@ public partial class MapPreview : UserControl
             if (selectedMap != null) MapList.SelectedItem = rows.FirstOrDefault(map => CameraMapKey(map) == CameraMapKey(selectedMap));
         }
         finally { updatingList = false; }
-        MapCount.Text = $"{rows.Count:N0} / {maps.Count:N0} 个区域";
+        MapCount.Text = rows.Count == 0 ? "没有匹配的地图。" : "";
     }
 
     private static bool Matches(NamedMapEntry entry, string query) => entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
@@ -195,14 +206,24 @@ public partial class MapPreview : UserControl
         || entry.IntendedUse.Contains(query, StringComparison.OrdinalIgnoreCase)
         || (uint.TryParse(query, out var id) && (entry.TerritoryId == id || entry.MapId == id));
 
+    internal WorkspaceEditorTabs? Editors { get; set; }
+
+    internal void CloseEditor()
+    {
+        previewRequest?.Cancel();
+        selectedMap = null;
+        MapList.SelectedIndex = -1;
+        MapName.Text = "区域信息";
+        MapSummary.ItemsSource = MapFields.ItemsSource = null;
+        MapContentLink.Visibility = StartPositionControls.Visibility = Visibility.Collapsed;
+        ImageMode.IsEnabled = false;
+        ClearPreview();
+    }
+
     private void SelectMap(object sender, SelectionChangedEventArgs e)
     {
         if (updatingList || MapList.SelectedItem is not NamedMapEntry entry || selectedMap == entry) return;
-        selectedMap = entry;
-        ShowMapInfo(entry);
-        ImageMode.IsEnabled = entry.MapTexturePath != null;
-        if (!ImageMode.IsEnabled && ImageMode.IsChecked == true) SceneMode.IsChecked = true;
-        else StartPreview();
+        _ = OpenMapFileAsync(entry, ImageMode.IsChecked == true);
     }
 
     private void ShowMapInfo(NamedMapEntry entry)
@@ -277,11 +298,10 @@ public partial class MapPreview : UserControl
         MapImage.SetImage(null);
         EmptyScene.Visibility = Visibility.Visible;
         EmptyScene.Text = "选择一个区域查看 3D 场景";
-        CameraHelp.Visibility = Visibility.Collapsed;
         ResetCameraButton.IsEnabled = ResetNearCameraButton.IsEnabled = false;
         CopyCurrentPositionButton.IsEnabled = false;
         MapStatus.Text = "";
-        MapStatus.ToolTip = null;
+        MapName.ToolTip = null;
         CancelButton.Visibility = RetryButton.Visibility = Visibility.Collapsed;
     }
 

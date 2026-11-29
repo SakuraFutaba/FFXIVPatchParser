@@ -22,6 +22,7 @@ public partial class ModelPreview : UserControl
     private bool usePlayerPose;
     private AnimationChoiceItem[]? actions;
     private string? requestedActionPath;
+    private int actionRequestVersion;
     private PreviewScene? scene;
     private readonly List<(MeshGeometry3D Source, MeshGeometry3D Solid)> animatedHairInteriors = [];
     private readonly PreviewCameraController camera;
@@ -29,9 +30,22 @@ public partial class ModelPreview : UserControl
     public ModelPreview()
     {
         InitializeComponent();
+        CatalogueOptionsPopup.PlacementTarget = CatalogueOptions;
         InitializeCharacterLayout();
         SetSourceStatus();
         camera = new(ModelSurface, ModelViewport, ViewCamera, 0.4, 0.2, modelProjection: true);
+    }
+
+    private GridLength inspectorWidth = new(208);
+
+    private void SetInspectorVisible(bool visible)
+    {
+        if ((Inspector.Visibility == Visibility.Visible) == visible) return;
+        if (!visible) inspectorWidth = InspectorColumn.Width;
+        InspectorColumn.MinWidth = visible ? 160 : 0;
+        InspectorColumn.Width = visible ? inspectorWidth : new(0);
+        InspectorDividerColumn.Width = new(visible ? 4 : 0);
+        InspectorDivider.Visibility = Inspector.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public bool ShowBrowser
@@ -97,7 +111,7 @@ public partial class ModelPreview : UserControl
         ModelPath.IsEnabled = MaterialVariant.IsEnabled = ScanAllModels.IsEnabled = source is not null;
         UpdateLoadButton();
         NpcNamesButton.IsEnabled = source is not null;
-        BrowserStatus.Text = source is null ? "请选择游戏目录" : "尚未读取";
+        SetCatalogueNotice(source is null ? "请在设置中连接游戏目录。" : "");
         EmptyViewport.Text = EmptyMessage;
         SetModelStatus("");
     }
@@ -109,6 +123,7 @@ public partial class ModelPreview : UserControl
 
     private void CancelWork()
     {
+        SetModelStatus("");
         ClearCreatorOptions();
         _ = SetLobbyStageAsync(0);
         ResetItemEffects();
@@ -139,6 +154,50 @@ public partial class ModelPreview : UserControl
         else StartCatalogueIfVisible();
     }
 
+    internal WorkspaceEditorTabs? Editors { get; set; }
+
+    internal void CloseEditor()
+    {
+        namedSelection?.Cancel();
+        loadCancellation?.Cancel();
+        loadCancellation = null;
+        ModelPath.Clear();
+        ClearScene();
+        if (CharacterPreviewOnly)
+        {
+            NpcAppearanceChoice.SelectedItem = null;
+            NpcAppearanceStatus.Text = "";
+            SynchronizeCharacterRace(null);
+        }
+        EmptyViewport.Text = EmptyMessage;
+    }
+
+    internal Action? CaptureEditor()
+    {
+        if (scene == null) return null;
+        var view = camera.CaptureView();
+        var material = MaterialChoice.SelectedIndex;
+        var texture = TextureChoice.SelectedIndex;
+        var textured = UseTextures.IsChecked;
+        var filter = ActionFilter.Text;
+        var action = loadedAction?.Path;
+        var slot = (PlaybackSlot.SelectedItem as GameAnimationSlot)?.Index;
+        var started = playbackClip != null;
+        var position = PlaybackPosition.Value;
+        var running = playbackTime.IsRunning || resumePlaybackOnShow;
+        var loop = loopPlayback;
+        return () =>
+        {
+            if (scene == null) return;
+            UseTextures.IsChecked = textured;
+            if (material >= 0 && material < MaterialChoice.Items.Count) MaterialChoice.SelectedIndex = material;
+            if (texture >= 0 && texture < TextureChoice.Items.Count) TextureChoice.SelectedIndex = texture;
+            ActionFilter.Text = filter;
+            camera.RestoreView(view);
+            if (action != null) _ = OpenAnimation(action, slot, loop: loop, position: position, running: running, start: started);
+        };
+    }
+
     internal void CancelFileOpen() => loadCancellation?.Cancel();
     internal bool IsPreviewingPath(string path) => scene?.Path == path;
 
@@ -146,7 +205,19 @@ public partial class ModelPreview : UserControl
     {
         if (catalogueMode == ModelCatalogueMode.Character) await SelectCatalogueMode(ModelCatalogueMode.ResourceType);
         MaterialVariant.Text = "1";
-        await OpenAsync(path);
+        await OpenPathEditorAsync(path);
+    }
+
+    internal Task OpenPathEditorAsync(string path)
+    {
+        path = path.Trim().Replace('\\', '/').TrimStart('/');
+        if (Editors == null || source == null || path.Length == 0) return OpenAsync(path);
+        var variant = MaterialVariant.Text;
+        return Editors.OpenAsync(path, SqPackBrowser.EditorFileName(path), () =>
+        {
+            MaterialVariant.Text = variant;
+            return OpenAsync(path);
+        }, CaptureEditor, refresh: Editors.IsCurrent(path));
     }
 
     public Task OpenAsync(string path) => OpenAsync(path, startIdle: true, imcMask: null);
@@ -181,7 +252,6 @@ public partial class ModelPreview : UserControl
         loadCancellation = cancellation;
         var token = cancellation.Token;
         var modelPath = ModelPath.Text;
-        SetModelStatus("正在读取模型…");
         EmptyViewport.Text = "正在读取模型…";
         try
         {
@@ -247,7 +317,7 @@ public partial class ModelPreview : UserControl
         selectedNamedModel is { ModelType: 2 } entry &&
         string.Equals(ModelPath.Text.Trim(), entry.Path, StringComparison.OrdinalIgnoreCase) &&
         ModelTree.SelectedItem is PathTreeNode selected && Equals(selected.Payload, entry)
-            ? OpenNamedModel(entry, selected) : OpenAsync(ModelPath.Text);
+            ? OpenNamedModel(entry, selected) : OpenPathEditorAsync(ModelPath.Text);
 
     private async void ModelSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
@@ -259,7 +329,30 @@ public partial class ModelPreview : UserControl
     private WeakReference<PreviewScene>? displayedCatalogueScene;
     private bool restoreCataloguePreview;
 
-    private async Task OpenCatalogueNode(PathTreeNode node)
+    private Task OpenCatalogueNode(PathTreeNode node)
+    {
+        if (Editors == null || node.Payload == null) return ReadCatalogueNode(node);
+        var mode = catalogueMode;
+        var key = node.FullPath;
+        return Editors.OpenAsync(key, node.Label, async () =>
+        {
+            await SelectCatalogueMode(mode, restoreSelection: false);
+            if (!Editors.IsCurrent(key)) return;
+            if (!PathTreeView.IsCurrentSelection(ModelTree, node)) PathTreeView.RevealFile(ModelTree, key, node.Payload);
+            await ReadCatalogueNode(node);
+        }, CaptureEditor, location: node.Payload switch
+        {
+            SqPackModelLocation model => model.Path,
+            GameCharacterPartOption part => part.Path,
+            NamedModelEntry named => named.Path,
+            _ => key
+        });
+    }
+
+    private bool IsCurrentCatalogueNode(PathTreeNode node) =>
+        Editors?.IsCurrent(node.FullPath) ?? PathTreeView.IsCurrentSelection(ModelTree, node);
+
+    private async Task ReadCatalogueNode(PathTreeNode node)
     {
         if (node.Payload == null || scene != null && Equals(displayedCataloguePayload, node.Payload) &&
             displayedCatalogueScene?.TryGetTarget(out var previous) == true && ReferenceEquals(previous, scene)) return;
@@ -269,7 +362,7 @@ public partial class ModelPreview : UserControl
             case GameCharacterPartOption option: await OpenItemModel(option, node); break;
             case NamedModelEntry named: await OpenNamedModel(named, node); break;
         }
-        if (scene != null && PathTreeView.IsCurrentSelection(ModelTree, node))
+        if (scene != null && IsCurrentCatalogueNode(node))
         {
             displayedCataloguePayload = node.Payload;
             displayedCatalogueScene = new(scene);
@@ -302,10 +395,11 @@ public partial class ModelPreview : UserControl
     private async Task ReadCatalogueAsync(LocalGameSource game, Task previous, CancellationTokenSource cancellation, bool refresh)
     {
         var token = cancellation.Token;
-        BrowserStatus.Text = "正在读取模型关联表…";
+        ModelTree.ToolTip = null;
+        SetCatalogueNotice("正在读取模型关联表…");
         var progress = new Progress<string>(message =>
         {
-            if (scanCancellation == cancellation && !token.IsCancellationRequested) BrowserStatus.Text = message;
+            if (scanCancellation == cancellation && !token.IsCancellationRequested) SetCatalogueNotice(message);
         });
         try
         {
@@ -333,11 +427,11 @@ public partial class ModelPreview : UserControl
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             if (scanCancellation == cancellation && ReferenceEquals(source, game) && catalogueMode != ModelCatalogueMode.Character)
-                BrowserStatus.Text = "已取消读取";
+                SetCatalogueNotice("已取消读取");
         }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested && catalogueMode != ModelCatalogueMode.Character) BrowserStatus.Text = $"读取模型目录失败 · {ex.Message}";
+            if (!token.IsCancellationRequested && catalogueMode != ModelCatalogueMode.Character) SetCatalogueNotice($"读取模型目录失败 · {ex.Message}");
         }
         finally
         {
@@ -381,8 +475,7 @@ public partial class ModelPreview : UserControl
             }
             var tree = cached.Nodes;
             PathTreeView.SetItems(ModelTree, tree, query, compactDirectories: mode == ModelCatalogueMode.ResourceType);
-            var count = tree.Sum(node => node.LeafCount);
-            BrowserStatus.Text = string.IsNullOrWhiteSpace(query) ? $"共 {count:N0} 个模型条目" : $"匹配 {count:N0} 个模型条目";
+            SetCatalogueNotice(tree.Count != 0 ? "" : "没有匹配的模型。");
             if (restoreCataloguePreview && IsVisible && ShowBrowser)
             {
                 restoreCataloguePreview = false;
@@ -392,7 +485,7 @@ public partial class ModelPreview : UserControl
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested) BrowserStatus.Text = $"筛选模型失败 · {ex.Message}";
+            if (!token.IsCancellationRequested) SetCatalogueNotice($"筛选模型失败 · {ex.Message}");
         }
         finally
         {
@@ -440,8 +533,10 @@ public partial class ModelPreview : UserControl
         ModelSurface.Cursor = Cursors.Arrow;
         ModelVisual.Content = null;
         ResetButton.IsEnabled = UseTextures.IsEnabled = false;
-        Inspector.Visibility = keepAppearanceControls ? Inspector.Visibility : Visibility.Collapsed;
-        CameraHelp.Visibility = Visibility.Collapsed;
+        if (!keepAppearanceControls) SetInspectorVisible(false);
+        ModelGeometryInfo.Text = "";
+        ModelGeometryInfo.ToolTip = null;
+        SetModelStatus("");
         EmptyViewport.Visibility = Visibility.Visible;
         MaterialChoice.ItemsSource = null;
         ClearMaterialShader();
@@ -483,22 +578,21 @@ public partial class ModelPreview : UserControl
         BoneList.Visibility = preview.BoneNames.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         BoneNames.Text = string.Join(Environment.NewLine, preview.BoneNames);
         AnimationStatus.Text = $"{preview.BoneNames.Count:N0} 个模型骨骼 · 可选择与当前基础骨架匹配的 PAP 动作";
-        SetModelStatus($"LOD 0 · {preview.Meshes.Count:N0} 个网格 · {preview.Vertices:N0} 个顶点 · {preview.Triangles:N0} 个三角面");
-        if (preview.Warnings.Count != 0)
-            ModelInfo.ToolTip = ModelInfo.Text + Environment.NewLine + string.Join(Environment.NewLine, preview.Warnings);
+        ModelGeometryInfo.Text = $"LOD 0 · {preview.Meshes.Count:N0} 个网格 · {preview.Vertices:N0} 个顶点 · {preview.Triangles:N0} 个三角面";
+        ModelGeometryInfo.ToolTip = preview.Warnings.Count == 0 ? null : string.Join(Environment.NewLine, preview.Warnings);
 
         if (frameCamera)
         {
             var bounds = Rect3D.Empty;
             foreach (var mesh in preview.Meshes) bounds.Union(mesh.Geometry.Bounds);
             bounds = ModelVisual.Transform.TransformBounds(bounds);
-            camera.SetBounds(bounds, bounds, preview.Path.StartsWith("character:", StringComparison.Ordinal));
+            camera.SetBounds(bounds, bounds, UsesSkeletonOrigin(preview.Path));
         }
         // 两套装配都选中「全部材质」时，WPF 可能不触发 SelectionChanged。
         RenderScene();
         if (preview.Path.StartsWith("character:", StringComparison.Ordinal) && source is { } game)
             BeginEquippedItemEffects(game, preview.SourceModel.EquippedItemEffects);
-        Inspector.Visibility = CameraHelp.Visibility = Visibility.Visible;
+        SetInspectorVisible(true);
         EmptyViewport.Visibility = Visibility.Collapsed;
         ResetButton.IsEnabled = true;
         ModelSurface.Cursor = Cursors.SizeAll;
@@ -508,9 +602,15 @@ public partial class ModelPreview : UserControl
 
     private void SetModelStatus(string message, bool error = false)
     {
-        ModelInfo.Text = message;
-        ModelInfo.ToolTip = message;
-        ModelInfo.Foreground = error ? Brushes.Firebrick : (Brush)FindResource("Muted");
+        ModelInfo.Text = error ? message : "";
+        ModelNotice.Visibility = error && message.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (!error && message.Length != 0) MainWindow.Notify(this, message);
+    }
+
+    private void SetCatalogueNotice(string message)
+    {
+        BrowserStatus.Text = message;
+        BrowserStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ChangeDisplay(object sender, RoutedEventArgs e) => RenderScene();
@@ -661,7 +761,8 @@ public partial class ModelPreview : UserControl
             actions = choices;
             ActionFilter.IsEnabled = actions.Length > 0;
             ApplyActionFilter();
-            if (!suppressInitialAction && requestedActionPath is null && string.IsNullOrWhiteSpace(ActionPath.Text) && actions.Length > 0)
+            if (!suppressInitialAction && !IsCreatureModel(preview.Path) && requestedActionPath is null &&
+                string.IsNullOrWhiteSpace(ActionPath.Text) && actions.Length > 0)
                 ActionChoice.SelectedItem = actions.FirstOrDefault(item => item.Path == defaultPath);
             if (actions.Length > 0)
             {
@@ -730,7 +831,7 @@ public partial class ModelPreview : UserControl
             var previousAction = requestedActionPath;
             var jump = await Task.Run(() => game.FindModelJumpAnimation(preview.Path));
             if (source != game || !ReferenceEquals(scene, preview) || !IsVisible || requestedActionPath != previousAction) return;
-            if (jump is { } action) await OpenAnimation(action.Path, action.Slot);
+            if (jump is { } action) await OpenAnimation(action.Path, action.Slot, loop: false);
             else PlaybackStatus.Text = "此模型没有可预览的跳跃动作。";
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or ObjectDisposedException)
@@ -740,9 +841,11 @@ public partial class ModelPreview : UserControl
         finally { lookingUpJump = false; }
     }
 
-    private async Task OpenAnimation(string path, int? jumpSlot = null, bool frameIdle = false)
+    private async Task OpenAnimation(string path, int? slotIndex = null, bool frameIdle = false, bool loop = true,
+        double position = 0, bool running = true, bool start = true)
     {
         if (source is not { } game || scene is null) return;
+        actionRequestVersion++;
         actionReadCancellation?.Cancel();
         ActionPath.Text = path.Trim().Replace('\\', '/').TrimStart('/');
         var actionPath = ActionPath.Text;
@@ -771,13 +874,13 @@ public partial class ModelPreview : UserControl
                 PlaybackSlot.ItemsSource = action.Slots;
                 PlaybackSlotPicker.Visibility = action.Slots.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
                 PreviousPlaybackSlot.IsEnabled = NextPlaybackSlot.IsEnabled = action.Slots.Count > 1;
-                PlaybackSlot.SelectedItem = (jumpSlot.HasValue ? action.Slots.FirstOrDefault(slot => slot.Index == jumpSlot.Value) : null)
-                    ?? action.Slots.FirstOrDefault(slot => slot.Name == "cbnm_id0")
+                PlaybackSlot.SelectedItem = slotIndex is { } index ? action.Slots.FirstOrDefault(slot => slot.Index == index)
+                    : action.Slots.FirstOrDefault(slot => slot.Name == "cbnm_id0")
                     ?? action.Slots.FirstOrDefault(slot => slot.Name == "cbbm_id0") ?? action.Slots.FirstOrDefault();
             }
             finally { settingPlaybackSlots = false; }
             UpdatePlaybackControls();
-            await StartPlaybackAsync(loop: !jumpSlot.HasValue, frameIdle: frameIdle);
+            if (start) await StartPlaybackAsync(position, running, loop, frameIdle);
             var description = await Task.Run(() => game.DescribeAnimation(action.Path, action.Slots, token), token);
             token.ThrowIfCancellationRequested();
             ActionRelations.Show(description);
@@ -823,6 +926,15 @@ public partial class ModelPreview : UserControl
         ActionRelations.Clear();
     }
 
+    private static bool UsesSkeletonOrigin(string path) =>
+        path.StartsWith("character:", StringComparison.Ordinal) || IsDemiHumanModel(path);
+
+    private static bool IsDemiHumanModel(string path) =>
+        path.StartsWith("chara/demihuman/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCreatureModel(string path) => IsDemiHumanModel(path) ||
+        path.StartsWith("chara/monster/", StringComparison.OrdinalIgnoreCase);
+
     private static PreviewScene BuildScene(GameModelPreview preview, CancellationToken token, PreviewScene? frameOf = null)
     {
         var center = frameOf?.Center ?? default;
@@ -838,8 +950,8 @@ public partial class ModelPreview : UserControl
             var size = new Vector3D(bounds.SizeX, bounds.SizeY, bounds.SizeZ);
             if (bounds.IsEmpty || size.Length <= 0) throw new InvalidDataException("模型网格没有可显示的范围。");
             center = new Point3D(bounds.X, bounds.Y, bounds.Z) + size / 2;
-            // 角色的装配原点保持在环绕轴上，单侧装备不能改变横向的旋转中心。
-            if (preview.Path.StartsWith("character:", StringComparison.Ordinal)) center = new Point3D(0, center.Y, 0);
+            // X、Z 保留骨架装配原点，Y 取模型高度中点。
+            if (UsesSkeletonOrigin(preview.Path)) center = new Point3D(0, center.Y, 0);
             scale = 2 / size.Length;
         }
         var meshes = new List<PreviewMesh>(preview.Meshes.Count);
@@ -856,7 +968,11 @@ public partial class ModelPreview : UserControl
             Int32Collection? solidHairIndices = null;
             if (GetClippingMaterial(mesh, preview) is { SurfaceTexture: { } surface } material)
             {
-                (mesh, sources) = PreviewAlphaGeometry.ClipAnimated(mesh, surface, PreviewSurfaceMaterial.CutoffByte(material), token, material.ShaderPackage == "hair.shpk");
+                // 旧角色材质也能把发片与睫毛打进同一张透明图；裁切网格要保留细小覆盖区域。
+                var preserveStrands = material.ShaderPackage == "hair.shpk" ||
+                    (material.ShaderPackage == "characterlegacy.shpk" && material.AlphaMode == GameMaterialAlphaMode.Blend);
+                (mesh, sources) = PreviewAlphaGeometry.ClipAnimated(mesh, surface, PreviewSurfaceMaterial.CutoffByte(material), token,
+                    preserveStrands: preserveStrands, useRectangularMask: IsDemiHumanModel(preview.Path));
                 if (preview.Path.StartsWith("character:", StringComparison.Ordinal) &&
                     material.Path?.Contains("/obj/hair/", StringComparison.Ordinal) == true && material.AlphaMode == GameMaterialAlphaMode.Mask)
                 {
@@ -866,7 +982,7 @@ public partial class ModelPreview : UserControl
                     solidHairIndices = new(solid.Indices);
                     solidHairIndices.Freeze();
                 }
-                if (material.ShaderPackage == "hair.shpk" && sourceMesh.Normals.Length == sourceMesh.Positions.Length)
+                if (sourceMesh.Normals.Length == sourceMesh.Positions.Length)
                     mesh = mesh with { Normals = sources.Select(vertex => vertex.Position(sourceMesh.Normals)).ToArray() };
             }
             var positions = new Point3DCollection(mesh.Positions.Length);

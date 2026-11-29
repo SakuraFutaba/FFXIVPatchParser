@@ -68,7 +68,7 @@
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider"><Grid Background="Transparent" VerticalAlignment="Center"><Border Height="3" Background="{DynamicResource ShellTrack}" CornerRadius="2"/><Track x:Name="PART_Track"><Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate><Border Height="3" Background="{DynamicResource ShellAccent}" CornerRadius="2"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton><Track.Thumb><Thumb Width="10" Height="10"><Thumb.Template><ControlTemplate><Ellipse Fill="{DynamicResource ShellAccent}"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb><Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton></Track></Grid></ControlTemplate></Setter.Value></Setter>
   </Style>
  </UserControl.Resources>
- <Grid x:Name="PlayerSurface" Height="74" Background="{DynamicResource ShellBase}">
+ <Grid x:Name="PlayerSurface" Height="66" Background="{DynamicResource ShellBase}">
   <Popup x:Name="QueuePopup" PlacementTarget="{Binding ElementName=PlayerSurface}" Placement="Custom"
          StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" Opened="QueueOpened" Closed="QueueClosed">
     <Border x:Name="QueuePanel" Width="760" Height="320" Background="{DynamicResource ShellRaised}" BorderBrush="{DynamicResource ShellBorder}" BorderThickness="1" CornerRadius="8" Padding="16,12" PreviewKeyDown="PlayerKeyDown">
@@ -87,7 +87,7 @@
      </DockPanel>
     </Border>
   </Popup>
-    <Grid Height="74" Margin="16,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="180"/><ColumnDefinition Width="4*" MinWidth="220"/><ColumnDefinition Width="3*" MinWidth="180"/></Grid.ColumnDefinitions>
+    <Grid Margin="16,0,16,8"><Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="180"/><ColumnDefinition Width="4*" MinWidth="220"/><ColumnDefinition Width="3*" MinWidth="180"/></Grid.ColumnDefinitions>
      <Button x:Name="OpenAudioPageButton" Margin="0,0,16,0" Background="Transparent" Cursor="Hand"
              Height="54" VerticalAlignment="Center" Click="OpenAudioPage" ToolTip="打开 SqPack 音频" AutomationProperties.Name="打开 SqPack 音频">
       <Button.Template>
@@ -103,7 +103,7 @@
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,4,0"><TextBlock x:Name="TrackTitle" Text="音乐播放器" Foreground="{DynamicResource ShellText}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="TrackSubtitle" Text="选择一首音乐开始播放" Foreground="{DynamicResource ShellMuted}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/></StackPanel>
      </Grid>
      </Button>
-     <Grid Grid.Column="1" Margin="8,6"><Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="24"/></Grid.RowDefinitions>
+     <Grid Grid.Column="1" Margin="8,4,8,0" VerticalAlignment="Center"><Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="20"/></Grid.RowDefinitions>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
        <ToggleButton x:Name="Shuffle" Style="{StaticResource MusicToggle}" Click="ShuffleChanged" ToolTip="随机播放已关闭" AutomationProperties.Name="随机播放已关闭"><Path Style="{StaticResource MusicLineIcon}" Data="{StaticResource MusicShuffle}"/></ToggleButton>
        <Button Style="{StaticResource MusicIcon}" Click="Previous" ToolTip="上一首" AutomationProperties.Name="上一首"><Path Style="{StaticResource MusicPath}" Data="M3.3 1a.7.7 0 0 1 .7.7v5.15l9.95-5.744a.7.7 0 0 1 1.05.606v12.575a.7.7 0 0 1-1.05.607L4 9.149V14.3a.7.7 0 0 1-.7.7H1.7a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7z"/></Button>
@@ -140,10 +140,10 @@
        <Path Style="{StaticResource MusicLineIcon}" Data="{StaticResource MusicList}"/>
       </ToggleButton>
      </StackPanel>
-     <TextBlock Grid.Column="2" x:Name="FavoriteFeedback" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                FontSize="11" Margin="0,0,2,3" Foreground="{DynamicResource ShellAccent}" IsHitTestVisible="False"
-                AutomationProperties.LiveSetting="Polite"/>
     </Grid>
+    <TextBlock x:Name="FavoriteFeedback" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+               FontSize="11" Margin="0,0,18,3" Foreground="{DynamicResource ShellAccent}" IsHitTestVisible="False"
+               AutomationProperties.LiveSetting="Polite"/>
   <local:AudioPreview x:Name="Playback" ShowBrowser="False" Visibility="Collapsed"/>
  </Grid>
 </UserControl>

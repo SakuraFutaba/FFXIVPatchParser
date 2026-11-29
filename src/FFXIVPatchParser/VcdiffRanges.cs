@@ -48,7 +48,7 @@ internal static class VcdiffRanges
             length -= count;
         }
     }
-    internal static IReadOnlyList<Range> Read(Stream stream, CancellationToken token, long? expectedTargetLength = null, int maxInstructionBytes = 256 * 1024 * 1024)
+    internal static IReadOnlyList<Range> Read(Stream stream, CancellationToken token, long? expectedTargetLength = null, int maxInstructionBytes = 256 * 1024 * 1024, bool ignoreSourceCopies = false)
     {
         using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, true);
         if (!reader.ReadBytes(4).SequenceEqual(new byte[] { 0xd6, 0xc3, 0xc4, 0 })) throw new InvalidDataException("不支持的 VCDIFF 头。");
@@ -122,7 +122,7 @@ internal static class VcdiffRanges
                     if (address < sourceLength && size > sourceLength - address)
                         throw new InvalidDataException("VCDIFF COPY跨越源段边界。");
                     near[nextNear] = address; nextNear = (nextNear + 1) % 4; same[address % same.Length] = address;
-                    changed = !((flags & 1) != 0 && address < sourceLength && sourcePosition + address == targetBase + position);
+                    changed = !((flags & 1) != 0 && address < sourceLength && (ignoreSourceCopies || sourcePosition + address == targetBase + position));
                 }
                 else
                 {

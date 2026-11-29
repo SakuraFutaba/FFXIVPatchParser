@@ -88,7 +88,7 @@ public static class PatchMediaScanner
     }
 
     internal static Dictionary<string, IReadOnlyList<VcdiffRanges.Range>> ReadRanges(LocalGameSource source, LoadedPatch patch,
-        IEnumerable<string> archivePaths, string[] categories, CancellationToken token, IProgress<string>? progress, string? selectedContainer = null, bool verifyContainers = true, List<string>? skippedContainers = null)
+        IEnumerable<string> archivePaths, string[] categories, CancellationToken token, IProgress<string>? progress, string? selectedContainer = null, bool verifyContainers = true, List<string>? skippedContainers = null, bool ignoreSourceCopies = false, bool targetContainerVerified = false)
     {
         token.ThrowIfCancellationRequested();
         var resources = patch.Resources.Where(resource => categories.Contains(resource.Category) && resource.Path.StartsWith(SqPackPrefix, StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -97,7 +97,7 @@ public static class PatchMediaScanner
         var ranges = new Dictionary<string, IReadOnlyList<VcdiffRanges.Range>>(StringComparer.OrdinalIgnoreCase);
         if (containers.Length == 0) return ranges;
         // 快速路径依赖 index 的目录哈希；缺少对应目标摘要的容器交给手动完整扫描。
-        if (!verifyContainers)
+        if (!verifyContainers && !targetContainerVerified)
         {
             containers = containers.Where(resource =>
             {
@@ -134,7 +134,7 @@ public static class PatchMediaScanner
                     ?? throw new FileNotFoundException("找不到差分：" + resource.Entry);
                 progress?.Report("分析写入区间：" + relative);
                 using var delta = ReadDelta(entry, resource.DeltaMd5, token);
-                ranges.Add(relative, VcdiffRanges.Read(delta, token, length));
+                ranges.Add(relative, VcdiffRanges.Read(delta, token, length, ignoreSourceCopies: ignoreSourceCopies));
             }
         }
         finally { foreach (var archive in archives) archive.Dispose(); }

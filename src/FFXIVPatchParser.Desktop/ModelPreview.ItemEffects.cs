@@ -96,14 +96,15 @@ public partial class ModelPreview
             }
             itemEffects = records.ToArray();
             ItemEffectVisual.Content = group;
-            ModelInfo.ToolTip = $"{ModelInfo.ToolTip}\n{string.Join(Environment.NewLine, labels)}";
+            ModelGeometryInfo.ToolTip = string.Join(Environment.NewLine, ModelGeometryInfo.ToolTip as string, string.Join(Environment.NewLine, labels)).TrimStart();
             UpdateItemEffects(this, EventArgs.Empty);
             SetItemEffectVisibility();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested) ModelInfo.ToolTip = $"{ModelInfo.ToolTip}\n无法预览装备光效 · {ex.Message}";
+            if (!token.IsCancellationRequested)
+                ModelGeometryInfo.ToolTip = string.Join(Environment.NewLine, ModelGeometryInfo.ToolTip as string, $"无法预览装备光效 · {ex.Message}").TrimStart();
         }
         finally { if (ReferenceEquals(itemEffectRequest, request)) itemEffectRequest = null; }
     }

@@ -25,6 +25,7 @@ flowchart LR
 | 怎样验证 AVFX 的调度、发射和纹理引用？ | [AVFX 调度与粒子预览](sqpack-media.md#avfx-调度与粒子预览) |
 | `Channeling.File` 怎样定位游戏里的连线特效？ | [Channeling 表与连线特效](sqpack-media.md#channeling-表与连线特效) |
 | EXL、EXH、EXD 各保存什么，Raw 快照怎样保留字段和子行？ | [Excel 表格与 Raw 快照](excel.md) |
+| 如何核对客户端 Opcode 槽位、文本指令和 PE 文件头？ | [Opcode 映射](opcode-map.md) · [文本指令](excel.md#从本地资源核对文本指令) · [PE 文件头](client-runtime.md#pe-文件头) |
 | 新旧表的数据来自哪里，字段关联和行列差异怎样比较？ | [表格 Diff 与关联](table-diff.md) |
 | 如何用中文名字找宠物、坐骑、配饰或 NPC 的模型？ | [模型目录与 NPC 名称](model-catalog.md) |
 | 角色创建菜单、身高范围、五官和彩绘来自哪些资源？ | [角色创建数据与预览](character-creation.md) |

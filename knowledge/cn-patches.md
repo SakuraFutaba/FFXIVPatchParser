@@ -68,6 +68,14 @@ VCDIFF 用旧文件正向构造目标，被删除或覆盖的旧字节可能没�
 
 后续可按文件类型提供结构注释。对 `ffxiv_dx11.exe` 一类 PE 文件，可先标注文件偏移对应的节，只在代码节中尝试反汇编。对于数据节，保留十六进制和结构说明。
 
+## 按解包资源浏览补丁
+
+在「Patch → 文件系统 → SqPack 游戏素材」按路径或哈希查找资源。选中后使用与 SqPack 解包素材相同的预览，`.tex` 打开图像，也可切换到分页 Hex。扫描用补丁的目标索引和 VCDIFF 差分核对被写入的容器范围。清单没有目标索引摘要时，核对目标 DAT 的完整 MD5。标准资源用实际块头和数据长度剔除块尾对齐填充。
+
+缺少旧版时，候选来自 ADD、RUN 或目标内复制写到的资源，排除直接从旧容器复制的范围。提供匹配旧版后，可在已校验的容器和索引内按唯一哈希配对并逐块比较解包内容，排除字节完全相同的资源。仅变更索引及删除资源目前还没有列入。
+
+国服 `0.0.0.30 → 0.0.0.31` 的本地目标样本没有提供匹配的旧版，扫描耗时约 70 秒，列出 464 个写入候选。换用不同磁盘、补丁或本地版本时数量和耗时会变化。抽查前三个资源均可读取解包字节。[候选扫描与确认](../src/FFXIVPatchParser/PatchFileSystemScanner.cs) · [桌面资源视图](../src/FFXIVPatchParser.Desktop/PatchAssetView.xaml.cs)
+
 ## Thaliak 的版本追踪
 
 Thaliak 跟踪国际服、韩服和国服的版本，公开补丁元数据，并支持 Discord 更新通知。仓库 README 记录了 GraphQL，v2 源码另提供 REST 接口和可下载的 SQLite 数据库。v2 的补丁路由能从起始版本查询补丁链，分析服务还会计算应用补丁后文件的 SHA-1、SHA-256 和 MD5。 [项目说明](https://github.com/CrystallineTools/Thaliak) · [补丁链路由](https://github.com/CrystallineTools/Thaliak/blob/main/v2/thaliak-api/src/routes/patches.rs) · [分析服务](https://github.com/CrystallineTools/Thaliak/blob/main/v2/thaliak-analysis/src/main.rs)

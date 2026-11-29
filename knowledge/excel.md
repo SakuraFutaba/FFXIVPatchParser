@@ -67,3 +67,15 @@ CHS 7.58，构建 `2026.11.03.0000.0000`。项目全量导出 7,912 张表，共
 | `GilShopItem` | 16,157 | 10 | 全表单元格和子行 ID 一致 |
 
 复验时按列编号和完整行键对齐这三张表。CSV 的字符串检查以显示文本为准，SeString 字节和浮点位模式可用快照自测复验。导出命令、全量校验及记录方式见 [验证与复现](verification.md)。 [快照验证器](../scripts/Verify-Snapshot.py) · [快照自测](../src/FFXIVPatchParser/SnapshotTests.cs)
+
+## 从本地资源核对文本指令
+
+国服 7.58，构建 `2026.11.03.0000.0000`。在 SqPack 表格的研究表里搜索 `/petsize`，可以找到 `TextCommand` 第 34 行。帮助分开列出了召唤兽名字和尺寸两个参数组，其中包含「烈日巴哈姆特」。同表记录指令本名、简写、地区别名、地区简写和本地化帮助。这个构建有 541 个至少有一种拼写的指令行，其中 2 行含双斜线形式。`TextCommandParam` 另有 608 个非空词条；单凭词条顺序无法确定它属于哪条指令。[读取实现](../src/FFXIVPatchParser/LocalGameSource.CommandResearch.cs) · [TextCommand 定义](../src/FFXIVPatchParser/Definitions/TextCommand.json)
+
+在同一构建的客户端只读数据段搜索完整 ASCII 字符串 `SolBahamutSize`，得到 RVA `0x211D548`，附近还有 `PhoenixSize` 和 `WeaponAutoPutAway`。这些相邻词提供了设置键的线索。完整的双斜线字面量 `//gm` 位于 RVA `0x2199650`。字符串出现只证明客户端携带这个拼写，其注册、权限、参数和运行时行为仍需单独核实。7.15 的固定地址同样需要对应版本的客户端样本才能验证。
+
+### 定位文本指令表的初始化
+
+国服 7.58 同一个程序内有三份以零结尾的 ASCII 字符串 `TextCommand`。在 IDA 的 Strings 视图查找此名，选取与 `TextCommandParam` 交叉引用到同一个函数的那份。本机两份字符串的 RVA 分别为 `0x2199398`、`0x21993B8`，引用点分别为 `0x90F337`、`0x90F3CD`，根据 PE 异常目录，二者均在起点为 `0x90F1E0` 的函数范围内。
+
+在该函数中，RVA `0x90F3B8` 的调用传入列号 5 和 8。目标函数 `0xD9840` 把表名写到对象的 `+0x1E0`，把这两个列号分别写到 `+0x248`、`+0x249`。这三个字段与上游的 `CommandSheetName`、`CommandColumn`、`AliasColumn` 一致，也和国服 EXH 的指令、地区别名列一致。另一处 `0x92D753` 的引用使用行号和列号 7 查询帮助。这些地址均为该构建的 RVA。上游给出的 `EvaluateTextCommand` 调用点签名在此构建命中数为零，跨版本定位应重新核对两条表名引用和列号。[上游 ShellCommandModule](https://github.com/aers/FFXIVClientStructs/blob/a318c0b058f99585f2a4a559dfb7ef7e01bacb92/FFXIVClientStructs/FFXIV/Component/Shell/ShellCommandModule.cs)

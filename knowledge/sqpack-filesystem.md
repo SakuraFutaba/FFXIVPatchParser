@@ -10,11 +10,19 @@ SqPack 的 `.index` 主表保存 64 位键，高 32 位是目录哈希，低 32 
 
 ## 按需读文件
 
+Patch 和 SqPack 的文件系统在标题右侧都有「game 目录」和「SqPack 游戏素材」标签。本地「game 目录」按需展开安装文件，Hex 每页读取 4 KiB，可接收 Opcode 表的文件偏移定位。补丁中的「game 目录」按清单显示有差分的安装文件，保留 VCDIFF 和校验后的容器字节预览。[本地实体目录](../src/FFXIVPatchParser.Desktop/SqPackBrowser.GameFiles.cs) · [Opcode 地址定位](opcode-map.md#表格字段) · [补丁解包资源](cn-patches.md#按解包资源浏览补丁)
+
 打开文件系统只读索引和路径来源需要的少量元数据。文件节点随目录展开创建。选中文件后，用索引位置打开该文件。Standard 容器条目只解压与 Hex 窗口相交的块，模型和纹理交给 Lumina 解包单个文件，上限为 256 MiB。右侧 Hex 偏移从解包数据的开头计数，标题显示的是压缩资源在 `.dat` 中的地址。 [分块读取](../src/FFXIVPatchParser/LocalGameSource.FileSystem.cs) · [文件预览](../src/FFXIVPatchParser.Desktop/SqPackBrowser.FileSystem.cs)
 
 模型和纹理可依据容器条目类型预览，SCD 依据 `SEDBSSCF` 签名。可识别的 EXH／EXD 打开关联的整张表，显示当前表格语言和筛选规则。带路径的场景布局和游戏地图纹理可复用地图预览。其余条目显示 Hex。Patch 的同名页面显示补丁清单中的容器和文件差分，以及 VCDIFF 写入区间和校验结果。 [本地预览分流](../src/FFXIVPatchParser.Desktop/SqPackBrowser.FileSystem.cs) · [补丁 Hex](../src/FFXIVPatchParser.Desktop/HexDiffView.xaml.cs)
 
 文件系统先保留解包得到的 Hex 字节，再尝试专用预览。解包成功而预览失败时，保留这些字节和错误提示，仍可打开其他资源。补上名称可以让程序识别依赖路径的格式及作用。损坏、缺失依赖和解码错误仍需在各自的读取环节处理。
+
+### 安装文件和个人配置
+
+实体目录依据相对路径与文件名显示客户端程序、运行库、版本文件、SqPack 容器、过场动画和客户端个人数据。规则对照国服 V3 补丁清单和国服简中 `2026.11.03.0000.0000` 安装编写。样本 209 个 SqPack 文件、15 个动画目录文件和 7 张标准命名的 PNG 截图均可见。模组数据库、自建备份目录和临时文件被过滤。按路径识别无法鉴别被替换的同名文件。[实体目录规则](../src/FFXIVPatchParser/GameDirectoryLayout.cs) · [国服补丁目录](cn-patches.md#分卷与校验)
+
+本地 `My Games/FINAL FANTASY XIV - A Realm Reborn` 的角色配置和标准命名截图都能在实体目录中打开。PNG 截图复用图像预览的缩放和平移。配置文件在表格中显示已解析字段，可切回 Hex。国服样本的 `ACQ.DAT`、`KEYBIND.DAT` 和 `MACRO.DAT` 分别解析出 272、1,222 和 1,800 个带标签字段。ACQ 是近期私聊联系人记录，尚未核实的字段以原始标签显示。文本配置按分组与键值查看，支持国服样本的尾部零字节。外观与套装沿用已有的 5 版和 110 版解析。其他已识别的二进制配置展示通用文件头。[配置读取实现](../src/FFXIVPatchParser/GameUserConfiguration.cs) · [libxivdat 结构与文件对照](https://docs.rs/libxivdat/latest/libxivdat/) · [官方配置说明](https://na.finalfantasyxiv.com/game_manual/config/)
 
 ### 导出完整文件
 
@@ -25,6 +33,12 @@ SqPack 的 `.index` 主表保存 64 位键，高 32 位是目录哈希，低 32 
 ## 分批补全路径
 
 「路径补全…」显示当前构建的分片统计。支持导入 ResLogger2、每行一个路径的文本，或路径在最后一列的 CSV／TSV。每个候选都与索引分区和物理地址核对。同时有两种哈希时，两者都要吻合。候选对应多个地址时保留为未知。已验证条目按该安装的完整索引摘要保存在 `tmp/file-paths/verified/`，证据包含来源、清单 SHA-256 和定位符。原有媒体扫描范围内也能按相同的容器、偏移和哈希回填名称。 [路径验证与来源记录](../src/FFXIVPatchParser/LocalGameSource.PathCoverage.cs) · [ResLogger2 公开清单](https://rl2.perchbird.dev/Downloads)
+
+### 从客户端静态字符串补全
+
+客户端路径扫描仅读取 `ffxiv_dx11.exe` 的可读、不可执行 PE 初始化数据段。识别 ASCII 和 UTF-16LE 的完整资源路径字面量，逐个交给现有索引验证器。连续排列且各自有终止符的字符串分别处理，编译期合成后仍为一个完整路径的字符串也可提取。运行时拼接、格式化模板和没有索引匹配的字面量不用于命名。
+
+国服简中 `2026.11.03.0000.0000` 实测提取去重后的 2,460 个候选，1,528 个通过本地索引验证，0 个存在地址歧义。现有名称缓存已覆盖这批路径，扫描前后均为 1,799,471 / 1,803,008 个已命名索引条目。[客户端路径提取](../src/FFXIVPatchParser/LocalGameSource.ExecutablePathReferences.cs)
 
 「扫描下一批引用」遍历标准条目，从每个资源前 1 MiB 中提取完整 ASCII 路径，再对索引核验。首批也从 Omen、Channeling、Lockon 和 Mount 提取短名，按上游字段布局检查列类型和偏移后才生成候选。完成后保存游标，可重复运行。测试中发现部分字符串的第二段只有 `e` 或 `ex`，Lumina 7.7.2 解析资料片号时会越界。扫描在调用前拒绝这两个截断段，并确认 `common/a`、`common/ea` 和有效 `ex1` 路径仍能通过校验。 [路径和分片约定](https://xiv.dev/data-files/sqpack) · [本地规范化](../src/FFXIVPatchParser/LocalGameSource.FileSystem.cs)
 

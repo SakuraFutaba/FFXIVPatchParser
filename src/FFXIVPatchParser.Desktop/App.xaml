@@ -5,6 +5,7 @@
     <ResourceDictionary Source="BrowserIcons.xaml"/>
     <ResourceDictionary Source="Controls.xaml"/>
     <ResourceDictionary Source="CompactTrees.xaml"/>
+    <ResourceDictionary Source="WorkspaceEditorStyles.xaml"/>
   </ResourceDictionary.MergedDictionaries>
   <SolidColorBrush x:Key="WorkspaceCanvas" Color="#EEF2F6"/>
   <SolidColorBrush x:Key="WorkspaceSurface" Color="#FCFDFE"/>
@@ -20,9 +21,51 @@
   <SolidColorBrush x:Key="ShellMuted" Color="#4D627A"/>
   <SolidColorBrush x:Key="ShellAccent" Color="#3065AA"/>
   <SolidColorBrush x:Key="ShellTrack" Color="#A5B5C9"/>
+  <SolidColorBrush x:Key="ShellWindowOutline" Color="#40617A96"/>
+  <FontFamily x:Key="WorkbenchTabFont">Segoe WPC, Segoe UI, Microsoft YaHei, Global User Interface</FontFamily>
   <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" BasedOn="{StaticResource ControlFocusVisual}"/>
   <Style TargetType="ScrollViewer">
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  </Style>
+  <Style x:Key="WorkspaceSplitter" TargetType="GridSplitter">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="VerticalAlignment" Value="Stretch"/>
+    <Setter Property="ResizeDirection" Value="Columns"/>
+    <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
+    <Setter Property="ShowsPreview" Value="False"/>
+    <Setter Property="Cursor" Value="SizeWE"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Panel.ZIndex" Value="1"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="GridSplitter">
+          <Grid Background="Transparent" SnapsToDevicePixels="True">
+            <Border x:Name="ActiveLine" Background="#8DA8CF" CornerRadius="2" IsHitTestVisible="False" Opacity="0"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsDragging" Value="True">
+              <Setter TargetName="ActiveLine" Property="Background" Value="#2563EB"/>
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="False"/>
+                <Condition Property="IsDragging" Value="False"/>
+              </MultiTrigger.Conditions>
+              <MultiTrigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard><DoubleAnimation Storyboard.TargetName="ActiveLine" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1"/></Storyboard>
+                </BeginStoryboard>
+              </MultiTrigger.EnterActions>
+              <MultiTrigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard><DoubleAnimation Storyboard.TargetName="ActiveLine" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.1"/></Storyboard>
+                </BeginStoryboard>
+              </MultiTrigger.ExitActions>
+            </MultiTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
   <Style TargetType="Window">
     <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
@@ -30,6 +73,23 @@
     <Setter Property="Foreground" Value="{StaticResource Ink}"/>
     <Setter Property="Background" Value="{StaticResource WorkspaceCanvas}"/>
     <Setter Property="UseLayoutRounding" Value="True"/>
+  </Style>
+  <Style x:Key="WorkspaceEmptyNotice" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+    <Setter Property="Background" Value="{StaticResource WorkspaceSurface}"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="TextAlignment" Value="Center"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="Margin" Value="12"/>
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+    <Style.Triggers>
+      <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="WorkspaceDirectoryNotice" TargetType="TextBlock" BasedOn="{StaticResource WorkspaceEmptyNotice}">
+    <Setter Property="Background" Value="Transparent"/>
   </Style>
   <Style TargetType="Button">
     <Setter Property="Padding" Value="12,6"/>
@@ -59,6 +119,12 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+  </Style>
+  <Style x:Key="PreviewToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="MinWidth" Value="90"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="Padding" Value="9,4"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="CaptionButton" TargetType="Button">
     <Setter Property="Width" Value="44"/>
@@ -234,6 +300,16 @@
     <Setter Property="SelectionMode" Value="Single"/>
   </Style>
   <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#F1F5FA"/><Setter Property="Foreground" Value="#4B5D75"/><Setter Property="Padding" Value="10,7"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="BorderBrush" Value="{StaticResource Border}"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
+  <Style x:Key="WorkspaceTableHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+    <Setter Property="Padding" Value="10,0"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="WorkspaceTableGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="ColumnHeaderHeight" Value="34"/>
+    <Setter Property="ColumnHeaderStyle" Value="{StaticResource WorkspaceTableHeader}"/>
+    <Setter Property="local:App.ClipBottomCornerRadius" Value="9"/>
+  </Style>
   <Style x:Key="HiddenTableRowHeader" TargetType="DataGridRowHeader"><Setter Property="Template" Value="{x:Null}"/></Style>
   <Style TargetType="DataGridCell"><Setter Property="Padding" Value="10,0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style>
   <Style x:Key="ExportButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">

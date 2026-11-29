@@ -98,13 +98,15 @@ public sealed partial class LocalGameSource
         ModelAnimationClip? sharedTarget = null;
         if (!referenceOnly && !papPath.StartsWith(owner + "/animation/", StringComparison.Ordinal))
         {
-            if (papPath != FindDefaultModelAnimation(modelPath, token))
+            var supported = IsCreatureOwner(owner)
+                ? FindDefaultModelAnimationCandidates(modelPath, token).Contains((papPath, slot))
+                : IsSharedMountedRiderAnimation(modelPath, papPath, token) || papPath == FindDefaultModelAnimation(modelPath, token);
+            if (!supported)
                 throw new NotSupportedException("请选择当前角色骨架的 PAP。");
-            var donor = "character:" + papPath.Split('/')[2];
+            var donorOwner = AnimationOwner(papPath) ?? throw new NotSupportedException("无法定位共享动作的来源骨架。");
             var targetPose = await BakeModelAnimationCoreAsync(modelPath, "", 0, godbertDirectory, token, 1, referenceOnly: true);
             sharedTarget = targetPose;
-            owner = AnimationOwner(donor)!;
-
+            owner = donorOwner;
         }
         var id = owner[(owner.LastIndexOf('/') + 1)..];
         var dll = Path.GetFullPath(Path.Combine(godbertDirectory, "hkAnimationInterop.dll"));
@@ -205,8 +207,6 @@ public sealed partial class LocalGameSource
             if (!Matrix4x4.Invert(global, out inverse[b])) throw new InvalidDataException("骨架绑定矩阵不可逆。");
         }
         if (referenceOnly) return new(modelPath, "", 0, 1, 1, names, [bindPose]) { ReferenceParents = parents };
-        if (sharedTarget != null && (!names.SequenceEqual(sharedTarget.BoneNames) || !parents.SequenceEqual(sharedTarget.ReferenceParents!)))
-            throw new NotSupportedException("共享待机动作与当前角色的骨骼顺序或层级不匹配。");
         var attachment = Matrix4x4.Identity;
         var toLocal = Matrix4x4.Identity;
         if (baseSkeleton != null)
@@ -217,7 +217,31 @@ public sealed partial class LocalGameSource
             if (!Matrix4x4.Invert(attachment, out toLocal)) throw new InvalidDataException("头部绑定矩阵不可逆。");
         }
         var result = new Matrix4x4[frames][];
-        var sharedBind = sharedTarget?.Frames[0];
+        Matrix4x4[]? sharedBind = null;
+        int[]? targetToSource = null;
+        if (sharedTarget != null)
+        {
+            var targetNames = sharedTarget.BoneNames;
+            var targetParents = sharedTarget.ReferenceParents!;
+            var sourceToTarget = names.Select(name => Array.IndexOf(targetNames, name)).ToArray();
+            for (var b = 0; b < bones; b++)
+            {
+                var target = sourceToTarget[b];
+                if (target < 0 || targetParents[target] != (parents[b] < 0 ? -1 : sourceToTarget[parents[b]]))
+                    throw new NotSupportedException("共享动作与当前角色的骨骼层级不匹配。");
+            }
+            sharedBind = sourceToTarget.Select(target => sharedTarget.Frames[0][target]).ToArray();
+            // 附加骨保持局部参考姿势，因此其蒙皮矩阵等于最近一个有动作的祖先。
+            targetToSource = new int[targetNames.Length];
+            for (var target = 0; target < targetNames.Length; target++)
+            {
+                var ancestor = target;
+                int source;
+                while ((source = Array.IndexOf(sourceToTarget, ancestor)) < 0 && ancestor >= 0)
+                    ancestor = targetParents[ancestor];
+                targetToSource[target] = source;
+            }
+        }
         var targetInverse = new Matrix4x4[bones];
         var targetLocal = new Matrix4x4[bones];
         var boneOrder = new List<int>();
@@ -262,6 +286,7 @@ public sealed partial class LocalGameSource
                     targetGlobal[b] = parent < 0 ? transferred : transferred * targetGlobal[parent];
                 }
                 for (var b = 0; b < bones; b++) targetGlobal[b] = targetInverse[b] * targetGlobal[b];
+                result[f] = targetToSource!.Select(source => source < 0 ? Matrix4x4.Identity : targetGlobal[source]).ToArray();
                 continue;
             }
             for (var b = 0; b < bones; b++)
@@ -270,7 +295,8 @@ public sealed partial class LocalGameSource
                 result[f][b] = baseSkeleton == null ? delta : toLocal * delta * attachment;
             }
         }
-        return new(modelPath, papPath, slot, duration, fps, names, result) { IsFaceAnimation = baseSkeleton != null, ModelBindPose = baseSkeleton == null ? sharedBind ?? bindPose : null };
+        return new(modelPath, papPath, slot, duration, fps, sharedTarget?.BoneNames ?? names, result)
+        { IsFaceAnimation = baseSkeleton != null, ModelBindPose = baseSkeleton == null ? sharedTarget?.Frames[0] ?? bindPose : null };
         }
         finally
         {

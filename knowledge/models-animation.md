@@ -228,6 +228,8 @@ Anamnesis 的动作选择器依次排列情感动作、技能和原始时间线�
 
 当前桌面入口固定请求 120 Hz。PAP 调用程序逐帧成块写出骨骼数据，蒙皮预先建立模型骨名到动作骨名的索引并归一化权重。短片段可以预备完整姿势，超出约 64 MiB 的片段使用有界帧缓存，缓存容量按实际提交顶点数计算。进度滑块在每次 WPF 渲染回调时读取播放时钟，后台等待蒙皮时也会推进。时间文字约每 100 毫秒刷新一次。 [蒙皮绑定](../src/FFXIVPatchParser/LocalGameSource.Skinning.cs) · [播放和进度](../src/FFXIVPatchParser.Desktop/ModelPreview.Playback.cs)
 
+桌面播放器按固定间隔缓存超出预算的动作帧，循环时可以复用整段动作前一轮算出的对应姿势。使用国服简中同一构建的 `ModelChara #1` 真实网格与蒙皮权重，顺序提交 180 帧合成姿势，旧缓存下一轮命中 0 帧，单独应用此缓存策略后命中 60 帧。实际命中率随已呈现的帧和预览网格大小变化。[姿势缓存](../src/FFXIVPatchParser.Desktop/ModelPreview.Playback.cs)
+
 以国服简中 `2026.11.03.0000.0000` 的希瓦 `m0640`、`cbbm_id0`（3.333 秒）验证，120 Hz 得到 400 帧。200 个新增的奇数帧都有位移。加入发片裁切前的单帧准备计时中，旧蒙皮约 2.74–3.07 毫秒，新蒙皮约 1.33–2.29 毫秒，最大顶点误差 `2.53e-7`。同次 WPF 对照的新路径约 86–119 次姿势提交/秒，实际显示帧率未测。加入发片裁切后复验通过暂停后定位、播放中定位、恢复及停止。 [发片遮罩](shaders.md#角色着色器的发片遮罩)
 ## 亚人与人形动作样本
 
@@ -308,6 +310,14 @@ NPC 名称取自 `ENpcResident`，对应同行 ID 的 `ENpcBase`。预览筛选�
 
 国服简体中文构建 `2026.11.03.0000.0000` 实测，打开 `chara/demihuman/d1049/obj/equipment/e0001/model/d1049e0001_top.mdl` 时，默认动作解析器选中同属主的 `animation/a0001/bt_common/resident/idle.pap`。读取 PAP 得到唯一动作槽 0（`cbnm_id0`），以 60 Hz 对该模型烘焙得到 200 帧。亚人优先使用此待机路径，缺少时继续查找同目录的 `demihuman.pap`。见[默认动作解析](../src/FFXIVPatchParser/LocalGameSource.Animations.cs)。
 
+### 模型目录待机全量复核
+
+国服简体中文构建 `2026.11.03.0000.0000`。按「模型 → 按资源类型 → 怪物／亚人」的 ModelChara 去重，覆盖 4,450 条怪物和 248 条亚人，包含 BNpc、ENpc 与其他来源。原表还有 25 条同类型行缺少所指身体或装备 MDL 路径。逐条按桌面默认顺序读取待机槽、以 120 Hz 采样，并验证首帧和周期内两帧的模型蒙皮。怪物测试复用生产几何解析，省略材质像素解码，亚人使用完整装备装配。原版有 4,515 条通过。原桌面另外限制顶点数为 100,000，11 条虽然能在核心完成蒙皮，仍无法从桌面起播。样本上限为 219,295，怪物和亚人的桌面播放预算已提高到 300,000 个源顶点。[桌面播放](../src/FFXIVPatchParser.Desktop/ModelPreview.Playback.cs)
+
+待机按 PAP 槽名选择，包含武器动作组、独立坐骑与配饰包和经核验的飞行待机。#2178 的 d1032 从 SKLB 声明的 d1029 共享待机取槽 0，#3268 从 `bt_swd_sld` 取槽 0，#3269 从 `bt_2sw_emp` 取槽 0。三例八个 MDL 部件均能解码并产生顶点位移。m0494、m0495 从 m0405 共享待机，目标新增的眼部辅助骨跟随其最近的共同父骨。m0157 的左右轮骨名称只差大小写，原生待机的 21 帧均为静止。#2826、#4288 的基础骨架缺少少量辅助骨，使用同一顶点匹配到的其余骨骼近似。[候选选择](../src/FFXIVPatchParser/LocalGameSource.CreatureIdles.cs) · [姿势转移](../src/FFXIVPatchParser/LocalGameSource.Havok.cs) · [顶点绑定](../src/FFXIVPatchParser/LocalGameSource.Skinning.cs)
+
+发布版复测 4,679 条通过待机采样和蒙皮。按 chara 主索引扫描 202,055 个标准档头并解析 84,581 个 PAP 头，18 条目录记录涉及 17 个未找到可用待机的属主。记录为 #196、#325、#474、#521、#557、#973、#1538、#2205、#2540、#2934、#3014、#3909、#3910、#4228、#4243、#4472、#4473、#4841。例 m0108、m9992 只有三个顶点和一根绑定骨，m0661 只有面部动作，部分模型仅有过场动作。33 个过场包的槽名是镜头编号，未发现待机用途证据。#4965 另有 `cbbm_id0`，但 ModelChara 指向的 m1005b0001 在两种 SqPack 索引中都指向 `Empty` 条目，界面会提示当前游戏数据缺模型。[模型载入](../src/FFXIVPatchParser/LocalGameSource.ModelCatalog.cs)
+
 ### 地图预览中的陆行鸟骑乘
 
 国服简中构建 `2026.11.03.0000.0000` 中，Mount #1「专属陆行鸟」对应 ModelChara #1，模型属主为 `d0001`。在该属主的 `a0001/bt_common/resident/mount.pap` 中，分别选取 `cbnm_id0` 和 `cbnm_02f_lp0`，再用中原之民男性 `c0101` 的 `a0001/mt_d0001/resident/mount01.pap` 选取 `cbnm_mt_id0` 和 `cbnm_mt_02f_lp0`。使用 Godbert 解码库以 60 Hz 烘焙，前一对待机槽各得到 140 帧，后一对前进槽各得到 45 帧。专属陆行鸟骨架含 `n_mount` 和 `n_mount_second`。地图预览把骑手放在第一根挂点骨骼上，通过该骨骼的模型空间绑定矩阵与当前帧蒙皮矩阵恢复其姿势。见[地图骑乘预览](../src/FFXIVPatchParser.Desktop/MapPreview.Rider.cs)和[模型空间骨骼变换](../src/FFXIVPatchParser/LocalGameSource.Havok.cs)。
@@ -315,6 +325,8 @@ NPC 名称取自 `ENpcResident`，对应同行 ID 的 `ENpcBase`。预览筛选�
 国服简中构建 `2026.11.03.0000.0000` 的 Mount 表共 451 行，其中 434 行引用 ModelChara，合计 220 个模型属主。按 Mount 行去重，逐一读取本体和中原之民男性骑手（c0101）的已知 resident PAP，本体有 434 行找到待机槽 `cbnm_id0`，432 行找到前进槽 `cbnm_02f_lp0`。骑手分别有 429 行找到 `cbnm_mt_id0`、395 行找到 `cbnm_mt_02f_lp0`。以 Godbert 60 Hz 对标准槽的 1,016 个不同模型、PAP 与槽组合实际烘焙，全部产生非零帧。按属主去重，本体待机、前进分别成功 220、219 个，骑手待机、前进分别成功 218、205 个。这些数字统计槽名命中，其他属主、槽名或共享资源仍可能提供动作。骑手包名随属主变化，例如 Mount #263 的 m0722 使用 `resident/mount.pap`，m0685 的 `resident/mount01.pap` 则同时包含上述两个骑手槽。
 
 再按地图预览实际使用的模型、IMC 变体、亚人组装和 PAP 查找顺序逐行验证，1,690 个已有槽均能完成烘焙、骨骼绑定和首帧蒙皮。395 行有完整的四个动作槽，另外 39 行共缺 46 个槽，全都缺骑手前进槽，其中 5 行也缺骑手待机、2 行也缺坐骑前进。单独检查 593 个独立的坐骑动作首帧，均能读取有限的 `n_mount` 挂点矩阵。验证范围为默认 c0101 骑手和标准待机、前进槽。见[地图动作加载顺序](../src/FFXIVPatchParser.Desktop/MapPreview.Rider.cs)。
+
+同一国服简中构建中，在地图预览选择拉拉菲尔女性（`c1201`）和黑涡战马（Mount #36，ModelChara #811，`d1011`）。该体型没有战马专用骑手包，其基础 SKLB 列出的人形父骨架中，`c1101` 和 `c0101` 都有 `a0001/mt_d1011/resident/mount.pap`。离线预览先读本体型，再按 SKLB 父项逆序查找同一坐骑的动作包，按骨名和层级将 `c1101` 的局部动作应用到 `c1201`。60 Hz 实测地面和飞行待机各 200 帧，地面和飞行前进各 41 帧。地面待机首帧相对绑定姿势的最大顶点位移为 0.434 模型单位。前进动作第 0 和第 10 帧之间，默认外观有 18,646 个顶点的位移超过 0.0001 模型单位。以保存的角色外观运行 WPF 预览，坐骑挂点和骑手姿势均可应用。`c1201` 骑专属陆行鸟、`c0101` 骑黑涡战马的对照样本均优先读取自身体型的包。父项顺序是本项目的预览选择，客户端实际优先级仍待核对。[动作包查找](../src/FFXIVPatchParser/LocalGameSource.Animations.cs) · [共享动作重定向](../src/FFXIVPatchParser/LocalGameSource.Havok.cs)
 
 在 c0101 的 `bt_common/event_base` 目录，`event_base_fly_mount_d0001_id0.pap` 内槽名为 `cbfm_base_fly_mount_d0001_id0`，`event_base_wed_mount_d0001_f.pap` 内槽名为 `cbfm_base_wed_mount_d0001_f`。两者均与普通骑乘循环的槽名不同。另在同一角色的 `bt_common/mount_sp/d0002/mon_sp004.pap` 读取到零个动作槽。表引用可确认对应技能：MountAction #23、#54 分别列出 Action #7621、#26232「魔导加农散弹炮」，两行的结束动画均指向 ActionTimeline #5343（`mount_sp/d0002/mon_sp004`），其中 #7621 的命中动画指向 #5345。
 

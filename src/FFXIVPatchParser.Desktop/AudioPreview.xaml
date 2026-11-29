@@ -9,49 +9,61 @@
     </HierarchicalDataTemplate>
   </UserControl.Resources>
   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition x:Name="BrowserColumn" Width="318"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Grid x:Name="Browser" Margin="0,0,8,0">
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="BrowserColumn" Width="318" MinWidth="160"/><ColumnDefinition x:Name="AudioDividerColumn" Width="4"/><ColumnDefinition Width="*" MinWidth="180"/></Grid.ColumnDefinitions>
+    <Grid x:Name="Browser">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
-        <RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/>
       </Grid.RowDefinitions>
-      <TextBox x:Name="AudioSearch" Style="{StaticResource SearchTextBox}" Tag="筛选音频路径…" Margin="0,0,0,6" TextChanged="FilterAudio"
+      <TextBox x:Name="AudioSearch" Style="{StaticResource SearchTextBox}" Tag="筛选音频路径…" Margin="{StaticResource BrowserToolbarGap}" TextChanged="FilterAudio"
                AutomationProperties.Name="筛选音频路径" ToolTip="筛选目录和文件名"/>
-      <TextBlock x:Name="CatalogStatus" Grid.Row="2" Foreground="{StaticResource Muted}" Margin="0,6,0,0"
-                 TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-      <TreeView Grid.Row="1" x:Name="AudioTree" Style="{StaticResource CompactPathTree}" SelectedItemChanged="SelectAudio"
+      <TreeView Grid.Row="1" x:Name="AudioTree" Style="{StaticResource WorkspaceDirectoryTree}" SelectedItemChanged="SelectAudio"
                 PreviewMouseLeftButtonDown="PlayAudioFile" ItemTemplate="{StaticResource AudioTreeLabel}"/>
+      <TextBlock x:Name="CatalogStatus" Grid.Row="1" Style="{StaticResource WorkspaceDirectoryNotice}"/>
     </Grid>
-    <Grid Grid.Column="1">
+    <GridSplitter x:Name="AudioDivider" Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整音频目录宽度"/>
+    <Grid Grid.Column="2">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
-        <RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/>
       </Grid.RowDefinitions>
-      <DockPanel x:Name="PathInput" Margin="0,0,0,6">
+      <DockPanel x:Name="PathInput" Margin="{StaticResource BrowserToolbarGap}">
         <Button DockPanel.Dock="Right" Content="打开 .scd" Click="OpenEnteredPath" Margin="6,0,0,0"/>
         <TextBox x:Name="AudioPath" Tag="输入 SqPack 内的 .scd 路径…" KeyDown="EnterPath" AutomationProperties.Name="SqPack 音频路径"/>
       </DockPanel>
-      <Border Grid.Row="1" VerticalAlignment="Top" Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}"
-              BorderThickness="1" CornerRadius="6" Padding="12">
-    <StackPanel>
-      <TextBlock x:Name="AudioDetails" Text="选择 .scd 文件以预览" TextWrapping="Wrap" Margin="0,0,0,8"/>
-      <WrapPanel Margin="0,0,0,6">
-        <local:PlayPauseButton x:Name="PlayButton" Style="{StaticResource MediaPlaybackButton}" Click="PlayAudio" IsEnabled="False"/>
-        <Button x:Name="StopButton" Style="{StaticResource StopPlaybackButton}" Click="StopAudio" IsEnabled="False"/>
-        <Button x:Name="SaveButton" Content="导出音轨" Click="SaveAudio" IsEnabled="False" Width="38" Style="{StaticResource ExportButton}"/>
-        <ComboBox x:Name="TrackSelector" MinWidth="110" Height="30" IsEnabled="False" SelectionChanged="SelectTrack"
-                  AutomationProperties.Name="音轨"/>
-      </WrapPanel>
-      <DockPanel>
-        <TextBlock x:Name="TimeLabel" DockPanel.Dock="Right" Text="0:00" Margin="10,0,0,0" VerticalAlignment="Center"/>
-        <Slider x:Name="PositionSlider" Minimum="0" Maximum="1" IsEnabled="False" IsMoveToPointEnabled="True" ValueChanged="SeekAudio"
-                AutomationProperties.Name="播放进度"/>
-      </DockPanel>
-      <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="#667085" Margin="0,6,0,0"/>
-    </StackPanel>
-      </Border>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="28" MaxWidth="680" VerticalAlignment="Center">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Grid Margin="0,0,0,24">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border Width="64" Height="64" Background="{StaticResource ShellRaised}" CornerRadius="12" Margin="0,0,18,0" VerticalAlignment="Top">
+              <Path Data="{StaticResource AudioNavGlyph}" Fill="{StaticResource ShellAccent}" Width="32" Height="32" Stretch="Uniform"/>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="音频预览" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+              <TextBlock x:Name="AudioDetails" Text="选择 .scd 文件以预览" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+            </StackPanel>
+          </Grid>
+          <Border Grid.Row="1" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="0,20,0,0">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,12">
+                <Button x:Name="SaveButton" DockPanel.Dock="Right" Content="导出音轨" Click="SaveAudio" IsEnabled="False" Margin="12,0,0,0"/>
+                <WrapPanel x:Name="WorkspaceActions">
+                  <local:PlayPauseButton x:Name="PlayButton" Style="{StaticResource MediaPlaybackButton}" Click="PlayAudio" IsEnabled="False"/>
+                  <Button x:Name="StopButton" Style="{StaticResource StopPlaybackButton}" Click="StopAudio" IsEnabled="False"/>
+                  <TextBlock Text="音轨" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0"/>
+                  <ComboBox x:Name="TrackSelector" MinWidth="110" Height="30" IsEnabled="False" SelectionChanged="SelectTrack"
+                            AutomationProperties.Name="音轨"/>
+                </WrapPanel>
+              </DockPanel>
+              <Slider x:Name="PositionSlider" Minimum="0" Maximum="1" IsEnabled="False" IsMoveToPointEnabled="True" ValueChanged="SeekAudio"
+                      AutomationProperties.Name="播放进度"/>
+              <TextBlock x:Name="TimeLabel" Text="0:00" HorizontalAlignment="Right" Foreground="{StaticResource Muted}" Margin="0,6,0,0"/>
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="Status" Grid.Row="2" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,12,0,0"/>
+        </Grid>
+      </ScrollViewer>
     </Grid>
   </Grid>
 </UserControl>

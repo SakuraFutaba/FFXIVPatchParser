@@ -91,7 +91,12 @@ public sealed partial class LocalGameSource
             bodyAdjustments = ReadBodyAdjustments(preview.CharacterBoneShape, clip);
             var names = clip.BoneNames.Select((name, index) => (name, index))
                 .ToDictionary(p => p.name, p => p.index, StringComparer.Ordinal);
+            // 部分怪物模型的左右后缀使用大写；只接受忽略大小写后仍唯一的骨名。
+            var foldedNames = names.GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() == 1)
+                .ToDictionary(group => group.Key, group => group.First().Value, StringComparer.OrdinalIgnoreCase);
             var assembly = preview.Path.StartsWith("character:", StringComparison.Ordinal);
+            var monster = preview.Path.StartsWith("chara/monster/", StringComparison.Ordinal);
             var map = preview.BoneNames.Select(name =>
             {
                 var faceBone = name.StartsWith("face/", StringComparison.Ordinal);
@@ -111,7 +116,9 @@ public sealed partial class LocalGameSource
                     // 脸模下缘也使用身体骨骼。只有脸部专用骨在缺少表情轨时随头部运动。
                     if (!clip.IsFaceAnimation && !names.ContainsKey(name)) name = "j_kao";
                 }
-                return names.TryGetValue(name, out var index) ? index : clip.IsFaceAnimation ? -2 : -1;
+                if (names.TryGetValue(name, out var index)) return index;
+                if (monster && foldedNames.TryGetValue(name, out index)) return index;
+                return clip.IsFaceAnimation ? -2 : -1;
             }).ToArray();
             positions = preview.Meshes.Select(mesh => mesh.Positions.ToArray()).ToArray();
             influences = new (int Bone, float Weight)[positions.Length][][];
@@ -129,13 +136,27 @@ public sealed partial class LocalGameSource
                     if (!float.IsFinite(total) || total <= 0 || indices.Length != weights.Length)
                         throw new NotSupportedException("模型有无效的顶点绑定，无法可靠播放。");
                     var binding = new List<(int Bone, float Weight)>(weights.Length);
+                    var missingInfluence = false;
                     for (var j = 0; j < weights.Length; j++)
                     {
                         if (weights[j] <= 0) continue;
                         var bone = indices[j];
-                        if ((uint)bone >= map.Length || map[bone] == -1)
+                        if ((uint)bone >= map.Length || (!monster && map[bone] == -1))
                             throw new NotSupportedException("模型与动作骨架不兼容：找不到顶点引用的骨骼。");
+                        if (map[bone] == -1)
+                        {
+                            missingInfluence = true;
+                            continue;
+                        }
                         binding.Add((map[bone], weights[j] / total));
+                    }
+                    // 怪物网格偶尔混入基础骨架没有的辅助骨。用同一顶点已知的影响近似其运动。
+                    if (missingInfluence)
+                    {
+                        if (binding.Count == 0) throw new NotSupportedException("模型与动作骨架不兼容：顶点没有可用的骨骼影响。");
+                        var boundWeight = binding.Sum(influence => influence.Weight);
+                        for (var j = 0; j < binding.Count; j++)
+                            binding[j] = (binding[j].Bone, binding[j].Weight / boundWeight);
                     }
                     influences[m][v] = binding.ToArray();
                 }

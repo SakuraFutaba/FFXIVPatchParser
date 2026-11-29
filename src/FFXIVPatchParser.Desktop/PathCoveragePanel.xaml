@@ -53,15 +53,17 @@
                    LineHeight="16" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                    Height="32" Margin="0,6,0,3" AutomationProperties.LiveSetting="Polite"
                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        <StackPanel Grid.Row="3" Orientation="Horizontal">
+        <WrapPanel Grid.Row="3">
           <Button x:Name="ImportCommunityButton" Style="{StaticResource CoverageAction}" Content="导入 ResLogger2" Click="ImportCommunity"
                   IsEnabled="False" ToolTip="下载公开路径清单并与本地索引核对。已有下载时直接使用缓存。"/>
           <Button x:Name="ImportLocalButton" Style="{StaticResource CoverageAction}" Content="导入清单…" Click="ImportLocal"
                   IsEnabled="False" ToolTip="选择每行一个路径的文本，或路径位于最后一列的 CSV / TSV 清单。"/>
           <Button x:Name="ScanButton" Style="{StaticResource CoverageAction}" Content="扫描下一批引用" Click="Scan"
                   IsEnabled="False" ToolTip="按容器顺序从游戏资源内查找完整路径引用，完成一批后记住进度。"/>
+          <Button x:Name="ScanClientButton" Style="{StaticResource CoverageAction}" Content="扫描客户端路径" Click="ScanClient"
+                  IsEnabled="False" ToolTip="从本地 ffxiv_dx11.exe 读取完整路径字符串并与 SqPack 索引核对。"/>
           <Button x:Name="CancelButton" Style="{StaticResource CoverageAction}" Content="取消操作" Click="CancelOperation" Visibility="Collapsed"/>
-        </StackPanel>
+        </WrapPanel>
       </Grid>
     </Border>
   </Grid>

@@ -7,6 +7,17 @@ using System.Windows.Shell;
 
 namespace FFXIVPatchParser.Desktop;
 
+public sealed class WorkspaceNavigationButton : RadioButton
+{
+    protected override void OnClick()
+    {
+        var wasChecked = IsChecked == true;
+        base.OnClick();
+        if (wasChecked && Window.GetWindow(this) is MainWindow window)
+            window.ToggleWorkspaceDirectory(this);
+    }
+}
+
 public partial class MainWindow
 {
     private const int HistoryLimit = 80;
@@ -15,13 +26,15 @@ public partial class MainWindow
     private bool restoringNavigation;
 
     private sealed record NavigationLocation(RadioButton Page, string? Table = null, RowKey? Row = null,
-        int Column = -1, string? ImagePath = null, bool NewSide = false, ImagePage ImageMode = ImagePage.Textures);
+        int Column = -1, string? ImagePath = null, bool NewSide = false, ImagePage ImageMode = ImagePage.Textures,
+        bool ResearchTables = false);
 
     private NavigationLocation CaptureNavigation()
     {
         var page = activeNavigation ?? PatchNav;
         if (page == SqPackNav)
         {
+            if (SqPackView.IsResearchTableMode) return new(page, ResearchTables: true);
             var (row, column) = SqPackView.CurrentTableCell();
             return new(page, SqPackView.CurrentTableName, row, column);
         }
@@ -66,6 +79,19 @@ public partial class MainWindow
 
     private async void NavigationKeys(object sender, KeyEventArgs e)
     {
+        if (TryWorkspaceQuickInput(e)) return;
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.T)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) await ReopenLastClosedEditorAsync();
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F4)
+        {
+            e.Handled = true;
+            await CloseWorkspaceEditorAsync();
+            return;
+        }
         if (Keyboard.Modifiers != ModifierKeys.Alt || e.SystemKey is not (Key.Left or Key.Right)) return;
         e.Handled = true;
         if (e.SystemKey == Key.Left) await MoveInHistory(backHistory, forwardHistory);
@@ -93,7 +119,11 @@ public partial class MainWindow
             await SqPackView.WaitForCurrentWorkAsync();
             destination.Page.IsChecked = true;
             if (destination.Page == SqPackNav)
-                await SqPackView.RestoreTableLocationAsync(destination.Table, destination.Row, destination.Column);
+            {
+                (destination.ResearchTables ? ResearchTablePageTab : NativeTablePageTab).IsChecked = true;
+                if (!destination.ResearchTables)
+                    await SqPackView.RestoreTableLocationAsync(destination.Table, destination.Row, destination.Column);
+            }
             else if (destination.Page == DiffNav)
             {
                 if (destination.Table is { } compared)
@@ -159,9 +189,41 @@ public partial class MainWindow
         WindowContent.Margin = maximized ? new Thickness(Math.Max(8, frame.Left), Math.Max(8, frame.Top),
             Math.Max(8, frame.Right), Math.Max(8, frame.Bottom)) : default;
         WindowChrome.GetWindowChrome(this).CaptionHeight = 38 + WindowContent.Margin.Top;
+        UpdateWindowFillClip();
         MaximizeGlyph.Data = Geometry.Parse(maximized ? "M 4.5,4.5 H 12 V 12 H 4.5 Z M 2,9.5 V 2 H 9.5 V 4.5" : "M 2,2 H 12 V 12 H 2 Z");
         MaximizeButton.ToolTip = maximized ? "还原窗口" : "最大化";
         System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, (string)MaximizeButton.ToolTip);
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        UpdateWindowFillClip();
+    }
+
+    private void UpdateWindowFillClip()
+    {
+        if (WindowContent == null || WindowOutline == null) return;
+        if (WindowState != WindowState.Normal)
+        {
+            WindowContent.Clip = null;
+            return;
+        }
+        // 填充延伸到描边中心线，由最上层描边覆盖边缘，四角共用同一轮廓。
+        var dpi = VisualTreeHelper.GetDpi(WindowOutline);
+        var thickness = WindowOutline.BorderThickness;
+        var left = Math.Round(thickness.Left * dpi.DpiScaleX) / dpi.DpiScaleX / 2;
+        var right = Math.Round(thickness.Right * dpi.DpiScaleX) / dpi.DpiScaleX / 2;
+        var top = Math.Round(thickness.Top * dpi.DpiScaleY) / dpi.DpiScaleY / 2;
+        var bottom = Math.Round(thickness.Bottom * dpi.DpiScaleY) / dpi.DpiScaleY / 2;
+        // WindowChrome 将圆角值传作 Win32 椭圆直径，需按描边外半径的两倍设置。
+        // https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Shell/WindowChromeWorker.cs
+        WindowChrome.GetWindowChrome(this).CornerRadius = new CornerRadius(2 * (WindowOutline.CornerRadius.TopLeft + left));
+        var bounds = new Rect(left, top, Math.Max(0, WindowContent.ActualWidth - left - right),
+            Math.Max(0, WindowContent.ActualHeight - top - bottom));
+        var clip = new RectangleGeometry(bounds, WindowOutline.CornerRadius.TopLeft, WindowOutline.CornerRadius.TopLeft);
+        clip.Freeze();
+        WindowContent.Clip = clip;
     }
 
     private void CenterCaptionText(object sender, SizeChangedEventArgs e)

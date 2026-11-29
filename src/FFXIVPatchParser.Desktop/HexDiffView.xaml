@@ -7,8 +7,8 @@
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto" SharedSizeGroup="PatchFooter"/>
     </Grid.RowDefinitions>
-    <StackPanel Margin="0,0,0,6">
-      <WrapPanel>
+    <StackPanel Margin="{StaticResource BrowserToolbarGap}">
+      <WrapPanel x:Name="WorkspaceActions">
         <ComboBox x:Name="HexMode" Width="140" Margin="0,0,8,0" IsEnabled="False" SelectedIndex="0"
                   SelectionChanged="ChangeMode" AutomationProperties.Name="Hex 显示方式">
           <ComboBoxItem Content="VCDIFF 字节" ToolTip="补丁 ZIP 中的差分指令和数据。左侧数字是差分文件内的偏移。"/>
@@ -20,7 +20,7 @@
         <Button x:Name="CancelReadButton" Content="取消" Click="CancelRead" Visibility="Collapsed"/>
         <Button x:Name="RetryReadButton" Content="重新读取" Click="RetryRead" Visibility="Collapsed"/>
       </WrapPanel>
-      <DockPanel Margin="0,6,0,0">
+      <DockPanel x:Name="WorkspaceOffsets" MinWidth="260" Margin="0,6,0,0">
         <WrapPanel DockPanel.Dock="Right">
           <TextBox x:Name="OffsetInput" Width="114" FontFamily="Consolas" Tag="Hex 偏移" KeyDown="OffsetKeyDown"
                    AutomationProperties.Name="Hex 偏移"/>

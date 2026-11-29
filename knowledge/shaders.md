@@ -46,6 +46,16 @@ Penumbra 的 `ProcessCharacterNormalOperation` 也读取法线蓝色作为角色
 
 同一构建打开树妖 `m0027b0001.mdl`，叶片材质 `b` 的 3,549 个顶点经 64 格遮罩裁切生成 1,546,175 个顶点和 543,388 个三角面，单次裁切约 931 毫秒。动画网格的裁切顶点数超过预算时保留原网格，并用全分辨率透明纹理应用阈值。同一材质保留 3,549 个顶点、1,183 个三角面，准备耗时 30–37 毫秒，其他两个遮罩材质仍用裁切。回退网格中重叠细叶的深度遮挡可能与游戏不同。以上是网格准备时间，桌面呈现帧率需单独测量。[顶点预算与回退](../src/FFXIVPatchParser.Desktop/PreviewAlphaGeometry.cs)
 
+亚人预览仍用最多 64 格的遮罩，裁切时把相邻行的相同覆盖区间合为矩形。国服简中同一构建中，陆行鸟 `ModelChara #1` 的五个网格从 22,482 个顶点、15,168 个三角面降到 14,779 个顶点、11,246 个三角面。`ModelChara #7` 从 18,641 个顶点、12,457 个三角面降到 11,487 个顶点、9,012 个三角面。对两种模型各取真实待机的第 0、26 帧，并在固定机位绘制 600 × 600 离屏图。以 Alpha 大于 10 作为覆盖判定，陆行鸟两帧的覆盖一致，#7 的第二帧差 1 个像素。另用无透明遮罩的 #1431 作对照，两帧的几何数量与覆盖一致。[亚人裁切入口](../src/FFXIVPatchParser.Desktop/ModelPreview.xaml.cs) · [矩形遮罩](../src/FFXIVPatchParser.Desktop/PreviewAlphaGeometry.cs)
+
+同一组模型逐一读取真实默认待机，各连续准备 60 帧姿势并重复七次。改动前后中位耗时分别为 #1 的 74.47、52.62 毫秒，#7 的 49.18、29.66 毫秒，#1431 的 21.94、22.42 毫秒。该测量含 CPU 蒙皮与 WPF 坐标集合构造，窗口呈现帧率需单独测量。
+
+### 暗之巫女的发片与滚动材质
+
+国服简中 `2026.11.03.0000.0000`，`ModelChara #3057`（d1049/e0001）的头部使用 `characterlegacy.shpk`。b 材质标记 `0x1C`，Alpha cutoff 为 0.5；低分辨率遮罩的半数覆盖规则会从发片上裁掉三角区域。预览对这种混合材质保留含任何过阈 texel 的格子，原分辨率贴图仍决定像素透明度。正面、侧面、背面离屏检查中，原先的大块露头皮缺口均消失。[裁切与原法线插值](../src/FFXIVPatchParser.Desktop/ModelPreview.xaml.cs)
+
+同一构建的 `ModelChara #4300`（d1068/e0001 的 IMC 子集 3）使用 v0002、`characterscroll.shpk`，原始 8 × 8 漫反射几乎只有棕色。国服像素程序 10 从 `g_SamplerIndex` 的 R、G 取色表行对与插值权重，从 `g_SamplerTable` 第 2 列取加到光照结果的自发光 RGB。预览现按色表第 8 至 10 个 Half 合成发光，并使用原索引图定位橙红纹路，UV 保持静止。检查路径已验证的 54 份同类怪物和亚人材质，全部可生成预览表面，52 份有自发光层。#4933 的 v0002 两份材质引用的基色、法线、遮罩指向空数据，保留本变体的现有索引和色表预览并提示缺图。[色表合成](../src/FFXIVPatchParser/LocalGameSource.CharacterSurface.cs) · [桌面自发光](../src/FFXIVPatchParser.Desktop/PreviewSurfaceMaterial.cs)
+
 ## 预览与游戏渲染
 
 WPF 的 `GeometryModel3D` 提供漫反射、高光和自发光材质。`ShaderEffect` 提供单个 PS 2.0 或 PS 3.0 像素程序作为位图效果，无法挂接本地包的 DX11 顶点程序或 Shader Model 5 像素程序。 [Microsoft WPF 三维材质](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/3-d-graphics-overview) · [Microsoft WPF ShaderEffect](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.effects.shadereffect)

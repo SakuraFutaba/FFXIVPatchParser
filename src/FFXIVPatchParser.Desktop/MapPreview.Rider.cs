@@ -120,9 +120,10 @@ public partial class MapPreview
             var code = preset?.Code ?? "c0101";
             var ownerPath = string.Join("/", mount.Path.Split('/').Take(3));
             var mountFolder = $"{ownerPath}/animation/a0001/bt_common/resident/";
-            var riderFolder = animal == null ? $"chara/human/{code}/animation/a0001/bt_common/resident/" : $"chara/human/{code}/animation/a0001/mt_{mount.Path.Split('/')[2]}/resident/";
+            var riderFolder = $"chara/human/{code}/animation/a0001/bt_common/resident/";
             var mountFiles = new[] { "mount", mount.ModelType == 2 ? "demihuman" : "monster", "idle" }.Select(n => mountFolder + n + ".pap");
-            var riderFiles = animal == null ? new[] { riderFolder + "move_a.pap", riderFolder + "idle.pap" } : new[] { riderFolder + "mount01.pap", riderFolder + "mount.pap" };
+            var riderFiles = animal == null ? new[] { riderFolder + "move_a.pap", riderFolder + "idle.pap" }
+                : game.FindMountedRiderAnimationPaths(models.Player.Path, mount.Path.Split('/')[2], token);
             async Task<string?> LoadActions(MapActor? actor, IEnumerable<string> paths, string label, bool mountedRider)
             {
                 if (actor == null) return null;
@@ -242,6 +243,7 @@ public partial class MapPreview
         public async Task Load(LocalGameSource game, IEnumerable<string> paths, string directory, bool rider, CancellationToken token)
         {
             var prefix = rider ? "cbnm_mt_" : "cbnm_";
+            NotSupportedException? incompatibleSkeleton = null;
             foreach (var path in paths)
             {
                 GameAnimationMetadata metadata;
@@ -257,12 +259,19 @@ public partial class MapPreview
                     if (actions.ContainsKey(action)) continue;
                     var slot = metadata.Slots.FirstOrDefault(s => s.Name == name);
                     if (slot == null) continue;
-                    var clip = await game.BakeModelAnimationAsync(model.Path, path, slot.Index, directory, token, 60, faceModelPath: model.FaceModelPath);
+                    ModelAnimationClip clip;
+                    try { clip = await game.BakeModelAnimationAsync(model.Path, path, slot.Index, directory, token, 60, faceModelPath: model.FaceModelPath); }
+                    catch (NotSupportedException ex) when (rider && !token.IsCancellationRequested)
+                    {
+                        incompatibleSkeleton = ex;
+                        break;
+                    }
                     actions[action] = (clip, LocalGameSource.CreateModelSkinningBinding(model, clip));
                 }
                 if (actions.Count == 8) return;
             }
-            if (actions.Count == 0) throw new InvalidDataException("缺少可播放的动作槽。");
+            if (actions.Count == 0)
+                throw new InvalidDataException(incompatibleSkeleton?.Message ?? "缺少可播放的动作槽。", incompatibleSkeleton);
         }
 
         public double? Duration(RiderAction state) => actions.TryGetValue(state, out var action)

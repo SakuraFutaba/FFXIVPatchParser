@@ -51,6 +51,8 @@ public partial class SqPackBrowser : UserControl
     public SqPackBrowser()
     {
         InitializeComponent();
+        InitializeEditors();
+        ResearchTablesPanel.ExecutableOffsetRequested = OpenGameExecutableAtAsync;
         FileMapPreview.ShowMapBrowser(false);
         FileTree.FileSelected += OpenFileFromTree;
         LocalIconBrowser.TextureRequested += ShowTextureAsync;
@@ -85,9 +87,11 @@ public partial class SqPackBrowser : UserControl
         var switchingTableSession = (currentPage == SqPackPage.Files) != (page == SqPackPage.Files);
         if (switchingTableSession) SaveTableSession();
         currentPage = page;
+        EditorTabsChanged?.Invoke();
+        UpdateFileSystemTab();
         UpdateFileLayout(page == SqPackPage.Files);
         if (switchingTableSession) RestoreTableSession();
-        if (openingFiles) ResumeFilePreview();
+        if (openingFiles && !showGameDirectory) ResumeFilePreview();
         UpdateVisiblePanels();
         StartImageCatalogIfVisible();
         DisplayBrowserStatus();
@@ -99,6 +103,7 @@ public partial class SqPackBrowser : UserControl
         var character = mode == ModelCatalogueMode.Character;
         if (showCharacterPreview == character) return;
         showCharacterPreview = character;
+        EditorTabsChanged?.Invoke();
         UpdateVisiblePanels();
     }
 
@@ -108,6 +113,7 @@ public partial class SqPackBrowser : UserControl
     {
         if (patchWork) operation?.Cancel();
         patchCatalogueCancellation?.Cancel();
+        ClearEditorGroups(patchOnly: true);
         patch = loaded;
         patchArchives = archivePaths.ToArray();
         pageStatuses.Remove(SqPackPage.PatchImages);
@@ -202,6 +208,8 @@ public partial class SqPackBrowser : UserControl
     {
         var source = game;
         game = null;
+        ClearEditorGroups(patchOnly: false);
+        ResetGameTree();
         if (!closing) SetMediaSource(null);
         source?.Dispose();
     }
@@ -232,6 +240,7 @@ public partial class SqPackBrowser : UserControl
             }
             DisposeGame();
             game = source;
+            ResetGameTree();
             localCatalogueStop = null;
             unfilteredTableTree = tables;
             pageStatuses.Clear();
@@ -291,7 +300,7 @@ public partial class SqPackBrowser : UserControl
         cataloguePreload?.Abort();
         cataloguePreload = null;
         var work = Task.WhenAll(StopImageCatalogueAsync(), LocalModelsPanel.StopCatalogueAsync(), LocalMapsPanel.StopLoadingAsync(),
-            LocalAudioPanel.StopCatalogueAsync(), LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync());
+            LocalAudioPanel.StopCatalogueAsync(), LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync(), ResearchTablesPanel.StopAsync());
         SetMediaSource(null);
         return work;
     }
@@ -408,9 +417,7 @@ public partial class SqPackBrowser : UserControl
         BrowserStatus.Text = message;
         BrowserStatus.Foreground = error ? Brushes.Firebrick : (Brush)FindResource("Muted");
         CancelBrowserButton.Visibility = BrowserProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        var inIconBrowser = currentPage == SqPackPage.Images && imagePage == ImagePage.Icons;
-        BrowserStatusBar.Visibility = busy || (!inIconBrowser && !string.IsNullOrEmpty(message))
-            ? Visibility.Visible : Visibility.Collapsed;
+        BrowserStatusBar.Visibility = busy || error ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CancelBrowser(object sender, RoutedEventArgs e) => operation?.Cancel();
@@ -427,7 +434,6 @@ public partial class SqPackBrowser : UserControl
         var tree = string.IsNullOrWhiteSpace(query) && unfilteredTableTree != null ? unfilteredTableTree
             : PathTree.Build(names, name => name, query);
         PathTreeView.SetItems(TablesList, tree, query);
-        TableCount.Text = $"{tree.Sum(node => node.LeafCount):N0} / {names.Count:N0} 张表";
     }
 
     private async void TableSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
@@ -499,13 +505,14 @@ public partial class SqPackBrowser : UserControl
         TableGrid.ItemsSource = null;
         TableGrid.FrozenColumnCount = 0;
         TableGrid.Columns.Clear();
-        ReloadRowsButton.IsEnabled = selectedTable != null;
         FitTableColumnsButton.IsEnabled = tablePage != null;
         ClearTableFiltersButton.IsEnabled = columnFilters.Count != 0;
-        TableInfo.Text = selectedTable ?? "选择一张表查看完整内容";
+        TableInfo.Text = selectedTable == null ? "选择一张表查看完整内容" : "";
+        TableGrid.ToolTip = null;
         if (tablePage is not { } page) return;
+        if (page.Rows.Count == 0) TableInfo.Text = columnFilters.Count == 0 ? "当前表没有数据。" : "没有匹配的数据行。";
         var language = page.Language == "ChineseSimplified" ? "简体中文" : "无语言";
-        TableInfo.Text = $"{selectedTable} · {language} · {(showRelations ? "关联" : "Raw")}" +
+        TableGrid.ToolTip = $"{selectedTable} · {language} · {(showRelations ? "关联" : "Raw")}" +
             (columnFilters.Count == 0 ? "" : $" · {columnFilters.Count} 个筛选");
         AddTableColumn(-1, "Row ID", "行号或 行号.子行号", "Key");
         for (var i = 0; i < page.Columns.Count; i++)
@@ -553,8 +560,9 @@ public partial class SqPackBrowser : UserControl
         {
             Content = heading,
             ToolTip = detail + (active ? $" · 筛选：{term}" : " · 点击筛选"),
-            Padding = new Thickness(4, 2, 4, 2),
+            Padding = new Thickness(0, 2, 4, 2),
             Margin = new Thickness(0),
+            BorderThickness = new Thickness(0),
             Background = active ? Brushes.AliceBlue : Brushes.Transparent,
             BorderBrush = Brushes.Transparent,
         };
@@ -566,12 +574,6 @@ public partial class SqPackBrowser : UserControl
         column.Header = header;
         column.Width = DataGridLength.SizeToHeader;
         TableGrid.Columns.Add(column);
-    }
-
-    private async void ReloadRows(object sender, RoutedEventArgs e)
-    {
-        ResetRows();
-        await ReadRows();
     }
 
     private async Task LoadMoreTableRows(bool prepend = false)
@@ -739,11 +741,14 @@ public partial class SqPackBrowser : UserControl
         imageCatalogCancellation?.Cancel();
         textureSearchCancellation?.Cancel();
         texturePaths = null;
+        pendingTextureReveal = null;
         IconSearch.Clear();
         galleryDirectory = null;
+        galleryPaths = [];
+        iconPage = 0;
         PathTreeView.Reset(TextureTree);
         ShowTextureTree([], "");
-        LoadGalleryDirectory();
+        RenderIconPage();
         TexturePath.Clear();
         CurrentTexturePath = null;
         LocalTexturePreview.SetImage(null);
@@ -778,20 +783,21 @@ public partial class SqPackBrowser : UserControl
     private void ShowTextureTree(IReadOnlyList<PathTreeNode> tree, string query)
     {
         PathTreeView.SetItems(TextureTree, tree, query, path => path is "ui" or "ui/icon");
-        TextureTreeCount.Text = texturePaths == null ? "尚未读取目录"
-            : $"{tree.Sum(node => node.LeafCount):N0} / {texturePaths.Count:N0} 张图片（已知路径）";
         if (galleryDirectory != null && PathTree.FindDirectory(tree, galleryDirectory.FullPath) is { } directory)
         {
             galleryDirectory = directory;
             LoadGalleryDirectory(preservePage: true);
         }
+        TryRevealTexturePath();
     }
 
     private async void TextureTreeSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (PathTreeView.IsRestoringSelection(TextureTree) || e.NewValue is not PathTreeNode node) return;
+        pendingTextureReveal = null;
         if (node.IsDirectory)
         {
+            if (galleryDirectory?.FullPath != node.FullPath) iconPage = 0;
             galleryDirectory = node;
             if (IconGallery.IsExpanded) LoadGalleryDirectory();
         }
@@ -802,24 +808,15 @@ public partial class SqPackBrowser : UserControl
         }
     }
 
-    private void IconGalleryExpanded(object sender, RoutedEventArgs e)
-    {
-        if (initialized) LoadGalleryDirectory();
-    }
-
-    private void IconGalleryCollapsed(object sender, RoutedEventArgs e)
-    {
-        if (!initialized) return;
-        thumbnailCancellation?.Cancel();
-        IconsList.ItemsSource = null;
-        galleryPaths = [];
-    }
-
     private void LoadGalleryDirectory(bool preservePage = false)
     {
         if (!IconGallery.IsExpanded) return;
         var paths = galleryDirectory?.Children.Where(child => !child.IsDirectory).Select(child => child.FullPath).ToArray() ?? [];
-        if (preservePage && galleryPaths.SequenceEqual(paths)) return;
+        if (preservePage && galleryPaths.SequenceEqual(paths))
+        {
+            UpdateIconPageLabel();
+            return;
+        }
         galleryPaths = paths;
         iconPage = preservePage ? Math.Min(iconPage, Math.Max(galleryPaths.Length - 1, 0) / IconsPerPage) : 0;
         RenderIconPage();
@@ -831,14 +828,19 @@ public partial class SqPackBrowser : UserControl
         IconsList.ItemsSource = tiles;
         PreviousIconsButton.IsEnabled = iconPage > 0;
         NextIconsButton.IsEnabled = (iconPage + 1) * IconsPerPage < galleryPaths.Length;
-        var pages = (galleryPaths.Length + IconsPerPage - 1) / IconsPerPage;
-        IconPageLabel.Text = galleryDirectory == null ? "选择一个目录"
-            : pages == 0 ? "此层没有图片" : $"{iconPage + 1:N0} / {pages:N0} 页 · {galleryPaths.Length:N0} 张";
+        UpdateIconPageLabel();
         thumbnailCancellation?.Cancel();
         if (game is not { } source || tiles.Length == 0) return;
         var cancellation = new CancellationTokenSource();
         thumbnailCancellation = cancellation;
         thumbnailTask = LoadThumbnails(thumbnailTask, source, tiles, cancellation);
+    }
+
+    private void UpdateIconPageLabel()
+    {
+        var pages = (galleryPaths.Length + IconsPerPage - 1) / IconsPerPage;
+        IconPageLabel.Text = galleryDirectory == null ? "选择一个目录"
+            : pages == 0 ? "此层没有图片" : $"{iconPage + 1:N0} / {pages:N0} 页 · {galleryPaths.Length:N0} 张";
     }
 
     private async Task LoadThumbnails(Task previous, LocalGameSource source, TextureTile[] tiles, CancellationTokenSource cancellation)
@@ -932,7 +934,7 @@ public partial class SqPackBrowser : UserControl
         if (await EnsureGameForNavigation()) await ShowLocalTexture(virtualPath, remember: alreadyOnImages && !switchingImageMode);
     }
 
-    private async Task ShowLocalTexture(string virtualPath, bool remember = true)
+    private async Task ShowLocalTexture(string virtualPath, bool remember = true, string? locator = null)
     {
         var path = virtualPath.Trim().Replace('\\', '/').TrimStart('/');
         if (!path.EndsWith(".tex", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".atex", StringComparison.OrdinalIgnoreCase) &&
@@ -941,29 +943,40 @@ public partial class SqPackBrowser : UserControl
             SetStatus("请输入 SqPack 内的 .tex 或 .atex 路径，例如 ui/icon/000000/000001.tex。", true);
             return;
         }
-        if (game is not { } source) return;
-        TexturePath.Text = path;
-        await Work("正在解码纹理…", async token =>
+        if (game == null) return;
+        var tabs = editors[EditorGroup.Textures];
+        await tabs.OpenAsync(path, EditorFileName(path), ReadTexture, LocalTexturePreview.CaptureView,
+            refresh: CurrentTexturePath != path && operation == null && tabs.IsCurrent(path));
+
+        async Task ReadTexture()
         {
+            if (runningWork is { IsCompleted: false } work) await work;
+            if (!tabs.IsCurrent(path) || game is not { } source) return;
             if (remember && CurrentTexturePath != path) NavigationStarting?.Invoke();
-            LocalTexturePreview.SetImage(null);
-            CurrentTexturePath = null;
-            var bitmap = await Task.Run(() => CreateBitmap(source.ReadTexture(path)), token);
-            token.ThrowIfCancellationRequested();
-            LocalTexturePreview.SetImage(bitmap, path);
-            CurrentTexturePath = path;
-            return "已读取 " + path;
-        });
+            TexturePath.Text = path;
+            PathTreeView.RevealFile(TextureTree, path);
+            await Work("正在解码纹理…", async token =>
+            {
+                LocalTexturePreview.SetImage(null);
+                CurrentTexturePath = null;
+                var bitmap = await Task.Run(() => CreateBitmap(source.ReadTexture(locator ?? path)), token);
+                token.ThrowIfCancellationRequested();
+                if (!tabs.IsCurrent(path)) return "";
+                LocalTexturePreview.SetImage(bitmap, path);
+                CurrentTexturePath = path;
+                return "已读取 " + path;
+            });
+        }
     }
 
     private void ResetPatchImages()
     {
         patchImages = [];
         PathTreeView.Reset(PatchImagesList);
+        PatchImagesList.ToolTip = null;
         PatchSummary.Text = PatchCatalogueMessage;
         PatchImageSearch.Clear();
         ApplyPatchImageFilter();
-        PatchImageCount.Text = "";
         PatchImagePath.Clear();
         PatchTexturePreview.SetImage(null);
         UpdateControls();
@@ -987,7 +1000,8 @@ public partial class SqPackBrowser : UserControl
     private void ShowPatchImages(PatchImageScanResult result)
     {
         patchImages = result.Images;
-        PatchSummary.Text = result.Summary;
+        PatchImagesList.ToolTip = result.Summary;
+        PatchSummary.Text = result.Images.Count == 0 ? "未找到有变化的图片。" : "";
         ApplyPatchImageFilter();
     }
 
@@ -1000,20 +1014,29 @@ public partial class SqPackBrowser : UserControl
     {
         var tree = PathTree.Build(patchImages, image => image.Path, PatchImageSearch.Text, image => image.Evidence);
         PathTreeView.SetItems(PatchImagesList, tree, PatchImageSearch.Text);
-        PatchImageCount.Text = $"{tree.Sum(node => node.LeafCount):N0} / {patchImages.Count:N0} 张写入纹理候选";
     }
 
     private async void PatchImageSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (PathTreeView.IsRestoringSelection(PatchImagesList) || game is not { } source ||
+        if (PathTreeView.IsRestoringSelection(PatchImagesList) || game == null ||
             e.NewValue is not PathTreeNode { Payload: PatchImageEntry entry }) return;
+        var tabs = editors[EditorGroup.PatchImages];
+        await tabs.OpenAsync(entry.Path, EditorFileName(entry.Path), () => ReadPatchImage(entry.Path), PatchTexturePreview.CaptureView);
+    }
+
+    private async Task ReadPatchImage(string path)
+    {
+        if (runningWork is { IsCompleted: false } work) await work;
+        if (!editors[EditorGroup.PatchImages].IsCurrent(path) || game is not { } source) return;
+        PathTreeView.RevealFile(PatchImagesList, path);
         await Work("正在读取补丁目标纹理…", async token =>
         {
             PatchTexturePreview.SetImage(null);
-            PatchImagePath.Text = entry.Path;
-            var bitmap = await Task.Run(() => CreateBitmap(source.ReadTexture(entry.Path)), token);
+            PatchImagePath.Text = path;
+            var bitmap = await Task.Run(() => CreateBitmap(source.ReadTexture(path)), token);
             token.ThrowIfCancellationRequested();
-            PatchTexturePreview.SetImage(bitmap, entry.Path, "本地 SqPack · 写入候选");
+            if (!editors[EditorGroup.PatchImages].IsCurrent(path)) return "";
+            PatchTexturePreview.SetImage(bitmap, path, "本地 SqPack · 写入候选");
             return "已读取补丁目标纹理";
         }, forPatch: true);
     }

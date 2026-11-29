@@ -1,0 +1,35 @@
+<UserControl x:Class="FFXIVPatchParser.Desktop.ResearchTablePanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsVisibleChanged="VisibilityChanged">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="196" MinWidth="120"/>
+      <ColumnDefinition Width="4"/>
+      <ColumnDefinition Width="*" MinWidth="180"/>
+    </Grid.ColumnDefinitions>
+    <ListBox x:Name="TableChoices" Style="{StaticResource WorkspaceDirectoryList}" DisplayMemberPath="Title" Margin="0,4,0,0"
+             SelectionChanged="TableChanged" AutomationProperties.Name="研究数据表"/>
+    <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整研究表目录宽度"/>
+    <Grid Grid.Column="2">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <TextBox x:Name="RowSearch" Style="{StaticResource SearchTextBox}" Tag="筛选当前研究表…"
+               AutomationProperties.Name="筛选研究数据" TextChanged="FilterChanged" Margin="{StaticResource BrowserToolbarGap}"/>
+      <DataGrid x:Name="ResearchGrid" Grid.Row="1" Style="{StaticResource WorkspaceTableGrid}" SelectionUnit="Cell" SelectionMode="Extended"
+                ClipboardCopyMode="ExcludeHeader"
+                RowHeight="28" AutomationProperties.Name="研究数据结果" ContextMenuOpening="ResearchContextMenuOpening">
+        <DataGrid.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="在文件系统定位字节" Click="OpenExecutableOffset"/>
+          </ContextMenu>
+        </DataGrid.ContextMenu>
+      </DataGrid>
+      <TextBlock x:Name="TableSummary" Grid.Row="1" TextWrapping="Wrap" Foreground="{StaticResource Muted}"
+                 TextAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16"
+                 Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
+    </Grid>
+  </Grid>
+</UserControl>

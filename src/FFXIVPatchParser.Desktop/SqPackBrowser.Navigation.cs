@@ -14,11 +14,10 @@ public partial class SqPackBrowser
 
     internal Task RestoreTextureLocationAsync(string? path)
     {
+        if (path == null) pendingTextureReveal = null;
         if (CurrentTexturePath == path) return Task.CompletedTask;
         if (path != null) return ShowTextureAsync(path);
-        CurrentTexturePath = null;
-        TexturePath.Clear();
-        LocalTexturePreview.SetImage(null);
+        editors[EditorGroup.Textures].Deactivate();
         return Task.CompletedTask;
     }
 

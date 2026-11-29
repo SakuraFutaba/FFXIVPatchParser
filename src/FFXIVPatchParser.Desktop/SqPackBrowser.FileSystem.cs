@@ -12,13 +12,15 @@ namespace FFXIVPatchParser.Desktop;
 public partial class SqPackBrowser
 {
     private const int FileHexPageSize = 4096;
-    private sealed record FileTarget(SqPackPage Page, string Path, NamedMapEntry? Map = null, bool MapImage = false);
+    private sealed record FileTarget(SqPackPage Page, string Path, NamedMapEntry? Map = null, bool MapImage = false,
+        string? TextureLocator = null);
 
+    private GridLength tableTreeWidth = new(196);
     private GridLength fileTreeWidth = new(295);
     private SqPackFileSystemEntry? fileEntry;
     private SqPackFileSystemPreview? fileBytePage;
     private FileTarget? fileTarget;
-    private string? fileTexturePath;
+    private FileTarget? fileTextureTarget;
     private bool showFileHex, filePreviewSuspended, fileDetailsReady;
     private bool copyingFilePath;
     private CancellationTokenSource? fileRequest;
@@ -28,19 +30,20 @@ public partial class SqPackBrowser
 
     private void UpdateFileLayout(bool show)
     {
-        if (show == (FileTree.Visibility == Visibility.Visible)) return;
+        if (show == (FileDetails.Visibility == Visibility.Visible)) return;
+        if (show) tableTreeWidth = TableTreeColumn.Width;
         if (!show) fileTreeWidth = FileTreeColumn.Width;
         FileTree.Visibility = FileSplitter.Visibility = FileDetails.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        FileDetailsRow.SharedSizeGroup = show ? "FileHeader" : null;
         FileTreeColumn.MinWidth = show ? 180 : 0;
         FileTreeColumn.MaxWidth = show ? 470 : double.PositiveInfinity;
         FileTreeColumn.Width = show ? fileTreeWidth : new(0);
-        FileDividerColumn.Width = new(show ? 8 : 0);
-        TableTreeColumn.Width = new(show ? 0 : 196);
-        TableTreeDivider.Width = new(show ? 0 : 8);
-        TableTreePanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        FileDividerColumn.Width = new(show ? 4 : 0);
+        TableTreeColumn.MinWidth = show ? 0 : 120;
+        TableTreeColumn.Width = show ? new(0) : tableTreeWidth;
+        TableTreeDivider.Width = new(show ? 0 : 4);
+        TableSplitter.Visibility = TableTreePanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         (show ? FooterTableToolbar : InlineTableToolbar).Content = null;
-        TableToolbar.Margin = show ? new(0, 4, 0, 6) : new(0, 6, 0, 0);
+        TableToolbar.Margin = show ? new(0, 4, 0, 6) : default;
         (show ? InlineTableToolbar : FooterTableToolbar).Content = TableToolbar;
         if (show && fileEntry == null) ResetFilePreview();
     }
@@ -50,8 +53,10 @@ public partial class SqPackBrowser
         var files = currentPage == SqPackPage.Files;
         SqPackPage? previewPage = currentPage;
         if (files) previewPage = showFileHex ? null : fileTarget?.Page;
-        TablesPanel.Visibility = Visible(SqPackPage.Tables);
-        var inTable = previewPage == SqPackPage.Tables;
+        var inResearchTables = currentPage == SqPackPage.Tables && IsResearchTableMode;
+        ResearchTablesPanel.Visibility = inResearchTables ? Visibility.Visible : Visibility.Collapsed;
+        var inTable = previewPage == SqPackPage.Tables && !inResearchTables;
+        TablesPanel.Visibility = inTable ? Visibility.Visible : Visibility.Collapsed;
         var statusHost = inTable ? TableStatusHost : PageStatusHost;
         if (statusHost.Content == null)
         {
@@ -116,7 +121,7 @@ public partial class SqPackBrowser
         fileEntry = null;
         fileBytePage = null;
         fileTarget = null;
-        fileTexturePath = null;
+        fileTextureTarget = null;
         FileTexturePreview.SetImage(null);
         fileDetailsReady = false;
         showFileHex = false;
@@ -130,9 +135,68 @@ public partial class SqPackBrowser
         UpdateVisiblePanels();
     }
 
-    private void OpenFileFromTree(SqPackFileSystemEntry entry)
+    private bool patchFilePreview;
+
+    internal void SetPatchFileSource(LocalGameSource? source)
+    {
+        CancelFilePreview();
+        fileExport?.Cancel();
+        Loaded -= BrowserLoaded;
+        IsVisibleChanged -= BrowserVisibilityChanged;
+        ClearEditorGroups(patchOnly: false);
+        patchFilePreview = true;
+        InlineTableTabs.Visibility = Visibility.Collapsed;
+        game = source;
+        currentPage = SqPackPage.Files;
+        UpdateFileLayout(true);
+        FileTree.Visibility = FileSplitter.Visibility = Visibility.Collapsed;
+        FileTreeColumn.MinWidth = 0;
+        FileTreeColumn.Width = FileDividerColumn.Width = new GridLength(0);
+        FileModelPreview.SetSource(null);
+        FileMapPreview.SetSource(null);
+        FileAudioPreview.SetSource(null);
+        TablesPanel.IsEnabled = source != null;
+        ResetFilePreview();
+    }
+
+    internal void OpenFileFromTree(SqPackFileSystemEntry entry)
     {
         if (currentPage != SqPackPage.Files || filePreviewSuspended || game == null) return;
+        var reveal = FileTree.CaptureReveal(entry);
+        _ = editors[EditorGroup.Files].OpenAsync(entry.Locator, EditorFileName(entry.Path), () =>
+        {
+            reveal();
+            FileEditorSelected?.Invoke(entry);
+            return ReadFileEditor(entry);
+        }, CaptureFileEditor, location: entry.Path);
+    }
+
+    internal event Action<SqPackFileSystemEntry>? FileEditorSelected;
+    internal event Action? FileEditorCleared;
+
+    private Action CaptureFileEditor()
+    {
+        var offset = fileBytePage?.Offset ?? 0;
+        var hex = showFileHex;
+        var restore = fileTarget?.Page switch
+        {
+            SqPackPage.Images => FileTexturePreview.CaptureView(),
+            SqPackPage.Models => FileModelPreview.CaptureEditor(),
+            SqPackPage.Audio => FileAudioPreview.CaptureEditor(),
+            _ => null
+        };
+        return () =>
+        {
+            showFileHex = hex;
+            if (offset != 0) BeginFileRead(offset);
+            UpdateVisiblePanels();
+            UpdateFileButtons();
+            restore?.Invoke();
+        };
+    }
+
+    private Task ReadFileEditor(SqPackFileSystemEntry entry)
+    {
         CancelFilePreview();
         fileEntry = entry;
         fileTarget = null;
@@ -148,6 +212,7 @@ public partial class SqPackBrowser
         UpdateFileButtons();
         UpdateVisiblePanels();
         BeginFileRead(0);
+        return filePreviewTask;
     }
 
     private void BeginFileRead(long offset, bool reuse = false)
@@ -281,7 +346,7 @@ public partial class SqPackBrowser
             }
         }
         if (page.FileType == "Model") return new(SqPackPage.Models, page.Path);
-        if (page.FileType == "Texture") return new(SqPackPage.Images, page.Path);
+        if (page.FileType == "Texture") return new(SqPackPage.Images, entry.KnownPath ?? page.Path, TextureLocator: page.Path);
         if (page.Bytes.AsSpan().StartsWith("SEDBSSCF"u8)) return new(SqPackPage.Audio, page.Path);
         if (FindSheetName(source.SheetNames, path, extension) is { } sheet) return new(SqPackPage.Tables, sheet);
         return null;
@@ -314,21 +379,24 @@ public partial class SqPackBrowser
                 await OpenLocalTableAsync(target.Path);
                 return CurrentTableName == target.Path && tablePage != null;
             case SqPackPage.Images:
+                var textureLocator = target.TextureLocator ?? target.Path;
                 if (embedded)
                 {
-                    if (fileTexturePath != target.Path && game is { } source)
+                    if (fileTextureTarget != target && game is { } source)
                     {
                         FileTexturePreview.SetImage(null);
-                        fileTexturePath = null;
-                        var bitmap = await Task.Run(() => CreateBitmap(source.ReadTexture(target.Path)), token);
+                        fileTextureTarget = null;
+                        var bitmap = await Task.Run(() => CreateBitmap(source.ReadTexture(textureLocator)), token);
                         token.ThrowIfCancellationRequested();
                         FileTexturePreview.SetImage(bitmap, target.Path);
-                        fileTexturePath = target.Path;
+                        fileTextureTarget = target;
                     }
-                    return fileTexturePath == target.Path;
+                    return fileTextureTarget == target;
                 }
-                if (CurrentTexturePath != target.Path) await ShowLocalTexture(target.Path, remember: false);
-                return CurrentTexturePath == target.Path;
+                await ShowLocalTexture(target.Path, remember: false, locator: textureLocator);
+                if (CurrentTexturePath != target.Path) return false;
+                if (!target.Path.StartsWith("sqpack:", StringComparison.Ordinal)) RevealTexturePath(target.Path);
+                return true;
             case SqPackPage.Audio:
                 var audio = embedded ? FileAudioPreview : LocalAudioPanel;
                 if (embedded) audio.SetSource(game);
@@ -397,6 +465,7 @@ public partial class SqPackBrowser
         CopyFilePathButton.IsEnabled = fileEntry != null && !copyingFilePath;
         SwitchFilePreviewButton.Visibility = JumpToFilePreviewButton.Visibility = fileTarget != null ? Visibility.Visible : Visibility.Collapsed;
         SwitchFilePreviewButton.IsEnabled = ready;
+        if (patchFilePreview) JumpToFilePreviewButton.Visibility = Visibility.Collapsed;
         JumpToFilePreviewButton.IsEnabled = ready;
         SwitchFilePreviewButton.Content = showFileHex ? "查看预览" : "查看 Hex";
         JumpToFilePreviewButton.Content = fileTarget is { } target ? $"打开{FilePreviewName(target.Page)}页" : "打开预览页";
@@ -488,27 +557,31 @@ public partial class SqPackBrowser
     private void RenderFileHex(SqPackFileSystemPreview page)
     {
         FileOffsetInput.Text = page.Offset.ToString("X", CultureInfo.InvariantCulture);
-        if (page.Bytes.Length == 0)
+        FileHexText.Text = FormatFileBytes(page.Bytes, page.Offset);
+        FileHexText.ScrollToHome();
+    }
+
+    internal static string FormatFileBytes(byte[] bytes, long offset)
+    {
+        if (bytes.Length == 0)
         {
-            FileHexText.Text = "此文件没有可显示的字节。";
-            return;
+            return "此文件没有可显示的字节。";
         }
-        var builder = new StringBuilder(page.Bytes.Length * 5);
-        for (var row = 0; row < page.Bytes.Length; row += 16)
+        var builder = new StringBuilder(bytes.Length * 5);
+        for (var row = 0; row < bytes.Length; row += 16)
         {
-            var length = Math.Min(16, page.Bytes.Length - row);
-            builder.Append($"{page.Offset + row:X12}  ");
+            var length = Math.Min(16, bytes.Length - row);
+            builder.Append($"{offset + row:X12}  ");
             for (var column = 0; column < 16; column++)
             {
                 if (column == 8) builder.Append(' ');
-                if (column < length) builder.Append($"{page.Bytes[row + column]:X2} ");
+                if (column < length) builder.Append($"{bytes[row + column]:X2} ");
                 else builder.Append("   ");
             }
             builder.Append("  ");
-            foreach (var value in page.Bytes.AsSpan(row, length)) builder.Append(value is >= 32 and <= 126 ? (char)value : '·');
+            foreach (var value in bytes.AsSpan(row, length)) builder.Append(value is >= 32 and <= 126 ? (char)value : '·');
             builder.AppendLine();
         }
-        FileHexText.Text = builder.ToString();
-        FileHexText.ScrollToHome();
+        return builder.ToString();
     }
 }

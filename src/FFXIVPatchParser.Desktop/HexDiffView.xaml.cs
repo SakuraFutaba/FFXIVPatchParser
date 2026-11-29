@@ -33,6 +33,8 @@ public partial class HexDiffView : UserControl, IDisposable
     }
 
     public Func<string?>? GetTargetDirectory { get; set; }
+    internal string? OriginDirectory => oldDirectory;
+    internal event Action? OriginDirectoryChanged;
 
     public void SetPatch(string[] files)
     {
@@ -266,7 +268,9 @@ public partial class HexDiffView : UserControl, IDisposable
 
     private async void RetryRead(object sender, RoutedEventArgs e) => await LoadSessionAsync();
 
-    private async void ChooseOrigin(object sender, RoutedEventArgs e)
+    private async void ChooseOrigin(object sender, RoutedEventArgs e) => await ChooseOriginDirectoryAsync();
+
+    internal async Task ChooseOriginDirectoryAsync()
     {
         try
         {
@@ -274,6 +278,7 @@ public partial class HexDiffView : UserControl, IDisposable
             if (Directory.Exists(oldDirectory)) dialog.InitialDirectory = oldDirectory;
             if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
             oldDirectory = dialog.FolderName;
+            OriginDirectoryChanged?.Invoke();
             if (session is { } current && resource is { } item) await VerifyLocalFilesAsync(current, item, showComparison: true);
         }
         catch (Exception ex) when (ex is ExternalException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)

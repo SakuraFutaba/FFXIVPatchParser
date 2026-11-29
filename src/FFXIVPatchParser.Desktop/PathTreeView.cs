@@ -59,6 +59,27 @@ internal static class PathTreeView
     public static PathTreeNode? SelectedNode(TreeView view) =>
         view.SelectedItem as PathTreeNode ?? (States.TryGetValue(view, out var state) ? state.RestoreNode : null);
 
+    internal static void ClearSelection(TreeView tree)
+    {
+        if (States.TryGetValue(tree, out var state)) state.ForgetSelection();
+        ClearContainer(tree);
+        static bool ClearContainer(DependencyObject parent)
+        {
+            var count = VisualTreeHelper.GetChildrenCount(parent);
+            for (var i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is TreeViewItem { IsSelected: true } selected)
+                {
+                    selected.IsSelected = false;
+                    return true;
+                }
+                if (ClearContainer(child)) return true;
+            }
+            return false;
+        }
+    }
+
     public static bool IsRestoringSelection(TreeView view) =>
         States.TryGetValue(view, out var state) && state.Restoring;
 
@@ -93,6 +114,28 @@ internal static class PathTreeView
 
     internal static bool SelectItem(TreeView view, IReadOnlyList<int> path, bool notify) =>
         notify ? SelectItem(view, path) : States.GetValue(view, tree => new ViewState(tree)).SelectQuietly(path);
+
+    internal static bool RevealFile(TreeView view, string path, object? payload = null)
+    {
+        var indexes = new List<int>();
+        return view.IsVisible && view.ItemsSource is IReadOnlyList<PathTreeNode> roots && FindPath(roots) &&
+            SelectItem(view, indexes, notify: false);
+
+        bool FindPath(IReadOnlyList<PathTreeNode> nodes)
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var node = nodes[i];
+                indexes.Add(i);
+                if (node.IsDirectory
+                    ? (payload != null || path.StartsWith(node.FullPath + "/", StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith(node.FullPath + "\\", StringComparison.OrdinalIgnoreCase)) && FindPath(node.Children)
+                    : node.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase) && (payload == null || Equals(node.Payload, payload))) return true;
+                indexes.RemoveAt(indexes.Count - 1);
+            }
+            return false;
+        }
+    }
 
     private static VirtualizingPanel? FindItemsHost(DependencyObject root, ItemsControl owner)
     {
@@ -243,6 +286,13 @@ internal static class PathTreeView
                 finally { Restoring = false; }
             });
         }
+        public void ForgetSelection()
+        {
+            Selected = null;
+            RestoreNode = null;
+            restorePath = null;
+        }
+
         public bool SelectQuietly(IReadOnlyList<int> path)
         {
             Restoring = true;

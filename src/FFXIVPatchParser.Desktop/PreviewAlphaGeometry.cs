@@ -14,14 +14,17 @@ internal static class PreviewAlphaGeometry
 
     internal readonly record struct VertexSource(int A, int B, int C, Vector3 Weights)
     {
-        public Vector3 Position(Vector3[] positions) => positions[A] * Weights.X + positions[B] * Weights.Y + positions[C] * Weights.Z;
+        public Vector3 Position(Vector3[] positions) => A == B && B == C ? positions[A]
+            : positions[A] * Weights.X + positions[B] * Weights.Y + positions[C] * Weights.Z;
     }
 
-    internal static (GameModelMesh Mesh, VertexSource[] Sources) ClipAnimated(GameModelMesh mesh, GameTexture texture, byte cutoff, CancellationToken token, bool preserveStrands = false)
+    internal static (GameModelMesh Mesh, VertexSource[] Sources) ClipAnimated(GameModelMesh mesh, GameTexture texture, byte cutoff,
+        CancellationToken token, bool preserveStrands = false, bool useRectangularMask = false)
     {
         var sources = new List<VertexSource>();
         var vertexLimit = Math.Max(16_384L, mesh.Positions.LongLength * 8);
-        var clipped = ClipAtResolution(mesh, texture, cutoff, 64, token, sources, vertexLimit, preserveStrands);
+        var clipped = ClipAtResolution(mesh, texture, cutoff, 64, token, sources, vertexLimit, preserveStrands,
+            useRectangularMask: useRectangularMask);
         if (ReferenceEquals(mesh, clipped))
         {
             // 复杂叶片保留原网格，仍由完整分辨率的材质遮罩控制可见像素。
@@ -63,7 +66,8 @@ internal static class PreviewAlphaGeometry
     }
 
     private static GameModelMesh ClipAtResolution(GameModelMesh mesh, GameTexture texture, byte cutoff, int size, CancellationToken token,
-        List<VertexSource>? sources = null, long vertexLimit = long.MaxValue, bool preserveStrands = false, bool solidOnly = false)
+        List<VertexSource>? sources = null, long vertexLimit = long.MaxValue, bool preserveStrands = false, bool solidOnly = false,
+        bool useRectangularMask = false)
     {
         // 场景预览使用覆盖率近似：过半 texel 通过阈值才保留该格。
         // 这是几何轮廓精度的取舍；原始纹理和模型不变。
@@ -83,7 +87,7 @@ internal static class PreviewAlphaGeometry
             }
             pixels[(y * width + x) * 4 + 3] = (solidOnly ? solid == total : preserveStrands ? solid > 0 : solid * 2 >= total) ? (byte)255 : (byte)0;
         }
-        var masks = sources == null || solidOnly ? BuildRectangles(width, height, pixels)
+        var masks = sources == null || solidOnly || useRectangularMask ? BuildRectangles(width, height, pixels)
             : BuildMask(new GameTexture(texture.Path, width, height, pixels), 128, token);
         var positions = new List<Vector3>();
         var coordinates = new List<Vector2>();

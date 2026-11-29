@@ -13,8 +13,8 @@ internal sealed class PreviewCameraController
         double RiderAltitude = 0, double JumpVelocity = 0, bool Flying = false, double FieldOfView = 0);
 
     private const double RiderTargetHeight = 1.65;
-    private const double MinRiderPitch = -Math.PI / 18;
-    private const double MaxRiderPitch = Math.PI * 2 / 5;
+    // 接近垂直时仍保留少量余角，避免视线与相机向上轴平行。
+    private const double MaxPitch = Math.PI / 2 - 0.001;
 
     private readonly FrameworkElement surface;
     private readonly Viewport3D viewport;
@@ -340,13 +340,13 @@ internal sealed class PreviewCameraController
         if (followRider)
         {
             yaw += yawDelta;
-            pitch = Math.Clamp(pitch + pitchDelta, MinRiderPitch, MaxRiderPitch);
+            pitch = Math.Clamp(pitch + pitchDelta, -MaxPitch, MaxPitch);
             PlaceRiderCamera();
             return;
         }
         var previousPitch = pitch;
         yaw += yawDelta;
-        pitch = Math.Clamp(pitch + pitchDelta, -1.55, 1.55);
+        pitch = Math.Clamp(pitch + pitchDelta, -MaxPitch, MaxPitch);
         if (!orbit) return;
 
         var rotation = Matrix3D.Identity;
@@ -546,25 +546,29 @@ internal sealed class PreviewCameraController
         {
             var horizontal = riderDistance * Math.Cos(pitch);
             pitch = Math.Clamp(Math.Atan2(riderDistance * Math.Sin(pitch) + height * 4 * deltaTime, horizontal),
-                MinRiderPitch, MaxRiderPitch);
+                -MaxPitch, MaxPitch);
             riderDistance = horizontal / Math.Cos(pitch);
         }
         var forward = rightHeld ? Math.Max(Held(Key.W), leftHeld ? 1 : 0) - Held(Key.S) : 0;
         var sideways = rightHeld ? Held(Key.D) - Held(Key.A) : 0;
-        var direction = new Vector3D(-Math.Sin(yaw), 0, -Math.Cos(yaw)) * forward + CameraRight * sideways;
+        if (RiderFlying && !RiderMounted) RiderFlying = false;
+        var forwardDirection = RiderFlying ? Facing : new Vector3D(-Math.Sin(yaw), 0, -Math.Cos(yaw));
+        var direction = forwardDirection * forward + CameraRight * sideways;
         var moving = direction.LengthSquared > 0;
         var speed = 7.5 * SpeedMultiplier();
+        var distance = speed * deltaTime;
         var ground = position - new Vector3D(0, riderAltitude, 0);
         if (moving)
         {
             direction.Normalize();
-            var distance = speed * deltaTime;
+            // 保留镜头俯仰带来的高度变化，地面查询只沿水平投影推进。
+            var horizontalDirection = new Vector3D(direction.X, 0, direction.Z);
             // 高速爬坡时分段采样，避免一步超过地面查询的垂直范围。
             var steps = (int)Math.Ceiling(distance);
             var stride = distance / steps;
             for (var step = 0; step < steps; step++)
             {
-                var next = ground + direction * stride;
+                var next = ground + horizontalDirection * stride;
                 var sampled = GroundRider?.Invoke(next) ?? next;
                 var surfaceDistance = (sampled - ground).Length;
                 if (!RiderAirborne && surfaceDistance > stride * 1.001)
@@ -577,10 +581,10 @@ internal sealed class PreviewCameraController
             riderYaw = Math.Atan2(direction.X, direction.Z);
         }
         var airborne = RiderAirborne;
-        if (RiderFlying && !RiderMounted) RiderFlying = false;
         if (RiderFlying)
         {
-            riderAltitude = Math.Max(0, position.Y - ground.Y + (Held(Key.Space) - Held(Key.Q)) * speed * deltaTime);
+            var vertical = direction.Y + Held(Key.Space) - Held(Key.Q);
+            riderAltitude = Math.Max(0, position.Y - ground.Y + vertical * distance);
             RiderFlying = riderAltitude > 0;
         }
         else if (airborne)

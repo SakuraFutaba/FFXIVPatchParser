@@ -25,6 +25,6 @@ public partial class MainWindow
         {
             if (revision == toastRevision) ToastSurface.Visibility = Visibility.Collapsed;
         };
-        ToastSurface.BeginAnimation(OpacityProperty, animation);
+        ToastText.BeginAnimation(OpacityProperty, animation);
     }
 }

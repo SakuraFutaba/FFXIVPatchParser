@@ -33,7 +33,6 @@ public partial class AudioPreview : UserControl
     private IReadOnlyList<string>? catalogPaths;
     private IReadOnlyDictionary<string, MusicTrackText>? catalogTitles;
     private IReadOnlyList<PathTreeNode>? preparedCatalogTree;
-    private bool catalogScanned;
     private bool catalogNeedsRefresh;
     private int catalogRevision = -1;
     private CancellationTokenSource? catalogFilter;
@@ -132,14 +131,20 @@ public partial class AudioPreview : UserControl
         };
     }
 
+    private GridLength browserWidth = new(318);
+
     public bool ShowBrowser
     {
         get => Browser.Visibility == Visibility.Visible;
         set
         {
+            if (ShowBrowser && !value) browserWidth = BrowserColumn.Width;
             Browser.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
             PathInput.Visibility = Browser.Visibility;
-            BrowserColumn.Width = new GridLength(value ? 318 : 0);
+            AudioDivider.Visibility = Browser.Visibility;
+            AudioDividerColumn.Width = new(value ? 4 : 0);
+            BrowserColumn.MinWidth = value ? 160 : 0;
+            BrowserColumn.Width = value ? browserWidth : new(0);
             if (value && (IsVisible || KeepPlaybackAlive)) _ = LoadNamedPathsAsync();
         }
     }
@@ -165,14 +170,44 @@ public partial class AudioPreview : UserControl
         AudioSearch.Text = "";
         PathTreeView.Reset(AudioTree);
         CatalogStatus.Text = "";
-        catalogScanned = false;
         catalogNeedsRefresh = false;
         AudioPath.Text = "";
         Status.Text = "";
         if (IsVisible && ShowBrowser) _ = LoadNamedPathsAsync();
     }
 
+    internal WorkspaceEditorTabs? Editors { get; set; }
+
+    internal void CloseEditor()
+    {
+        request?.Cancel();
+        audio = null;
+        selectedPath = null;
+        AudioPath.Clear();
+        ReleasePlayer();
+        SetAudioControls();
+        AudioDetails.Text = "选择 .scd 文件以预览";
+        Status.Text = "";
+    }
+
+    internal Action? CaptureEditor()
+    {
+        var track = audio?.TrackIndex ?? -1;
+        return track < 0 ? null : () => TrackSelector.SelectedIndex = track;
+    }
+
     public Task OpenAsync(string path)
+    {
+        if (Editors == null) return ReadEditor(path);
+        if (source == null || string.IsNullOrWhiteSpace(path)) return Task.CompletedTask;
+        return Editors.OpenAsync(path, SqPackBrowser.EditorFileName(path), () =>
+        {
+            PathTreeView.RevealFile(AudioTree, path);
+            return ReadEditor(path);
+        }, CaptureEditor, refresh: selectedPath == path && audio == null && request == null);
+    }
+
+    private Task ReadEditor(string path)
     {
         AudioPath.Text = path;
         return LoadAudioAsync(path);
@@ -187,32 +222,15 @@ public partial class AudioPreview : UserControl
         if (audio is not { } local || !string.Equals(local.Path, selected.Path, StringComparison.OrdinalIgnoreCase) ||
             local.TrackIndex != selected.TrackIndex)
         {
-            AudioPath.Text = selected.Path;
-            await LoadAudioAsync(selected.Path, selected.TrackIndex);
+            await OpenAsync(selected.Path);
+            if (audio?.TrackIndex != selected.TrackIndex) await LoadAudioAsync(selected.Path, selected.TrackIndex);
         }
         SyncGlobalTransport();
     }
 
     private void RevealCatalogEntry()
     {
-        if (pendingReveal is not { } path || !IsVisible) return;
-        var indexes = new List<int>();
-        if (AudioTree.ItemsSource is IReadOnlyList<PathTreeNode> roots && FindPath(roots) &&
-            PathTreeView.SelectItem(AudioTree, indexes, notify: false)) pendingReveal = null;
-
-        bool FindPath(IReadOnlyList<PathTreeNode> nodes)
-        {
-            for (var i = 0; i < nodes.Count; i++)
-            {
-                var node = nodes[i];
-                indexes.Add(i);
-                if (node.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase) ||
-                    node.IsDirectory && path.StartsWith(node.FullPath + "/", StringComparison.OrdinalIgnoreCase) && FindPath(node.Children))
-                    return true;
-                indexes.RemoveAt(indexes.Count - 1);
-            }
-            return false;
-        }
+        if (pendingReveal is { } path && PathTreeView.RevealFile(AudioTree, path)) pendingReveal = null;
     }
 
     internal void CancelFileOpen() => request?.Cancel();
@@ -372,7 +390,6 @@ public partial class AudioPreview : UserControl
             catalogPaths = result.paths;
             catalogTitles = result.titles;
             preparedCatalogTree = result.tree;
-            catalogScanned = scanUnknown;
             catalogRevision = revision;
             catalogNeedsRefresh = true;
             if (scanUnknown) await RefreshCatalogAsync();
@@ -420,8 +437,7 @@ public partial class AudioPreview : UserControl
             if (current.IsCancellationRequested) return;
             PathTreeView.SetItems(AudioTree, tree, search, path => path == "music", compactDirectories: false);
             RevealCatalogEntry();
-            CatalogStatus.Text = $"{tree.Sum(node => node.LeafCount):N0} / {paths.Count:N0} 个音频" +
-                (catalogScanned ? "（含未识别路径）" : "（已知路径）");
+            CatalogStatus.Text = tree.Count == 0 ? "没有匹配的音频。" : "";
         }
         catch (OperationCanceledException) when (current.IsCancellationRequested) { }
         finally

@@ -31,6 +31,7 @@ public partial class SqPackBrowser
 
     private void SetMediaSource(LocalGameSource? source)
     {
+        ResearchTablesPanel.SetSource(source);
         LocalIconBrowser.SetSource(source);
         LocalUldBrowser.SetSource(source);
         LocalModelsPanel.SetSource(source);
@@ -60,6 +61,7 @@ public partial class SqPackBrowser
         PatchAudioPreview.SetSource(null);
         PatchModelPreview.SetSource(game);
         PatchAudioPreview.SetSource(game);
+        PatchModelsList.ToolTip = PatchAudioList.ToolTip = null;
         PatchModelsSummary.Text = PatchAudioSummary.Text = PatchCatalogueMessage;
     }
 
@@ -145,13 +147,15 @@ public partial class SqPackBrowser
         if (kind == PatchMediaKind.Model)
         {
             patchModels = result.Entries;
-            PatchModelsSummary.Text = result.Summary;
+            PatchModelsList.ToolTip = result.Summary;
+            PatchModelsSummary.Text = result.Entries.Count == 0 ? "未找到有变化的模型。" : "";
             ApplyPatchModelFilter();
         }
         else
         {
             patchAudio = result.Entries;
-            PatchAudioSummary.Text = result.Summary;
+            PatchAudioList.ToolTip = result.Summary;
+            PatchAudioSummary.Text = result.Entries.Count == 0 ? "未找到有变化的音频。" : "";
             ApplyPatchAudioFilter();
         }
     }
@@ -194,13 +198,23 @@ public partial class SqPackBrowser
     private async void PatchModelSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (PathTreeView.IsRestoringSelection(PatchModelsList)) return;
-        if (e.NewValue is PathTreeNode { Payload: PatchMediaEntry entry }) await PatchModelPreview.OpenAsync(entry.Path);
+        if (e.NewValue is PathTreeNode { Payload: PatchMediaEntry entry })
+            await editors[EditorGroup.PatchModels].OpenAsync(entry.Path, EditorFileName(entry.Path), () =>
+            {
+                PathTreeView.RevealFile(PatchModelsList, entry.Path);
+                return PatchModelPreview.OpenAsync(entry.Path);
+            }, PatchModelPreview.CaptureEditor);
     }
 
     private async void PatchAudioSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (PathTreeView.IsRestoringSelection(PatchAudioList)) return;
-        if (e.NewValue is PathTreeNode { Payload: PatchMediaEntry entry }) await PatchAudioPreview.OpenAsync(entry.Path);
+        if (e.NewValue is PathTreeNode { Payload: PatchMediaEntry entry })
+            await editors[EditorGroup.PatchAudio].OpenAsync(entry.Path, EditorFileName(entry.Path), () =>
+            {
+                PathTreeView.RevealFile(PatchAudioList, entry.Path);
+                return PatchAudioPreview.OpenAsync(entry.Path);
+            }, PatchAudioPreview.CaptureEditor);
     }
 
     private async void PlayPatchAudioFile(object sender, MouseButtonEventArgs e)

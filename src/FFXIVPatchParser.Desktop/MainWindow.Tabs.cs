@@ -8,6 +8,7 @@ public partial class MainWindow
     private sealed record DiffTableState(DiffResult Result, SheetData? Before, SheetData? After,
         KeyValuePair<int, string>[] Filters, int LoadedRows, bool Linked, bool ChangedOnly, Action Restore);
     private readonly TableTabCollection<DiffTableState> diffTableTabs = new();
+    private int diffTableSourceVersion;
     internal string? CurrentDiffTableName => relationSheet;
 
     private void SaveDiffTableTab()
@@ -18,7 +19,8 @@ public partial class MainWindow
     }
 
     private void RenderDiffTableTabs() => TableTabs.Render(DiffTableTabStrip, diffTableTabs.Names, diffTableTabs.Opening ?? relationSheet, diffTableTabs.Preview,
-        async name => await OpenDiffTableAsync(name), PinDiffTable, async name => await CloseDiffTableTab(name));
+        async name => await OpenDiffTableAsync(name), PinDiffTable, async name => await CloseDiffTableTab(name),
+        move: (name, target, after) => { if (diffTableTabs.Move(name, target, after)) RenderDiffTableTabs(); });
 
     private void PinDiffTable(string name)
     {
@@ -74,15 +76,29 @@ public partial class MainWindow
                 ApplyRowFilter();
             });
         }
-        if (diff != null) DiffSummary.Text = $"{sheets.Count:N0} 张变化表 · {name}：+{diff.Added:N0} / −{diff.Removed:N0} / ~{diff.Modified:N0} 行 · {diff.UnchangedRows:N0} 行不变";
+        if (diff != null)
+        {
+            DiffSummary.Text = $"{sheets.Count:N0} 张变化表 · {name}：+{diff.Added:N0} / −{diff.Removed:N0} / ~{diff.Modified:N0} 行 · {diff.UnchangedRows:N0} 行不变";
+            RememberWorkspaceDocument(new("PatchDiff/" + name, name, name, () => OpenDiffTableAsync(name)));
+        }
         RenderDiffTableTabs();
     }
 
     private async Task CloseDiffTableTab(string name)
     {
         if (operation != null) return;
+        if (relationSheet == name) SaveDiffTableTab();
+        var state = diffTableTabs.State(name);
         var index = diffTableTabs.Close(name);
         if (index < 0) return;
+        var version = diffTableSourceVersion;
+        bool CanReopen() => version == diffTableSourceVersion && !diffTableTabs.Contains(name);
+        RememberClosedEditor(DiffNav, null, new("PatchDiff/" + name, CanReopen, async () =>
+        {
+            if (!CanReopen()) return;
+            diffTableTabs.RestorePinned(name, index, state);
+            await OpenDiffTableAsync(name);
+        }));
         if (relationSheet == name)
         {
             RememberNavigation();

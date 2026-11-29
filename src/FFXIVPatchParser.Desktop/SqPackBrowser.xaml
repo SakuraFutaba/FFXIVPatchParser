@@ -4,6 +4,49 @@
              xmlns:local="clr-namespace:FFXIVPatchParser.Desktop"
              Loaded="BrowserLoaded" IsVisibleChanged="BrowserVisibilityChanged">
   <UserControl.Resources>
+    <Style x:Key="ThumbnailSection" TargetType="Expander">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Expander">
+            <DockPanel>
+              <ToggleButton DockPanel.Dock="Top" Content="{TemplateBinding Header}" FontWeight="SemiBold" MinHeight="27" Cursor="Hand"
+                            AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
+                            FocusVisualStyle="{StaticResource ControlFocusVisual}"
+                            IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="SectionHeader" Background="{DynamicResource ShellBase}"
+                            CornerRadius="0,0,5,5" Padding="4,0">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="{StaticResource DirectoryIndentWidth}"/>
+                          <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Path x:Name="Disclosure" Style="{DynamicResource TreeDisclosureIcon}"/>
+                        <ContentPresenter Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                      </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="SectionHeader" Property="Background" Value="{DynamicResource ShellRaised}"/>
+                      </Trigger>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Disclosure" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+                        <Setter TargetName="SectionHeader" Property="CornerRadius" Value="0"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter x:Name="SectionContent" Visibility="Collapsed"/>
+            </DockPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsExpanded" Value="True"><Setter TargetName="SectionContent" Property="Visibility" Value="Visible"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <ItemsPanelTemplate x:Key="PathTreeItemsPanel">
       <VirtualizingStackPanel/>
     </ItemsPanelTemplate>
@@ -14,20 +57,12 @@
       <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
       <Setter Property="Padding" Value="4,3"/>
     </Style>
-    <Style x:Key="PathTreeView" TargetType="TreeView" BasedOn="{StaticResource CompactPathTree}">
+    <Style x:Key="PathTreeView" TargetType="TreeView" BasedOn="{StaticResource WorkspaceDirectoryTree}">
       <Setter Property="ItemsPanel" Value="{StaticResource PathTreeItemsPanel}"/>
       <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
       <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
       <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
       <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
-      <Setter Property="BorderBrush" Value="#E4E7EC"/>
-    </Style>
-    <Style x:Key="PatchScanSummary" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-      <Setter Property="TextWrapping" Value="Wrap"/>
-      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-      <Setter Property="MaxHeight" Value="54"/>
-      <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
     </Style>
     <HierarchicalDataTemplate x:Key="PathTreeLabel" ItemsSource="{Binding Children}">
       <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullPath}"/>
@@ -62,6 +97,7 @@
     </DrawingBrush>
   </UserControl.Resources>
   <Grid>
+    <Grid x:Name="AssetWorkspace">
     <Grid.RowDefinitions>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
@@ -70,17 +106,15 @@
       <Grid.ColumnDefinitions>
         <ColumnDefinition x:Name="FileTreeColumn" Width="0"/>
         <ColumnDefinition x:Name="FileDividerColumn" Width="0"/>
-        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="*" MinWidth="180"/>
       </Grid.ColumnDefinitions>
       <local:SqPackFileTree x:Name="FileTree" Visibility="Collapsed"/>
-      <GridSplitter x:Name="FileSplitter" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                    Background="Transparent" ResizeBehavior="PreviousAndNext" ShowsPreview="False"
-                    AutomationProperties.Name="调整文件目录宽度" Visibility="Collapsed"/>
+      <GridSplitter x:Name="FileSplitter" Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整文件目录宽度" Visibility="Collapsed"/>
       <Grid Grid.Column="2">
-        <Grid.RowDefinitions><RowDefinition x:Name="FileDetailsRow" Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <StackPanel x:Name="FileDetails" Visibility="Collapsed" Margin="0,0,0,6">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel x:Name="FileDetails" Visibility="Collapsed" Margin="{StaticResource BrowserToolbarGap}">
           <DockPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
+            <StackPanel x:Name="FileWorkspaceActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
               <Button x:Name="SwitchFilePreviewButton" Content="查看 Hex" Click="SwitchFilePreview" Visibility="Collapsed"/>
               <Button x:Name="OpenFileEffectButton" Content="预览特效" Click="OpenFileEffect" Visibility="Collapsed"/>
               <Button x:Name="JumpToFilePreviewButton" Click="JumpToFilePreview" Visibility="Collapsed"/>
@@ -137,18 +171,18 @@
           </Grid>
         <Grid x:Name="TablesPanel" IsEnabled="False">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="TableTreeColumn" Width="196"/>
-            <ColumnDefinition x:Name="TableTreeDivider" Width="8"/>
-            <ColumnDefinition Width="*"/>
+            <ColumnDefinition x:Name="TableTreeColumn" Width="196" MinWidth="120"/>
+            <ColumnDefinition x:Name="TableTreeDivider" Width="4"/>
+            <ColumnDefinition Width="*" MinWidth="180"/>
           </Grid.ColumnDefinitions>
-          <Grid x:Name="TableTreePanel">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/></Grid.RowDefinitions>
+          <Grid x:Name="TableTreePanel" Margin="0,4,0,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <TextBox x:Name="TableSearch" Style="{StaticResource SearchTextBox}" Tag="搜索表名…" ToolTip="搜索表名"
-                     TextChanged="FilterTables" Margin="0,0,0,6"/>
-            <TextBlock x:Name="TableCount" Grid.Row="2" Foreground="{StaticResource Muted}" Margin="0,6,0,0"/>
+                     TextChanged="FilterTables" Margin="{StaticResource BrowserToolbarGap}"/>
             <TreeView x:Name="TablesList" Grid.Row="1" Style="{StaticResource PathTreeView}" ItemTemplate="{StaticResource PathTreeLabel}"
                       SelectedItemChanged="TableSelected" PreviewMouseRightButtonDown="CopyLocalTableName" PreviewMouseLeftButtonDown="ClickLocalTable"/>
           </Grid>
+          <GridSplitter x:Name="TableSplitter" Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整表格目录宽度"/>
           <Grid Grid.Column="2">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
@@ -163,25 +197,22 @@
               <ContentControl x:Name="InlineTableToolbar" HorizontalContentAlignment="Stretch" IsTabStop="False"/>
             </StackPanel>
             <ContentControl Grid.Row="2" x:Name="FooterTableToolbar" HorizontalContentAlignment="Stretch" IsTabStop="False">
-              <DockPanel x:Name="TableToolbar" Margin="0,6,0,0">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <DockPanel x:Name="TableToolbar">
+                <StackPanel x:Name="TableWorkspaceActions" DockPanel.Dock="Right" Orientation="Horizontal">
                   <Button x:Name="TableModeButton" Content="切换至 Raw" Click="ToggleTableMode"/>
                   <Button Content="导入定义…" Click="ImportTableDefinitions" ToolTip="导入 SaintCoinach 定义目录"/>
-                  <Button x:Name="ReloadRowsButton" Content="重新读取" Click="ReloadRows" IsEnabled="False"/>
                   <Button x:Name="ClearTableFiltersButton" Content="清除筛选" Click="ClearTableFilters" IsEnabled="False"/>
                   <Button x:Name="FitTableColumnsButton" Content="重置列宽" Click="ResetTableColumnSizing" IsEnabled="False" Margin="0"
                           ToolTip="按当前视图的表头和单元格最大宽度重置"/>
                 </StackPanel>
-                <TextBlock x:Name="TableInfo" Text="选择一张表查看完整内容" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
             </ContentControl>
-            <Border x:Name="TableFrame" Grid.Row="1" Style="{StaticResource RoundedPreviewFrame}" Padding="0">
-              <DataGrid x:Name="TableGrid" BorderThickness="0" SelectionUnit="Cell" CanUserSortColumns="False" IsVisibleChanged="TableGridVisibilityChanged"
-                        RowBackground="{StaticResource WorkspaceSurface}" AlternatingRowBackground="#EAF0F8" AlternationCount="2"
-                        RowHeaderWidth="0" RowHeaderStyle="{StaticResource HiddenTableRowHeader}"
-                        CanUserReorderColumns="False" PreviewMouseLeftButtonUp="TableCellClicked" PreviewKeyDown="TableGridKeyDown"
-                        ScrollViewer.ScrollChanged="TableGridScrolled" LostMouseCapture="TableGridLostMouseCapture"/>
-            </Border>
+            <DataGrid x:Name="TableGrid" Grid.Row="1" Style="{StaticResource WorkspaceTableGrid}" SelectionUnit="Cell" CanUserSortColumns="False" IsVisibleChanged="TableGridVisibilityChanged"
+                      RowBackground="{StaticResource WorkspaceSurface}" AlternatingRowBackground="#EAF0F8" AlternationCount="2"
+                      RowHeaderWidth="0" RowHeaderStyle="{StaticResource HiddenTableRowHeader}"
+                      CanUserReorderColumns="False" PreviewMouseLeftButtonUp="TableCellClicked" PreviewKeyDown="TableGridKeyDown"
+                      ScrollViewer.ScrollChanged="TableGridScrolled" LostMouseCapture="TableGridLostMouseCapture"/>
+            <TextBlock x:Name="TableInfo" Grid.Row="1" Text="选择一张表查看完整内容" Style="{StaticResource WorkspaceEmptyNotice}"/>
             <ContentControl Grid.Row="3" x:Name="TableStatusHost" IsTabStop="False" VerticalAlignment="Top" HorizontalContentAlignment="Stretch"/>
 
           </Grid>
@@ -220,122 +251,136 @@
         </Grid>
         <Grid x:Name="LocalImagesPanel" IsEnabled="False" Visibility="Collapsed" IsVisibleChanged="LocalImagesVisibilityChanged">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="ImageTreeColumn" Width="310"/>
-            <ColumnDefinition x:Name="ImageTreeDivider" Width="8"/>
-            <ColumnDefinition Width="*"/>
+            <ColumnDefinition x:Name="ImageTreeColumn" Width="310" MinWidth="160"/>
+            <ColumnDefinition x:Name="ImageTreeDivider" Width="4"/>
+            <ColumnDefinition Width="*" MinWidth="180"/>
           </Grid.ColumnDefinitions>
           <Grid x:Name="LocalImageTreePanel">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
-              <RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/>
-              <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <TextBox x:Name="IconSearch" Style="{StaticResource SearchTextBox}" Tag="筛选路径或编号…" ToolTip="筛选图标路径或编号" TextChanged="FilterIcons" Margin="0,0,0,6"/>
-            <TreeView x:Name="TextureTree" Grid.Row="1" Style="{StaticResource PathTreeView}" ItemTemplate="{StaticResource PathTreeLabel}"
-                      SelectedItemChanged="TextureTreeSelected"/>
-            <TextBlock x:Name="TextureTreeCount" Grid.Row="2" Text="尚未读取目录" Foreground="{StaticResource Muted}" Margin="0,6,0,0"
-                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-            <Expander Grid.Row="3" x:Name="IconGallery" Header="目录缩略图" Margin="0,6,0,0"
-                      Expanded="IconGalleryExpanded" Collapsed="IconGalleryCollapsed">
-              <DockPanel Margin="0,6,0,0">
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
-                  <Button x:Name="PreviousIconsButton" Style="{StaticResource PreviousItemButton}" Margin="0,0,8,0" ToolTip="上一页" AutomationProperties.Name="上一页" Click="PreviousIcons" IsEnabled="False"/>
-                  <TextBlock x:Name="IconPageLabel" Text="选择一个目录" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                  <Button x:Name="NextIconsButton" Style="{StaticResource NextItemButton}" ToolTip="下一页" AutomationProperties.Name="下一页" Click="NextIcons" IsEnabled="False"/>
-                </StackPanel>
-                <ListBox x:Name="IconsList" Height="152" BorderBrush="#E4E7EC" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False"
-                         SelectionChanged="IconSelected">
-                  <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                  </ListBox.ItemsPanel>
-                  <ListBox.ItemTemplate>
-                    <DataTemplate>
-                      <StackPanel Width="84" Margin="1,3" ToolTip="{Binding Description}">
-                        <Border Background="{StaticResource ImageBackground}" Width="56" Height="56" CornerRadius="3">
-                          <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
-                        </Border>
-                        <TextBlock Text="{Binding Name}" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="1,4,1,0"/>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-              </DockPanel>
-            </Expander>
+            <TextBox x:Name="IconSearch" Style="{StaticResource SearchTextBox}" Tag="筛选路径或编号…" ToolTip="筛选图标路径或编号"
+                     TextChanged="FilterIcons" Margin="{StaticResource BrowserToolbarGap}"/>
+            <Border x:Name="ImageTreeFrame" Grid.Row="1" Background="{StaticResource ShellBase}" CornerRadius="6"
+                    SizeChanged="ImageTreeFrameSizeChanged">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition x:Name="TextureTreeRow" Height="*" MinHeight="96"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition x:Name="IconGalleryRow" Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TreeView x:Name="TextureTree" Style="{StaticResource PathTreeView}" ItemTemplate="{StaticResource PathTreeLabel}"
+                          BorderThickness="0" SelectedItemChanged="TextureTreeSelected"/>
+                <Border Grid.Row="1" Background="{DynamicResource Border}" Height="1" VerticalAlignment="Center" Margin="10,0"
+                        IsHitTestVisible="False" SnapsToDevicePixels="True"/>
+                <GridSplitter x:Name="IconGallerySplitter" Grid.Row="1" Height="4" Visibility="Collapsed"
+                              Style="{StaticResource WorkspaceSplitter}" ResizeDirection="Rows" Cursor="SizeNS"
+                              AutomationProperties.Name="调整目录缩略图高度"/>
+                <Expander x:Name="IconGallery" Grid.Row="2" Header="目录缩略图" Style="{StaticResource ThumbnailSection}"
+                          Expanded="IconGalleryExpanded" Collapsed="IconGalleryCollapsed">
+                  <DockPanel Margin="4">
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,4,0,0">
+                      <Button x:Name="PreviousIconsButton" Style="{StaticResource PreviousItemButton}" Margin="0,0,8,0" ToolTip="上一页" AutomationProperties.Name="上一页" Click="PreviousIcons" IsEnabled="False"/>
+                      <TextBlock x:Name="IconPageLabel" Text="选择一个目录" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <Button x:Name="NextIconsButton" Style="{StaticResource NextItemButton}" ToolTip="下一页" AutomationProperties.Name="下一页" Click="NextIcons" IsEnabled="False"/>
+                    </StackPanel>
+                    <ListBox x:Name="IconsList" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.CanContentScroll="False" SelectionChanged="IconSelected">
+                      <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                      </ListBox.ItemsPanel>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Width="84" Margin="1,3" ToolTip="{Binding Description}">
+                            <Border Background="{StaticResource ImageBackground}" Width="56" Height="56" CornerRadius="3">
+                              <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                            </Border>
+                            <TextBlock Text="{Binding Name}" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="1,4,1,0"/>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </DockPanel>
+                </Expander>
+              </Grid>
+            </Border>
           </Grid>
+          <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整图片目录宽度"/>
           <Grid Grid.Column="2">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <DockPanel x:Name="LocalImagePathPanel" Margin="0,0,0,6">
+            <DockPanel x:Name="LocalImagePathPanel" Visibility="Collapsed" Margin="{StaticResource BrowserToolbarGap}">
               <Button DockPanel.Dock="Right" Content="打开纹理" Click="OpenTexture" Margin="6,0,0,0"/>
               <TextBox x:Name="TexturePath" Tag="输入 SqPack 内的 .tex 或 .atex 路径…" ToolTip="SqPack 内的 .tex 或 .atex 路径"
                        KeyDown="TexturePathKeyDown"/>
             </DockPanel>
-            <local:TexturePreview x:Name="LocalTexturePreview" Grid.Row="1"/>
+            <local:TexturePreview x:Name="LocalTexturePreview" Grid.Row="1" ShowChannelChoices="True" UseWorkspaceLayout="True"/>
           </Grid>
         </Grid>
     <local:IconBrowser x:Name="LocalIconBrowser" Visibility="Collapsed"/>
+    <local:ResearchTablePanel x:Name="ResearchTablesPanel" Visibility="Collapsed"/>
     <local:UldBrowser x:Name="LocalUldBrowser" Visibility="Collapsed"/>
     <local:ModelPreview x:Name="LocalModelsPanel" Visibility="Collapsed" RelatedTableRequested="OpenModelSheet"/>
     <local:ModelPreview x:Name="LocalCharacterPanel" CharacterPreviewOnly="True" Visibility="Collapsed" RelatedTableRequested="OpenModelSheet"/>
     <local:MapPreview x:Name="LocalMapsPanel" Visibility="Collapsed" RelatedTableRequested="OpenModelSheet"/>
     <local:AudioPreview x:Name="LocalAudioPanel" Visibility="Collapsed"/>
-    <local:TexturePreview x:Name="FileTexturePreview" Visibility="Collapsed"/>
+    <local:TexturePreview x:Name="FileTexturePreview" Visibility="Collapsed" ShowChannelChoices="True"/>
     <local:ModelPreview x:Name="FileModelPreview" Visibility="Collapsed" ShowBrowser="False" RelatedTableRequested="OpenModelSheet"/>
     <local:MapPreview x:Name="FileMapPreview" Visibility="Collapsed" RelatedTableRequested="OpenModelSheet"/>
     <local:AudioPreview x:Name="FileAudioPreview" Visibility="Collapsed" ShowBrowser="False"/>
     <Grid x:Name="PatchModelsPanel" Visibility="Collapsed">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="310"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="310" MinWidth="160"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*" MinWidth="180"/></Grid.ColumnDefinitions>
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/></Grid.RowDefinitions>
-        <TextBox x:Name="PatchModelSearch" Style="{StaticResource SearchTextBox}" Tag="筛选模型路径…" Margin="0,0,0,6"
+        <TextBox x:Name="PatchModelSearch" Style="{StaticResource SearchTextBox}" Tag="筛选模型路径…" Margin="{StaticResource BrowserToolbarGap}"
                  TextChanged="FilterPatchModels"/>
-        <TextBlock x:Name="PatchModelsSummary" Grid.Row="2" Style="{StaticResource PatchScanSummary}" Margin="0,6,0,0"/>
         <TreeView x:Name="PatchModelsList" Grid.Row="1" Style="{StaticResource PathTreeView}" ItemTemplate="{StaticResource PathTreeLabel}"
                   SelectedItemChanged="PatchModelSelected"/>
+        <TextBlock x:Name="PatchModelsSummary" Grid.Row="1" Style="{StaticResource WorkspaceDirectoryNotice}"/>
       </Grid>
+      <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整模型目录宽度"/>
       <local:ModelPreview Grid.Column="2" x:Name="PatchModelPreview" ShowBrowser="False"/>
     </Grid>
     <Grid x:Name="PatchAudioPanel" Visibility="Collapsed">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="310"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="310" MinWidth="160"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*" MinWidth="180"/></Grid.ColumnDefinitions>
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/></Grid.RowDefinitions>
-        <TextBox x:Name="PatchAudioSearch" Style="{StaticResource SearchTextBox}" Tag="筛选音频路径…" Margin="0,0,0,6"
+        <TextBox x:Name="PatchAudioSearch" Style="{StaticResource SearchTextBox}" Tag="筛选音频路径…" Margin="{StaticResource BrowserToolbarGap}"
                  TextChanged="FilterPatchAudio"/>
-        <TextBlock x:Name="PatchAudioSummary" Grid.Row="2" Style="{StaticResource PatchScanSummary}" Margin="0,6,0,0"/>
         <TreeView x:Name="PatchAudioList" Grid.Row="1" Style="{StaticResource PathTreeView}" ItemTemplate="{StaticResource PathTreeLabel}"
                   SelectedItemChanged="PatchAudioSelected" PreviewMouseLeftButtonDown="PlayPatchAudioFile"/>
+        <TextBlock x:Name="PatchAudioSummary" Grid.Row="1" Style="{StaticResource WorkspaceDirectoryNotice}"/>
       </Grid>
+      <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整音频目录宽度"/>
       <local:AudioPreview Grid.Column="2" x:Name="PatchAudioPreview" ShowBrowser="False"/>
     </Grid>
     <Grid x:Name="PatchImagesPanel" Visibility="Collapsed">
       <Grid>
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="310"/>
-          <ColumnDefinition Width="8"/>
-          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="310" MinWidth="160"/>
+          <ColumnDefinition Width="4"/>
+          <ColumnDefinition Width="*" MinWidth="180"/>
         </Grid.ColumnDefinitions>
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/></Grid.RowDefinitions>
-          <TextBox x:Name="PatchImageSearch" Style="{StaticResource SearchTextBox}" Tag="筛选图片路径或变化依据…" ToolTip="筛选图片 Diff" Margin="0,0,0,6"
+          <TextBox x:Name="PatchImageSearch" Style="{StaticResource SearchTextBox}" Tag="筛选图片路径或变化依据…" ToolTip="筛选图片 Diff" Margin="{StaticResource BrowserToolbarGap}"
                    TextChanged="FilterPatchImages"/>
-          <StackPanel Grid.Row="2" Margin="0,6,0,0">
-            <TextBlock x:Name="PatchImageCount" Foreground="{StaticResource Muted}"/>
-            <TextBlock x:Name="PatchSummary" Style="{StaticResource PatchScanSummary}"/>
-          </StackPanel>
           <TreeView x:Name="PatchImagesList" Grid.Row="1" Style="{StaticResource PathTreeView}" ItemTemplate="{StaticResource PatchPathTreeLabel}"
                     SelectedItemChanged="PatchImageSelected"/>
+          <TextBlock x:Name="PatchSummary" Grid.Row="1" Style="{StaticResource WorkspaceDirectoryNotice}"/>
         </Grid>
+        <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整图片目录宽度"/>
         <Grid Grid.Column="2">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
-          <TextBox x:Name="PatchImagePath" IsReadOnly="True" Margin="0,0,0,6" Tag="选择一张图片查看纹理"/>
-          <local:TexturePreview x:Name="PatchTexturePreview" Grid.Row="1"/>
+          <TextBox x:Name="PatchImagePath" IsReadOnly="True" Visibility="Collapsed" Margin="{StaticResource BrowserToolbarGap}" Tag="选择一张图片查看纹理"/>
+          <local:TexturePreview x:Name="PatchTexturePreview" Grid.Row="1" UseWorkspaceLayout="True"/>
         </Grid>
       </Grid>
     </Grid>
@@ -351,5 +396,47 @@
                  ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
     </DockPanel>
     </ContentControl>
+  </Grid>
+    <Grid x:Name="PhysicalWorkspace" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="295" MinWidth="180"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*" MinWidth="180"/></Grid.ColumnDefinitions>
+      <Grid x:Name="GameDirectoryPane">
+        <TreeView x:Name="GameFileTree" Style="{StaticResource WorkspaceDirectoryTree}" ItemTemplate="{StaticResource PathTreeLabel}"
+                  AutomationProperties.Name="游戏文件目录" SelectedItemChanged="GameFileSelected" TreeViewItem.Expanded="GameDirectoryExpanded"/>
+        <TextBox x:Name="GameDirectorySearch" Visibility="Collapsed" IsEnabled="False" Tag="筛选游戏目录中的名称或路径…"
+                 TextChanged="GameDirectorySearchChanged"/>
+        <TreeView x:Name="GameFileResults" Style="{StaticResource WorkspaceDirectoryTree}" ItemTemplate="{StaticResource PathTreeLabel}"
+                  Visibility="Collapsed" AutomationProperties.Name="游戏目录筛选结果" SelectedItemChanged="GameFileSelected"/>
+        <TextBlock x:Name="GameFilterMessage" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center"
+                   TextWrapping="Wrap" Margin="8" Foreground="{DynamicResource Muted}" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
+      </Grid>
+      <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整游戏目录宽度"/>
+      <DockPanel Grid.Column="2">
+        <Button x:Name="SwitchGamePreviewButton" DockPanel.Dock="Top" Content="查看 Hex"
+                Click="SwitchGamePreview" Margin="6,0,0,0" Visibility="Collapsed"/>
+        <StackPanel x:Name="GameHexToolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="{StaticResource BrowserToolbarGap}">
+          <Button x:Name="GameFilePrevious" Style="{StaticResource PreviousItemButton}" Click="PreviousGameBytes" ToolTip="上一页"/>
+          <TextBox x:Name="GameFileOffset" Width="140" KeyDown="GameOffsetEntered" ToolTip="输入十六进制文件偏移后按回车"/>
+          <Button x:Name="GameFileNext" Style="{StaticResource NextItemButton}" Click="NextGameBytes" ToolTip="下一页"/>
+          <Button Content="跳转" Click="JumpToGameOffset" Margin="6,0,0,0"/>
+        </StackPanel>
+        <Grid>
+          <TextBlock x:Name="GameFilePath" Visibility="Collapsed"/>
+          <TextBlock x:Name="GameFileStatus" Visibility="Collapsed"/>
+          <Border Style="{StaticResource RoundedPreviewFrame}" Padding="0" Visibility="{Binding Visibility, ElementName=GameFileBytes}">
+            <TextBox x:Name="GameFileBytes" IsReadOnly="True" Visibility="Collapsed" FontFamily="Consolas" Background="Transparent" BorderThickness="0"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                     ToolTip="{Binding Text, ElementName=GameFilePath}"/>
+          </Border>
+          <TextBlock x:Name="GameFileEmpty" Style="{StaticResource WorkspaceEmptyNotice}" Visibility="Visible"
+                     Text="{Binding Text, ElementName=GameFilePath}"/>
+          <local:TexturePreview x:Name="GameImagePreview" Visibility="Collapsed"/>
+          <Border x:Name="GameConfigurationPanel" Style="{StaticResource RoundedPreviewFrame}" Visibility="Collapsed"
+                  ToolTip="{Binding Text, ElementName=GameFileStatus}">
+            <DataGrid x:Name="GameConfigurationGrid" IsReadOnly="True" AutoGenerateColumns="False"
+                      BorderThickness="0" AutomationProperties.Name="个人配置字段"/>
+          </Border>
+        </Grid>
+      </DockPanel>
+    </Grid>
   </Grid>
 </UserControl>

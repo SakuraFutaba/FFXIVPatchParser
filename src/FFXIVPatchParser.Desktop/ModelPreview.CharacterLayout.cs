@@ -11,6 +11,8 @@ public partial class ModelPreview
         public string Label { get; } = $"{Preset.Name} · #{Preset.RowId}";
     }
 
+    private GridLength modelBrowserWidth = new(310);
+    private GridLength characterSidebarWidth = new(360);
     private bool showModelBrowser = true;
     private bool syncingCharacterRace;
     private CancellationTokenSource? npcListRequest;
@@ -26,6 +28,12 @@ public partial class ModelPreview
 
     private void UpdateCharacterLayout()
     {
+        if (Browser.Visibility == Visibility.Visible) modelBrowserWidth = ModelSidebarColumn.Width;
+        if (CharacterSidebar.Visibility == Visibility.Visible) characterSidebarWidth = ModelSidebarColumn.Width;
+        ModelDivider.Visibility = ShowBrowser ? Visibility.Visible : Visibility.Collapsed;
+        ModelDividerColumn.Width = new(ShowBrowser ? 4 : 0);
+        ModelSidebarColumn.MinWidth = ShowBrowser ? 160 : 0;
+        ModelSidebarColumn.Width = CharacterMode ? characterSidebarWidth : ShowBrowser ? modelBrowserWidth : new(0);
         Browser.Visibility = ShowBrowser && !CharacterMode ? Visibility.Visible : Visibility.Collapsed;
         CharacterSidebar.Visibility = CharacterMode ? Visibility.Visible : Visibility.Collapsed;
         ModelPathToolbar.Visibility = CharacterMode ? Visibility.Collapsed : Visibility.Visible;
@@ -62,19 +70,26 @@ public partial class ModelPreview
         {
             if (NpcAppearanceChoice.SelectedItem == null)
             {
-                loadCancellation?.Cancel();
-                loadCancellation = null;
-                ClearScene();
-                ModelPath.Clear();
-                EmptyViewport.Text = EmptyMessage;
-                SetModelStatus("");
+                if (Editors != null) await Editors.CloseCurrentAsync();
+                else CloseEditor();
             }
             return;
         }
-        NpcAppearanceChoice.SelectedItem = null;
-        NpcAppearanceStatus.Text = "";
-        MaterialVariant.Text = "1";
-        await OpenAsync("character:" + race.Code);
+        await OpenCharacterEditor(race.Code, race.Label);
+    }
+
+    private Task OpenCharacterEditor(string code, string title)
+    {
+        var path = "character:" + code;
+        Task Load()
+        {
+            SetAppearancePicker(npc: false);
+            NpcAppearanceChoice.SelectedItem = null;
+            NpcAppearanceStatus.Text = "";
+            MaterialVariant.Text = "1";
+            return OpenAsync(path);
+        }
+        return Editors?.OpenAsync(path, title, Load) ?? Load();
     }
 
     private void ResetNpcPicker()
@@ -145,7 +160,17 @@ public partial class ModelPreview
 
     private async void NpcAppearanceChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!CharacterMode || source is not { } game || NpcAppearanceChoice.SelectedItem is not NpcChoice choice) return;
+        if (!CharacterMode || source == null || NpcAppearanceChoice.SelectedItem is not NpcChoice choice) return;
+        if (Editors == null) await ReadNpc(choice);
+        else await Editors.OpenAsync($"npc:{choice.Preset.RowId}", choice.Label, () => ReadNpc(choice));
+    }
+
+    private async Task ReadNpc(NpcChoice choice)
+    {
+        if (source is not { } game) return;
+        SetAppearancePicker(npc: true);
+        if (!NpcAppearanceChoice.Items.Contains(choice)) NpcAppearanceSearch.Clear();
+        NpcAppearanceChoice.SelectedItem = choice;
         loadCancellation?.Cancel();
         using var request = new CancellationTokenSource();
         loadCancellation = request;

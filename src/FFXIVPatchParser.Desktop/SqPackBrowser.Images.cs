@@ -6,6 +6,8 @@ internal enum ImagePage { Textures, Icons, Uld }
 
 public partial class SqPackBrowser
 {
+    private const double MinimumIconGalleryHeight = 100;
+    private GridLength expandedIconGalleryHeight = new(219);
     private ImagePage imagePage;
     private CancellationTokenSource? imageCatalogCancellation;
     private int imageCatalogRevision = -1;
@@ -14,6 +16,7 @@ public partial class SqPackBrowser
     private CancellationTokenSource? imageCatalogLoadCancellation;
     private Task<(string[] Paths, IReadOnlyList<PathTreeNode> Tree)>? imageCatalogLoad;
     private bool stoppingImageCatalog;
+    private string? pendingTextureReveal;
 
     internal async Task PreloadImageCatalogueAsync()
     {
@@ -74,12 +77,58 @@ public partial class SqPackBrowser
         imagePage = page;
         UpdateVisiblePanels();
         DisplayBrowserStatus();
+        EditorTabsChanged?.Invoke();
     }
 
     private void LocalImagesVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!LocalImagesPanel.IsVisible) imageCatalogCancellation?.Cancel();
-        else if (initialized) StartImageCatalogIfVisible();
+        else if (initialized)
+        {
+            StartImageCatalogIfVisible();
+            TryRevealTexturePath();
+        }
+    }
+
+    private void IconGalleryExpanded(object sender, RoutedEventArgs e)
+    {
+        IconGallerySplitter.Visibility = Visibility.Visible;
+        IconGalleryRow.MinHeight = MinimumIconGalleryHeight;
+        IconGalleryRow.Height = expandedIconGalleryHeight;
+        LimitIconGalleryHeight();
+        if (initialized) LoadGalleryDirectory(preservePage: true);
+    }
+
+    private void IconGalleryCollapsed(object sender, RoutedEventArgs e)
+    {
+        expandedIconGalleryHeight = IconGalleryRow.Height;
+        IconGalleryRow.Height = GridLength.Auto;
+        IconGalleryRow.MinHeight = 0;
+        IconGallerySplitter.Visibility = Visibility.Collapsed;
+    }
+
+    private void ImageTreeFrameSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.HeightChanged && IconGallery.IsExpanded) LimitIconGalleryHeight();
+    }
+
+    private void LimitIconGalleryHeight()
+    {
+        IconGalleryRow.MaxHeight = Math.Max(MinimumIconGalleryHeight,
+            ImageTreeFrame.ActualHeight - TextureTreeRow.MinHeight - IconGallerySplitter.Height);
+    }
+
+    private void RevealTexturePath(string path)
+    {
+        pendingTextureReveal = path;
+        var query = IconSearch.Text.Trim().Replace('\\', '/');
+        if (query.Length != 0 && !path.Contains(query, StringComparison.OrdinalIgnoreCase)) IconSearch.Clear();
+        TryRevealTexturePath();
+    }
+
+    private void TryRevealTexturePath()
+    {
+        if (pendingTextureReveal is { } path && PathTreeView.RevealFile(TextureTree, path)) pendingTextureReveal = null;
     }
 
     private void StartImageCatalogIfVisible()
@@ -99,7 +148,6 @@ public partial class SqPackBrowser
         var revision = source.MediaCatalogRevision;
         texturePaths = null;
         ShowTextureTree([], IconSearch.Text);
-        TextureTreeCount.Text = "正在读取已知图片目录…";
         try
         {
             var (paths, unfilteredTree) = await GetImageCatalogAsync(source, revision).WaitAsync(token);
@@ -117,7 +165,7 @@ public partial class SqPackBrowser
         catch (Exception ex)
         {
             if (imageCatalogCancellation == current && ReferenceEquals(game, source) && !closing)
-                TextureTreeCount.Text = "读取图片目录失败：" + ex.Message;
+                SetWorkStatus(SqPackPage.Images, "读取图片目录失败：" + ex.Message, true);
         }
         finally
         {

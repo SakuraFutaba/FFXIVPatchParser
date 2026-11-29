@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -8,34 +9,120 @@ namespace FFXIVPatchParser.Desktop;
 internal static class TableTabs
 {
     public static void Render(Panel panel, IEnumerable<string> names, string? current, string? preview,
-        Action<string> select, Action<string> pin, Action<string> close)
+        Action<string> select, Action<string> pin, Action<string> close, Func<string, string>? title = null,
+        Action<string, string, bool>? move = null, bool startsAtEditorEdge = true)
     {
         panel.Children.Clear();
+        var previousIsInactive = false;
         foreach (var name in names)
         {
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            var tab = new Button { Content = name, Padding = new Thickness(10, 5, 6, 5), Margin = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, ToolTip = name };
+            var label = title?.Invoke(name) ?? name;
+            var content = new Grid();
+            var tab = new Button
+            {
+                Content = new TextBlock { Text = label, MaxWidth = 250, TextTrimming = TextTrimming.CharacterEllipsis },
+                ToolTip = name == preview ? $"{name} · 预览，双击固定" : name
+            };
+            tab.SetResourceReference(FrameworkElement.StyleProperty, "EditorTabButton");
+            System.Windows.Automation.AutomationProperties.SetName(tab, label);
             if (name == preview)
             {
-                tab.FontStyle = FontStyles.Italic;
-                tab.ToolTip = $"{name} · 预览，双击固定";
-                tab.PreviewMouseDoubleClick += (_, e) =>
-                {
-                    e.Handled = true;
-                    pin(name);
-                };
+                if (label.All(character => character <= '\u024f')) tab.FontStyle = FontStyles.Italic;
+                tab.PreviewMouseDoubleClick += (_, e) => { e.Handled = true; pin(name); };
             }
             tab.Click += (_, _) => select(name);
             content.Children.Add(tab);
-            var dismiss = new Button { Content = "×", Padding = new Thickness(5, 2, 7, 2), Margin = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, ToolTip = "关闭 " + name };
+            var dismiss = new Button { Content = "×", ToolTip = $"关闭 {label} (Ctrl+F4)" };
+            dismiss.SetResourceReference(FrameworkElement.StyleProperty, "EditorTabCloseButton");
+            System.Windows.Automation.AutomationProperties.SetName(dismiss, "关闭 " + label);
             dismiss.Click += (_, _) => close(name);
             content.Children.Add(dismiss);
-            var border = new Border { Child = content, BorderThickness = new Thickness(0, 0, 1, name == current ? 2 : 0) };
-            border.SetResourceReference(Border.BorderBrushProperty, name == current ? "Accent" : "Border");
-            border.Background = name == current ? Brushes.White : Brushes.Transparent;
-            tab.FontWeight = name == current ? FontWeights.SemiBold : FontWeights.Normal;
+            var active = name == current;
+            var border = new WorkspaceEditorTabSurface
+            {
+                Child = content, Tag = active ? "active" : null,
+                IsFirst = startsAtEditorEdge && panel.Children.Count == 0, StartsWithDivider = previousIsInactive && !active
+            };
+            previousIsInactive = !active;
+            border.SetResourceReference(FrameworkElement.StyleProperty, "EditorTabSurface");
+            var menu = new ContextMenu();
+            var keep = new MenuItem { Header = "固定标签", IsEnabled = name == preview };
+            keep.Click += (_, _) => pin(name);
+            var closeItem = new MenuItem { Header = "关闭标签", InputGestureText = "Ctrl+F4" };
+            closeItem.Click += (_, _) => close(name);
+            menu.Items.Add(keep);
+            menu.Items.Add(closeItem);
+            border.ContextMenu = menu;
+            border.PreviewMouseDown += (_, e) =>
+            {
+                if (e.ChangedButton != MouseButton.Middle) return;
+                e.Handled = true;
+                close(name);
+            };
+            if (move != null) BindDrag(panel, border, tab, name, move);
             panel.Children.Add(border);
             if (name == current) border.Loaded += (_, _) => border.BringIntoView();
+        }
+    }
+
+    private static (Panel Host, string Key)? dragged;
+
+    private static void BindDrag(Panel host, Border surface, Button label, string name, Action<string, string, bool> move)
+    {
+        Point? start = null;
+        label.PreviewMouseLeftButtonDown += (_, e) => start = e.GetPosition(host);
+        label.PreviewMouseLeftButtonUp += (_, _) => start = null;
+        label.PreviewMouseMove += (_, e) =>
+        {
+            if (start is not { } point || e.LeftButton != MouseButtonState.Pressed || host.Children.Count < 2) return;
+            var delta = e.GetPosition(host) - point;
+            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            start = null;
+            e.Handled = true;
+            dragged = (host, name);
+            try { DragDrop.DoDragDrop(label, new DataObject("FFXIVPatchParser.EditorTab", ""), DragDropEffects.Move); }
+            finally { dragged = null; }
+        };
+
+        DropIndicator? hint = null;
+        surface.AllowDrop = true;
+        surface.PreviewDragOver += (_, e) =>
+        {
+            if (dragged is not { } source || source.Host != host || source.Key == name) return;
+            var after = e.GetPosition(surface).X >= surface.ActualWidth / 2;
+            if (hint?.After != after && AdornerLayer.GetAdornerLayer(surface) is { } layer)
+            {
+                ClearDropHint();
+                hint = new DropIndicator(surface, after) { IsHitTestVisible = false };
+                layer.Add(hint);
+            }
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+        };
+        surface.PreviewDragLeave += (_, _) => ClearDropHint();
+        surface.PreviewDrop += (_, e) =>
+        {
+            ClearDropHint();
+            if (dragged is not { } source || source.Host != host || source.Key == name) return;
+            e.Handled = true;
+            move(source.Key, name, e.GetPosition(surface).X >= surface.ActualWidth / 2);
+        };
+
+        void ClearDropHint()
+        {
+            if (hint != null && VisualTreeHelper.GetParent(hint) is AdornerLayer layer) layer.Remove(hint);
+            hint = null;
+        }
+    }
+
+    private sealed class DropIndicator(Border surface, bool after) : Adorner(surface)
+    {
+        public bool After { get; } = after;
+        protected override void OnRender(DrawingContext context)
+        {
+            var x = After ? Math.Max(0, surface.ActualWidth - 2) : 0;
+            context.DrawRectangle((Brush)surface.FindResource("Accent"), null, new Rect(x, 0, 2, surface.ActualHeight));
         }
     }
 
@@ -109,10 +196,29 @@ internal sealed class TableTabCollection<T> where T : class
         Preview = name;
     }
 
+    public void RestorePinned(string name, int index, T? state)
+    {
+        if (!tabs.ContainsKey(name)) tabs.Insert(Math.Clamp(index, 0, tabs.Count), name, state);
+    }
+
     public bool Pin(string name)
     {
         if (!StringComparer.OrdinalIgnoreCase.Equals(Preview, name)) return false;
         Preview = null;
+        return true;
+    }
+
+    public bool Move(string name, string target, bool after)
+    {
+        var from = tabs.IndexOf(name);
+        var to = tabs.IndexOf(target);
+        if (from < 0 || to < 0 || from == to) return false;
+        if (after) to++;
+        if (from < to) to--;
+        if (from == to) return false;
+        var state = tabs[name];
+        tabs.RemoveAt(from);
+        tabs.Insert(to, name, state);
         return true;
     }
 

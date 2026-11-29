@@ -38,20 +38,10 @@ public sealed partial class LocalGameSource
                 var pose = $"{owner}/animation/a0001/bt_common/emote/pose01_loop.pap";
                 if (game.FileExists(pose)) return pose;
             }
-            if (owner.StartsWith("chara/demihuman/", StringComparison.Ordinal))
-            {
-                var idle = $"{owner}/animation/a0001/bt_common/resident/idle.pap";
-                if (game.FileExists(idle)) return idle;
-            }
-            var file = owner.Split('/')[1] switch
-            {
-                "monster" => "monster.pap",
-                "demihuman" => "demihuman.pap",
-                "human" => "idle.pap",
-                _ => null
-            };
-            if (file == null) return null;
-            var path = $"{owner}/animation/a0001/bt_common/resident/{file}";
+            if (IsCreatureOwner(owner))
+                return FindDefaultModelAnimationCandidates(modelPath, token).FirstOrDefault().Path;
+            if (!owner.StartsWith("chara/human/", StringComparison.Ordinal)) return null;
+            var path = $"{owner}/animation/a0001/bt_common/resident/idle.pap";
             if (game.FileExists(path)) return path;
             if (owner == "chara/human/c1201")
             {
@@ -69,6 +59,34 @@ public sealed partial class LocalGameSource
             var sharedPath = $"chara/human/{shared}/animation/a0001/bt_common/resident/idle.pap";
             return game.FileExists(sharedPath) ? sharedPath : null;
         }
+    }
+
+    public IReadOnlyList<string> FindMountedRiderAnimationPaths(string modelPath, string mountOwner, CancellationToken token = default)
+    {
+        if (!Regex.IsMatch(mountOwner, @"\A[dm][0-9]{4}\z")) return [];
+        lock (gate)
+        {
+            token.ThrowIfCancellationRequested();
+            var owner = AnimationOwner(modelPath);
+            if (owner == null || !owner.StartsWith("chara/human/", StringComparison.Ordinal)) return [];
+            var paths = new List<string>();
+            foreach (var source in ReadSkeletonParents(owner).Where(p => p.StartsWith("chara/human/", StringComparison.Ordinal))
+                         .Reverse().Prepend(owner).Distinct(StringComparer.Ordinal))
+            {
+                foreach (var file in new[] { "mount01.pap", "mount.pap" })
+                {
+                    var path = $"{source}/animation/a0001/mt_{mountOwner}/resident/{file}";
+                    if (game.FileExists(path)) paths.Add(path);
+                }
+            }
+            return paths;
+        }
+    }
+
+    private bool IsSharedMountedRiderAnimation(string modelPath, string papPath, CancellationToken token)
+    {
+        var match = Regex.Match(papPath, @"\Achara/human/c[0-9]{4}/animation/a0001/mt_([dm][0-9]{4})/resident/mount(?:01)?\.pap\z");
+        return match.Success && FindMountedRiderAnimationPaths(modelPath, match.Groups[1].Value, token).Contains(papPath);
     }
 
     public (string Path, int Slot)? FindModelJumpAnimation(string modelPath, CancellationToken token = default)

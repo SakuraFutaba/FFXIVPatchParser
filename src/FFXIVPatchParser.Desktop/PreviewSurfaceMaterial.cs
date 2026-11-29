@@ -14,7 +14,16 @@ internal static class PreviewSurfaceMaterial
     {
         var cutoff = CutoffByte(info);
         if (info.MetalnessTexture is not { } metal)
-            return Create(texture, info.AlphaMode, cutoff);
+        {
+            var baseMaterial = Create(texture, info.AlphaMode, cutoff);
+            if (info.EmissiveTexture is not { } glow) return baseMaterial;
+            var emissive = new EmissiveMaterial(Create(glow, info.AlphaMode, cutoff).Brush);
+            var combined = new MaterialGroup();
+            combined.Children.Add(baseMaterial);
+            combined.Children.Add(emissive);
+            combined.Freeze();
+            return combined;
+        }
 
         var diffuse = (byte[])texture.Bgra32.Clone();
         var reflection = (byte[])texture.Bgra32.Clone();

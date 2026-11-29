@@ -101,6 +101,16 @@ public partial class PathCoveragePanel : UserControl
             return $"检查 {scan.Examined:N0} 个条目，新增 {coverage!.Named - before:N0} 条已知路径，读取失败 {scan.Failed:N0} 个。{phase}。";
         }, "正在读取下一批资源引用…");
 
+    private void ScanClient(object sender, RoutedEventArgs e) =>
+        Run(async (token, progress) =>
+        {
+            var before = coverage!.Named;
+            var result = await Task.Run(() => Source.ImportExecutablePathReferences(token, progress), token);
+            PathsChanged |= result.Added != 0;
+            await RefreshCoverage(token);
+            return $"新增 {coverage!.Named - before:N0} 条已知路径，{result.Ambiguous:N0} 条候选存在歧义。";
+        }, "正在读取客户端中的资源路径…");
+
     private async Task RefreshCoverage(CancellationToken token)
     {
         coverage = await Task.Run(() => Source.GetFileSystemPathCoverage(token), token);
@@ -148,6 +158,7 @@ public partial class PathCoveragePanel : UserControl
         var ready = operation == null && coverage != null;
         ImportCommunityButton.IsEnabled = ImportLocalButton.IsEnabled = ready;
         ScanButton.IsEnabled = ready && coverage!.Unknown > 0 && position?.Complete != true;
+        ScanClientButton.IsEnabled = ready;
         CancelButton.Visibility = operation == null ? Visibility.Collapsed : Visibility.Visible;
         CancelButton.IsEnabled = true;
     }

@@ -71,3 +71,10 @@
 | 人形 TMB | 入口 `0x443710` | 以对象中的 16 位 ID 和调用者提供的键格式化 `chara/human/c%04d/animation/%s/timeline/%s.tmb`。此包装函数把目录参数固定为 `dummy`；不能推广到所有 TMB。 |
 
 这些分支能提供跨版本候选，但无法单靠模板推出全部路径。把得到的键和编号代入后，须用目标构建的路径哈希、物理地址和资源引用验收。有碰撞时保留未知身份直到取得独立证据。[模型与动作样本](models-animation.md#亚人与人形动作样本) · [SqPack 路径覆盖](sqpack-filesystem.md)
+## PE 文件头
+
+在「SqPack → 表格 → 研究数据 → PE 文件头」读取已连接游戏目录中的 `ffxiv_dx11.exe`。表格保留 DOS 头定位、COFF 头和 PE 可选头的原始数值，并说明字段用途和实际值。入口点和代码起点的原值是 RVA，可用镜像首选基址和节表解释，表格另显示对应节及存在文件字节时的磁盘偏移。实际加载地址受 Windows 地址随机化影响。[PE 读取实现](../src/FFXIVPatchParser/LocalGameSource.PortableExecutable.cs) · [微软 PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
+
+COFF 的有效 Unix 时间戳统一使用 UTC+8 显示。例如 `0x674D2A80` 对应 `2024-12-02 11:33:20 北京时间`。`0`、`0xFFFFFFFF` 没有有效日期。含可重现构建标识的镜像保留原值并标明其含义，避免把构建标识当日期。[微软时间戳定义](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#general-concepts)
+
+本地国服样本的 `0x6AE8C849` 显示为 `2026-11-03 01:28:41 北京时间`。入口 RVA `0x1D9E364` 归属 `.text`，首选 VA `0x141D9E364`，文件偏移 `0x1D9D764`。单独读取 PE 文件头对照了这些值和节数。

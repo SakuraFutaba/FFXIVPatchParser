@@ -179,7 +179,14 @@ public sealed partial class LocalGameSource
             }
             if (!path.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || !path.Contains('/'))
                 throw new ArgumentException("请输入 SqPack 内的 .mdl 路径。", nameof(path));
-            return game.GetFile(path) ?? throw new FileNotFoundException("未找到模型：" + path);
+            try
+            {
+                return game.GetFile(path) ?? throw new FileNotFoundException("未找到模型：" + path);
+            }
+            catch (FileNotFoundException ex) when (game.FileExists(path))
+            {
+                throw new FileNotFoundException("索引中存在该模型，但当前游戏文件未提供可读取的模型数据：" + path, path, ex);
+            }
         }
     }
 }

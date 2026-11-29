@@ -144,7 +144,7 @@ public partial class ModelPreview
     {
         var demiHuman = entry.ModelType == 2;
         var category = CreatureCategory(entry);
-        var name = LabelSegment(entry.Name);
+        var name = LabelSegment(CatalogueSourceLabel(entry));
         var label = entry.SourceRows.Count > 0 ? $"{CatalogueModelLabel(entry)} · v{entry.Variant:D4}"
             : entry.ModelCharaId == 0 ? $"{name} · 组合模型"
             : entry.SourceSheet == "ModelChara" ? $"{name} · {(demiHuman ? 'd' : 'm')}{entry.ModelId:D4} · v{entry.Variant:D4}"
@@ -207,7 +207,7 @@ public partial class ModelPreview
             var variant = 1;
             try { (variant, mask) = await Task.Run(() => game.ResolveCreatureDefaultMaterialVariant(model.Path)); }
             catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or NotSupportedException) { }
-            if (!ReferenceEquals(source, game) || !PathTreeView.IsCurrentSelection(ModelTree, selected)) return;
+            if (!ReferenceEquals(source, game) || !IsCurrentCatalogueNode(selected)) return;
             MaterialVariant.Text = variant.ToString(CultureInfo.InvariantCulture);
         }
         await OpenAsync(model.Path, startIdle: !resourceType || GearFamily(model.Path) == null, imcMask: mask);
@@ -236,11 +236,11 @@ public partial class ModelPreview
             SetModelStatus(ex.Message, error: true);
         }
 
-        bool StillSelected() => ReferenceEquals(game, source) && PathTreeView.IsCurrentSelection(ModelTree, selected);
+        bool StillSelected() => ReferenceEquals(game, source) && IsCurrentCatalogueNode(selected);
 
         void ShowItemInfo(string text)
         {
-            Inspector.Visibility = Visibility.Visible;
+            SetInspectorVisible(true);
             ModelEntryInfo.Text = text;
             var other = itemOptions.FirstOrDefault(x => x.RowId == option.RowId && x != option);
             ItemHandButton.Tag = other;
@@ -374,14 +374,14 @@ public partial class ModelPreview
         if (CatalogueOptionsPopup is { IsOpen: true }) CatalogueOptionsPopup.IsOpen = false;
     }
 
-    internal async Task SelectCatalogueMode(ModelCatalogueMode mode, bool refresh = false)
+    internal async Task SelectCatalogueMode(ModelCatalogueMode mode, bool refresh = false, bool restoreSelection = true)
     {
         if (mode == catalogueMode && !refresh) return;
         var wasCharacter = catalogueMode == ModelCatalogueMode.Character;
         var isCatalogue = mode != ModelCatalogueMode.Character;
         if (mode != catalogueMode)
         {
-            restoreCataloguePreview = isCatalogue;
+            restoreCataloguePreview = isCatalogue && restoreSelection;
             PathTreeView.SwitchCatalogue(ModelTree, (int)catalogueMode, (int)mode);
         }
         catalogueMode = mode;
@@ -398,7 +398,7 @@ public partial class ModelPreview
         namedSelection?.Cancel();
         NpcNamesButton.Visibility = mode == ModelCatalogueMode.ResourceType ? Visibility.Visible : Visibility.Collapsed;
         ModelSearch.IsEnabled = isCatalogue && models != null && namedModels != null;
-        BrowserStatus.Text = source == null ? "请选择游戏目录" : "正在读取模型目录…";
+        SetCatalogueNotice(source == null ? "请在设置中连接游戏目录。" : "正在读取模型目录…");
         if (ModelSearch.IsEnabled && modelCatalogRevision == source?.MediaCatalogRevision)
             await ApplyModelFilter();
         StartCatalogueIfVisible();
@@ -483,15 +483,24 @@ public partial class ModelPreview
     private static bool HasModelName(NamedModelEntry entry) =>
         !string.IsNullOrWhiteSpace(entry.Name) && entry.Name != $"{entry.SourceSheet} #{entry.SourceRowId}";
 
+    private static string? CatalogueModelName(NamedModelEntry entry) =>
+        entry is { ModelCharaId: 1, ModelType: 2, ModelId: 1, BodyId: 1 } ? "陆行鸟" : null;
+
+    private static string CatalogueSourceLabel(NamedModelEntry entry) =>
+        !HasModelName(entry) && CatalogueModelName(entry) is { } modelName
+            ? $"{modelName} · {entry.Name}" : entry.Name;
+
     private static string CatalogueModelLabel(NamedModelEntry entry)
     {
         var model = $"ModelChara #{entry.ModelCharaId}";
-        return entry.Name == model ? model : $"{LabelSegment(entry.Name)} · {model}";
+        var name = CatalogueModelName(entry) ?? entry.Name;
+        return name == model ? model : $"{LabelSegment(name)} · {model}";
     }
 
     private static string CatalogueSearchText(NamedModelEntry entry)
     {
         var text = $"{entry.Name} {entry.Path} {entry.SourceSheet} {entry.SourceRowId} ModelChara #{entry.ModelCharaId} ModelChara {entry.ModelCharaId} {entry.NameSource}";
+        if (CatalogueModelName(entry) is { } name) text += " " + name;
         if (entry.SourceRows.Count == 0) return text;
         return text + " " + string.Join(" ", entry.SourceRows.Select(row =>
             $"{row.SourceSheet} #{row.SourceRowId} {row.SourceSheet} {row.SourceRowId} {row.Name}" +
@@ -527,9 +536,13 @@ public partial class ModelPreview
     {
         if (source == null) return;
         UnknownModelsButton.IsEnabled = false;
-        try { BrowserStatus.Text = await ScanUnknownAsync(CancellationToken.None, new Progress<string>(text => BrowserStatus.Text = text)); }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { BrowserStatus.Text = "扫描模型失败 · " + ex.Message; }
+        try
+        {
+            ModelTree.ToolTip = await ScanUnknownAsync(CancellationToken.None, new Progress<string>(SetCatalogueNotice));
+            SetCatalogueNotice("");
+        }
+        catch (OperationCanceledException) { SetCatalogueNotice("已取消扫描"); }
+        catch (Exception ex) { SetCatalogueNotice("扫描模型失败 · " + ex.Message); }
         finally { UnknownModelsButton.IsEnabled = true; }
     }
 
@@ -557,10 +570,10 @@ public partial class ModelPreview
                 PathTreeView.SetItems(ModelTree, [], ModelSearch.Text);
                 ModelSearch.IsEnabled = false;
             }
-            BrowserStatus.Text = $"合并后共 {count:N0} 条候选路径，正在匹配本地索引。";
+            SetCatalogueNotice($"正在匹配 {count:N0} 条候选路径…");
             await SelectCatalogueMode(ModelCatalogueMode.ResourceType, refresh: true);
         }
-        catch (Exception ex) { BrowserStatus.Text = "导入模型路径失败 · " + ex.Message; }
+        catch (Exception ex) { SetCatalogueNotice("导入模型路径失败 · " + ex.Message); }
         finally { ModelPathsButton.IsEnabled = true; }
     }
 
@@ -605,9 +618,9 @@ public partial class ModelPreview
 
     private static string NumberDisplayPath(NamedModelEntry entry)
     {
-        var name = LabelSegment(entry.Name);
+        var name = LabelSegment(CatalogueSourceLabel(entry));
         var label = entry.SourceRows.Count > 0 ? $"{CatalogueModelLabel(entry)} · {CreatureCategory(entry)}"
-            : name.StartsWith('#') || name == $"{entry.SourceSheet} #{entry.SourceRowId}" ? name : $"{name} · #{entry.SourceRowId}";
+            : name.StartsWith('#') || entry.Name == $"{entry.SourceSheet} #{entry.SourceRowId}" ? name : $"{name} · #{entry.SourceRowId}";
         var parts = entry.Path.Split('/');
         var category = entry.ModelType switch { 3 => "怪物", 2 => "亚人", 4 => "武器", _ => "其他" };
         var prefix = entry.ModelType == 2 ? "组合模型 · " : "";
@@ -627,11 +640,11 @@ public partial class ModelPreview
             try { variant = await Task.Run(() => game.ResolveNamedModelMaterialVariant(entry, pending.Token), pending.Token); }
             catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { warning = ex.Message; }
             pending.Token.ThrowIfCancellationRequested();
-            if (!PathTreeView.IsCurrentSelection(ModelTree, selected)) return;
+            if (!IsCurrentCatalogueNode(selected)) return;
             MaterialVariant.Text = variant.ToString(CultureInfo.InvariantCulture);
             if (entry.ModelType == 2) await OpenAsync(entry.Path, true, null, entry);
             else await OpenAsync(entry.Path);
-            if (!pending.IsCancellationRequested && PathTreeView.IsCurrentSelection(ModelTree, selected))
+            if (!pending.IsCancellationRequested && IsCurrentCatalogueNode(selected))
             {
                 selectedNamedModel = entry;
                 MaterialVariant.IsReadOnly = entry.ModelType == 2;
@@ -642,7 +655,7 @@ public partial class ModelPreview
                 }
                 var nameRow = entry.NameRowId is { } id ? $" · 名称行 #{id}" : "";
                 ModelEntryInfo.Text = (entry.SourceRows.Count > 0 ? GroupedCatalogueDetails(entry)
-                    : $"{entry.Name} · {entry.SourceSheet} #{entry.SourceRowId} → ModelChara #{entry.ModelCharaId} · v{entry.Variant:D4}"
+                    : $"{CatalogueSourceLabel(entry)} · {entry.SourceSheet} #{entry.SourceRowId} → ModelChara #{entry.ModelCharaId} · v{entry.Variant:D4}"
                         + $"\n名称来源：{entry.NameSource}{nameRow}"
                         + (entry.EventScale is { } scale ? $"\n来源行缩放 {scale}。此处预览 ModelChara 本体。" : ""))
                         + (warning == null ? "" : "\n材质变体使用默认值：" + warning);
@@ -744,24 +757,23 @@ public partial class ModelPreview
         NpcNamesButton.Content = "取消补充";
         try
         {
-            BrowserStatus.Text = "正在下载 NPC 名称映射…";
+            SetCatalogueNotice("正在下载 NPC 名称映射…");
             var count = await NpcNameHints.DownloadAsync(pending.Token);
             var translations = 0;
             string? warning = null;
             try
             {
-                BrowserStatus.Text = "正在对照中英文名称…";
+                SetCatalogueNotice("正在对照中英文名称…");
                 translations = await NpcNameHints.DownloadTranslationsAsync(pending.Token);
             }
             catch (Exception ex) when (!pending.IsCancellationRequested) { warning = ex.Message; }
             pending.Token.ThrowIfCancellationRequested();
             scanCancellation?.Cancel();
             await ReadCatalogue(refresh: true);
-            BrowserStatus.Text += warning == null ? $" · {count:N0} 条名称映射、{translations:N0} 个英文对照" : " · 英文对照暂未更新";
-            if (warning != null) BrowserStatus.ToolTip = warning;
+            ModelTree.ToolTip = warning == null ? $"{count:N0} 条名称映射、{translations:N0} 个英文对照" : "英文对照暂未更新 · " + warning;
         }
-        catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
-        catch (Exception ex) { BrowserStatus.Text = "补充名称失败 · " + ex.Message; }
+        catch (OperationCanceledException) when (pending.IsCancellationRequested) { SetCatalogueNotice("已取消补充名称"); }
+        catch (Exception ex) { SetCatalogueNotice("补充名称失败 · " + ex.Message); }
         finally
         {
             if (namesDownload == pending) namesDownload = null;

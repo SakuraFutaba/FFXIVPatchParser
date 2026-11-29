@@ -103,7 +103,7 @@ public partial class MapPreview
             if (completed.Exception is { } error)
             {
                 CompositionTarget.Rendering -= DrawLobbyFrame;
-                MapStatus.ToolTip = error.GetBaseException().Message;
+                MapName.ToolTip = error.GetBaseException().Message;
                 return;
             }
             foreach (var layer in completed.Result) ModelPreview.ApplyItemEffectColor(layer);
@@ -133,13 +133,12 @@ public partial class MapPreview
             SetSceneEntrance(cached.Entrance);
             camera.SetBounds(sceneBounds, CameraFramingBounds());
             ShowCameraControls();
-            MapStatus.Text = cached.Summary + " · 已缓存";
-            MapStatus.ToolTip = cached.Warning;
+            MapStatus.Text = "";
+            MapName.ToolTip = cached.Warning == null ? cached.Summary : $"{cached.Summary}\n{cached.Warning}";
             previewComplete = true;
             return;
         }
 
-        var stopwatch = Stopwatch.StartNew();
         var managedGroupIds = MapEffectChoice.Items.OfType<MapEffectOption>()
             .Where(option => option.Binding.Timelines.Any(t => t.Name is "bg_on" or "bg_off"))
             .Select(option => option.Binding.LayoutId).ToHashSet();
@@ -207,7 +206,7 @@ public partial class MapPreview
             if (sceneBounds.IsEmpty && lobbyLayers.Length == 0)
             {
                 EmptyScene.Text = "此标题场景的特效轨道尚未支持";
-                MapStatus.Text = $"已读取 {effects.Length} 个自动播放特效";
+                MapStatus.Text = "";
                 previewComplete = true;
                 return;
             }
@@ -219,7 +218,8 @@ public partial class MapPreview
             titleCamera = cutCamera;
             ReplayTitleCameraButton.Visibility = cutCamera == null ? Visibility.Collapsed : Visibility.Visible;
             if (cutCamera != null && !mapCameraViews.ContainsKey(CameraMapKey(entry))) StartTitleCamera();
-            MapStatus.Text = $"{entry.Name} · {drawTriangles:N0} 个三角面 · {lobbyLayers.Length} 条动态特效轨道";
+            MapStatus.Text = "";
+            MapName.ToolTip = $"{drawTriangles:N0} 个三角面 · {lobbyLayers.Length:N0} 条动态特效轨道";
             UpdateLobbyPlayback();
             previewComplete = true;
             return;
@@ -233,9 +233,9 @@ public partial class MapPreview
         }
         var summary = $"{result.Instances.Count:N0} 个实例 · {drawTriangles:N0} 个三角面"
             + (result.IsTruncated ? " · 已达到预览上限" : "");
-        MapStatus.Text = $"{summary} · {stopwatch.Elapsed.TotalSeconds:0.0} 秒";
+        MapStatus.Text = "";
         var warning = result.Warnings.Count == 0 ? null : string.Join("\n", result.Warnings.Take(12));
-        MapStatus.ToolTip = warning;
+        MapName.ToolTip = warning == null ? summary : $"{summary}\n{warning}";
         previewComplete = true;
         scenes.AddFirst(new CachedScene(entry.ScenePath, visibleScene.Children.ToArray(), sceneBounds, terrainBounds,
             sceneEntrance, summary, warning, layoutTree, eventLabels));
@@ -293,7 +293,7 @@ public partial class MapPreview
         EmptyScene.Visibility = Visibility.Collapsed;
         var lobby = IsLobbyMap(selectedMap);
         if (!lobby && !MapViewport.Children.Contains(RiderVisual)) MapViewport.Children.Add(RiderVisual);
-        RiderControls.Visibility = CameraHelp.Visibility = lobby ? Visibility.Collapsed : Visibility.Visible;
+        RiderControls.Visibility = lobby ? Visibility.Collapsed : Visibility.Visible;
         ResetCameraButton.IsEnabled = true;
         ResetNearCameraButton.IsEnabled = !lobby;
         CopyCurrentPositionButton.IsEnabled = true;

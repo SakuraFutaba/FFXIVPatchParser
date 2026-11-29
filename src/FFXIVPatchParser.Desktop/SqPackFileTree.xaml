@@ -4,24 +4,22 @@
              IsVisibleChanged="VisibilityChanged">
   <Grid>
     <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" SharedSizeGroup="FileHeader"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/>
     </Grid.RowDefinitions>
     <TextBox x:Name="FileSearch" Style="{StaticResource SearchTextBox}"
              Tag="搜索路径、哈希或容器…" AutomationProperties.Name="搜索 SqPack 文件"
-             TextChanged="SearchChanged" Margin="0,0,0,6" VerticalAlignment="Top" IsEnabled="False"/>
+             TextChanged="SearchChanged" Margin="{StaticResource BrowserToolbarGap}" IsEnabled="False"/>
     <DockPanel Grid.Row="2" Margin="0,6,0,0">
       <Button x:Name="PathCoverageButton" DockPanel.Dock="Right" Content="路径补全…" Margin="6,0,0,0"
               Click="OpenPathCoverage" IsEnabled="False" Padding="7,2" FontSize="12" VerticalAlignment="Center"/>
       <Button x:Name="RetryButton" DockPanel.Dock="Right" Content="重试" Margin="6,0,0,0"
               Click="Retry" Visibility="Collapsed" Padding="7,3"/>
-      <TextBlock x:Name="FileCount" Text="请在设置中连接游戏目录" Foreground="{StaticResource Muted}"
-                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
     </DockPanel>
     <Popup x:Name="CoveragePopup" PlacementTarget="{Binding ElementName=PathCoverageButton}" Placement="Top"
            VerticalOffset="-2" AllowsTransparency="True" Opened="CoverageOpened" Closed="CoverageClosed"/>
-    <TreeView Grid.Row="1" x:Name="DirectoryTree" Style="{StaticResource CompactPathTree}" SelectedItemChanged="SelectFile"
+    <TreeView Grid.Row="1" x:Name="DirectoryTree" Style="{StaticResource WorkspaceDirectoryTree}" SelectedItemChanged="SelectFile"
               AutomationProperties.Name="SqPack 文件目录">
       <TreeView.ItemContainerStyle>
         <Style TargetType="TreeViewItem" BasedOn="{StaticResource CompactPathTreeItem}">
@@ -34,5 +32,6 @@
         </HierarchicalDataTemplate>
       </TreeView.ItemTemplate>
     </TreeView>
+    <TextBlock x:Name="FileCount" Grid.Row="1" Text="请在设置中连接游戏目录" Style="{StaticResource WorkspaceDirectoryNotice}"/>
   </Grid>
 </UserControl>

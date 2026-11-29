@@ -20,11 +20,27 @@ public partial class TexturePreview : UserControl
     private string? exportName;
     private bool fit;
     private bool copyingPath;
+    private int channelOffset = -1;
     private double zoom = 1;
     private Point origin;
     private Point? dragPosition;
 
     public TexturePreview() => InitializeComponent();
+
+    public static readonly DependencyProperty UseWorkspaceLayoutProperty = DependencyProperty.Register(
+        nameof(UseWorkspaceLayout), typeof(bool), typeof(TexturePreview), new PropertyMetadata(false));
+
+    public bool UseWorkspaceLayout
+    {
+        get => (bool)GetValue(UseWorkspaceLayoutProperty);
+        set => SetValue(UseWorkspaceLayoutProperty, value);
+    }
+
+    public bool ShowChannelChoices
+    {
+        get => ChannelChoices.Visibility == Visibility.Visible;
+        set => ChannelChoices.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     public void SetImage(BitmapSource? bitmap, string? virtualPath = null, string? details = null, string? exportName = null)
     {
@@ -33,7 +49,7 @@ public partial class TexturePreview : UserControl
         this.virtualPath = virtualPath;
         this.details = details;
         this.exportName = exportName;
-        PreviewImage.Source = bitmap;
+        UpdateChannelPreview();
         PreviewImage.Width = bitmap?.PixelWidth ?? 0;
         PreviewImage.Height = bitmap?.PixelHeight ?? 0;
         Actions.IsEnabled = bitmap is not null;
@@ -41,6 +57,51 @@ public partial class TexturePreview : UserControl
         Viewport.Cursor = bitmap is null ? Cursors.Arrow : Cursors.SizeAll;
         SetStatus(null);
         ResetView(fitToWindow: false);
+    }
+
+    internal Action? CaptureView()
+    {
+        if (bitmap == null) return null;
+        var view = (fit, zoom, origin, channelOffset, Background: BackgroundChoice.SelectedIndex);
+        return () =>
+        {
+            BackgroundChoice.SelectedIndex = view.Background;
+            var choice = ChannelChoices.Children.OfType<RadioButton>().FirstOrDefault(button =>
+                button.Tag as string == view.channelOffset.ToString());
+            if (choice != null) choice.IsChecked = true;
+            (fit, zoom, origin) = (view.fit, view.zoom, view.origin);
+            if (fit) ResetView(true);
+            else UpdateView(VisualTreeHelper.GetDpi(Viewport));
+        };
+    }
+
+    private void ChangeChannel(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: string tag } || !int.TryParse(tag, out var offset)) return;
+        channelOffset = offset;
+        if (bitmap is not null) UpdateChannelPreview();
+    }
+
+    private void UpdateChannelPreview()
+    {
+        if (bitmap is not { } original || channelOffset < 0)
+        {
+            PreviewImage.Source = bitmap;
+            return;
+        }
+
+        var source = original.Format == PixelFormats.Bgra32 ? original : new FormatConvertedBitmap(original, PixelFormats.Bgra32, null, 0);
+        var width = source.PixelWidth;
+        var height = source.PixelHeight;
+        var stride = checked(width * 4);
+        var pixels = new byte[checked(stride * height)];
+        source.CopyPixels(pixels, stride, 0);
+        var channel = new byte[checked(width * height)];
+        for (var i = 0; i < channel.Length; i++)
+            channel[i] = pixels[i * 4 + channelOffset];
+
+        PreviewImage.Source = BitmapSource.Create(width, height, source.DpiX, source.DpiY,
+            PixelFormats.Gray8, null, channel, width);
     }
 
     private void ToggleZoom(object sender, RoutedEventArgs e) => ResetView(fitToWindow: !fit);
@@ -67,7 +128,7 @@ public partial class TexturePreview : UserControl
 
     private void ResizeViewport(object sender, SizeChangedEventArgs e)
     {
-        Viewport.Clip = new RectangleGeometry(new Rect(e.NewSize), 5, 5);
+        Viewport.Clip = UseWorkspaceLayout ? null : new RectangleGeometry(new Rect(e.NewSize), 5, 5);
         if (bitmap is null) return;
         if (fit)
         {
@@ -145,7 +206,9 @@ public partial class TexturePreview : UserControl
             zoom >= 1 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
 
         var dimensions = $"{bitmap.PixelWidth:N0} × {bitmap.PixelHeight:N0} 像素 · {zoom * 100:0.##}%";
-        ImageInfo.Text = string.IsNullOrWhiteSpace(details) ? dimensions : $"{dimensions} · {details}";
+        ImageInfo.Text = "";
+        ToggleZoomButton.ToolTip = $"{ToggleZoomButton.ToolTip}{Environment.NewLine}{dimensions}" +
+            (string.IsNullOrWhiteSpace(details) ? "" : $" · {details}");
     }
 
     private void ChangeBackground(object sender, SelectionChangedEventArgs e)

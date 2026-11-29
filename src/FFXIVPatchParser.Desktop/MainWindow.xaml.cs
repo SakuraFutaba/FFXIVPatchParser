@@ -30,9 +30,12 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WindowContent.SizeChanged += (_, _) => UpdateWindowFillClip();
         ready = true;
         activeNavigation = PatchNav;
+        InitializeWorkspace();
         SqPackView.NavigationStarting += RememberNavigation;
+        SqPackView.GameDirectoryRequested += () => LocalGameFilesTab.IsChecked = true;
         MusicPlayer.AudioPageRequested += SqPackView.ShowAudioFromPlayerAsync;
         SqPackView.PageRequested += page =>
         {
@@ -43,9 +46,11 @@ public partial class MainWindow : Window
                 SqPackPage.Models => LocalModelsNav,
                 SqPackPage.Maps => LocalMapsNav,
                 SqPackPage.Audio => LocalAudioNav,
+                SqPackPage.Files => LocalFilesNav,
                 _ => null
             };
             if (destination != null) destination.IsChecked = true;
+            if (page == SqPackPage.Tables) NativeTablePageTab.IsChecked = true;
             if (page == SqPackPage.Images) TexturePageTab.IsChecked = true;
             if (page == SqPackPage.Models && CharacterPageTab.IsChecked == true) ResourceModelTab.IsChecked = true;
         };
@@ -58,12 +63,16 @@ public partial class MainWindow : Window
         SqPackView.MediaControlsChanged += UpdateMediaControls;
         SqPackView.GameVersionChanged += () =>
         {
+            ClearWorkspaceRecent(patchSource: false);
             SqPackVersion.Text = SqPackView.GameVersionLabel;
             ResourceHexView.RefreshLocalFiles();
+            UpdatePatchAssets();
             MusicPlayer.SetSource(SqPackView.ConnectedGame);
             UpdateModelImportToolbar();
         };
         ResourceHexView.GetTargetDirectory = () => SqPackView.ConnectedGamePath ?? SqPackBrowser.RememberedGamePath();
+        ResourceHexView.OriginDirectoryChanged += UpdatePatchAssets;
+        PatchAssets.ChooseOriginDirectory = ResourceHexView.ChooseOriginDirectoryAsync;
         PreviewMouseDown += DismissCellDetailsOnOutsideClick;
         PreviewKeyDown += DismissCellDetailsOnEscape;
         Deactivated += (_, _) => CloseCellDetails();
@@ -80,6 +89,7 @@ public partial class MainWindow : Window
         {
             MusicPlayer.Dispose();
             ResourceHexView.Dispose();
+            PatchAssets.Dispose();
             operation?.Cancel();
             relationOperation?.Cancel();
             relationNavigation?.Cancel();
@@ -98,13 +108,13 @@ public partial class MainWindow : Window
         if (!ready) return;
         if (sender is RadioButton next && next != activeNavigation)
         {
+            SetWorkspaceDirectoryCollapsed(false);
             RememberNavigation();
             activeNavigation = next;
         }
         CloseCellDetails();
         relationNavigation?.Cancel();
-        PatchWorkspace.Visibility = Visible(PatchNav);
-        PatchFileSearch.Visibility = PatchWorkspace.Visibility;
+        UpdatePatchFileSystemTab();
         CatalogView.Visibility = Visible(CatalogNav);
         if (sender == PatchNav || sender == DiffNav || sender == PatchImagesNav ||
             sender == PatchModelsNav || sender == PatchAudioNav) PatchNavigation.IsExpanded = true;
@@ -140,9 +150,12 @@ public partial class MainWindow : Window
         ModelPageTabs.Visibility = page == SqPackPage.Models ? Visibility.Visible : Visibility.Collapsed;
         UpdateModelImportToolbar();
         ImagePageTabs.Visibility = page == SqPackPage.Images ? Visibility.Visible : Visibility.Collapsed;
+        TablePageTabs.Visibility = page == SqPackPage.Tables ? Visibility.Visible : Visibility.Collapsed;
+        SqPackFileSystemTabs.Visibility = page == SqPackPage.Files ? Visibility.Visible : Visibility.Collapsed;
         SqPackView.SetTableTabHeader(LocalTableHeader, page == SqPackPage.Tables);
         UpdateMediaControls();
         UpdateMainStatusVisibility();
+        RefreshWorkspaceLayout();
 
         static Visibility Visible(RadioButton item) => item.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -152,8 +165,10 @@ public partial class MainWindow : Window
         if (!ready || sender is not RadioButton { Tag: string tag } || !Enum.TryParse<ModelCatalogueMode>(tag, out var mode)) return;
         SqPackView.ShowModelMode(mode);
         UpdateModelImportToolbar();
+        RefreshWorkspaceLayout();
         if (mode != ModelCatalogueMode.Character)
             await SqPackView.LocalModelsPanel.SelectCatalogueMode(mode);
+        QueueWorkspaceRefresh();
     }
 
     private void UpdateModelImportToolbar()
@@ -174,6 +189,17 @@ public partial class MainWindow : Window
         if (!ready) return;
         SqPackView.ShowImagePage(sender == IconPageTab ? ImagePage.Icons :
             sender == UldPageTab ? ImagePage.Uld : ImagePage.Textures);
+        RefreshWorkspaceLayout();
+    }
+
+    private void TablePageChanged(object sender, RoutedEventArgs e)
+    {
+        if (!ready) return;
+        var research = sender == ResearchTablePageTab;
+        if (research == SqPackView.IsResearchTableMode) return;
+        if (activeNavigation == SqPackNav) RememberNavigation();
+        SqPackView.ShowTableMode(research);
+        RefreshWorkspaceLayout();
     }
 
     private void UpdateMediaControls()
@@ -200,7 +226,7 @@ public partial class MainWindow : Window
     }
 
     private void UpdateMainStatusVisibility() => MainStatusBar.Visibility =
-        SqPackView.Visibility != Visibility.Visible || operation != null ? Visibility.Visible : Visibility.Collapsed;
+        operation != null ? Visibility.Visible : Visibility.Collapsed;
     private async Task Work(string message, Func<CancellationToken, Task> action)
     {
         if (operation != null) return;
@@ -221,6 +247,7 @@ public partial class MainWindow : Window
     {
         Status.Text = message;
         Status.Foreground = Brush(error ? "#CF222E" : "#667085");
+        if (error) ShowToast(message);
     }
     private void Cancel(object sender, RoutedEventArgs e) => operation?.Cancel();
 
@@ -236,10 +263,14 @@ public partial class MainWindow : Window
         var loaded = await Task.Run(() => PatchArchive.Load(files), token);
         token.ThrowIfCancellationRequested();
         patch = loaded;
+        ClearWorkspaceRecent(patchSource: true);
+        patchGameEditors.Reset();
         before = after = null;
         UpdateDiffVersion();
         SqPackView.SetPatch(loaded, files);
         ResourceHexView.SetPatch(files);
+        patchAssetArchives = files.ToArray();
+        UpdatePatchAssets();
         PathTreeView.Reset(ResourcesTree);
         PatchFileSearch.Clear();
         UpdatePatchFileTree();
@@ -254,6 +285,34 @@ public partial class MainWindow : Window
         if (ready) UpdatePatchFileTree();
     }
 
+    private string[] patchAssetArchives = [];
+
+    private void UpdatePatchAssets() => PatchAssets.SetSource(
+        SqPackView.ConnectedGame, patch, patchAssetArchives, ResourceHexView.OriginDirectory);
+
+    private void PatchFileSystemTabChanged(object sender, RoutedEventArgs e)
+    {
+        if (!ready) return;
+        UpdatePatchFileSystemTab();
+        RefreshWorkspaceLayout();
+    }
+
+    private void LocalFileSystemTabChanged(object sender, RoutedEventArgs e)
+    {
+        if (!ready) return;
+        SqPackView.ShowFileSystemMode(sender == LocalGameFilesTab);
+        RefreshWorkspaceLayout();
+    }
+
+    private void UpdatePatchFileSystemTab()
+    {
+        var open = PatchNav.IsChecked == true;
+        var assets = open && PatchAssetsTab.IsChecked == true;
+        PatchFileSystemTabs.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        PatchAssets.Visibility = assets ? Visibility.Visible : Visibility.Collapsed;
+        PatchWorkspace.Visibility = open && !assets ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void UpdatePatchFileTree()
     {
         var query = PatchFileSearch.Text;
@@ -261,10 +320,10 @@ public partial class MainWindow : Window
         PathTreeView.SetItems(ResourcesTree, resources, query, path => path is "game" or "game/sqpack");
     }
 
-    private void ResourceSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
+    private async void ResourceSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (ready && e.NewValue is PathTreeNode { Payload: PatchResource file } &&
-            !PathTreeView.IsRestoringSelection(ResourcesTree)) ResourceHexView.SelectResource(file);
+            !PathTreeView.IsRestoringSelection(ResourcesTree)) await OpenPatchFileTab(file);
     }
 
     private async void RetryMatch(object sender, RoutedEventArgs e) => await Work("正在匹配历史表格…", MatchPatch);
@@ -328,6 +387,7 @@ public partial class MainWindow : Window
     }
     private void ResetComparison()
     {
+        diffTableSourceVersion++;
         diffTableTabs.Clear();
         RenderDiffTableTabs();
         ResetDiffRelations();
@@ -374,9 +434,10 @@ public partial class MainWindow : Window
         var button = new Button
         {
             Content = title + (active ? "  ●" : "  ⌕"),
-            Padding = new Thickness(2), Margin = new Thickness(0),
+            Padding = new Thickness(0, 2, 4, 2), Margin = new Thickness(0),
             Background = Brushes.Transparent, BorderBrush = Brushes.Transparent,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            BorderThickness = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Left,
             Foreground = Brush(active ? "#2563EB" : schemaChanged ? "#9A6700" : "#667085"),
             ToolTip = detail + (active ? "\n筛选：" + keyword : "\n点击输入本列筛选关键词")
         };

@@ -36,7 +36,7 @@ public sealed partial class LocalGameSource
         var shader = material.ShaderPackage;
         if (shader is not ("hair.shpk" or "skin.shpk" or "iris.shpk" or "charactertattoo.shpk" or
             "character.shpk" or "characterlegacy.shpk" or "characterglass.shpk" or
-            "charactertransparency.shpk" or "characterocclusion.shpk")) return material;
+            "charactertransparency.shpk" or "characterscroll.shpk" or "characterocclusion.shpk")) return material;
         var tail = stringEnd + data[15] + BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6));
         if (tail > data.Length - 12) return material;
         int U16(int at) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at, 2));
@@ -59,7 +59,8 @@ public sealed partial class LocalGameSource
             return null;
         }
 
-        if (shader is "character.shpk" or "characterlegacy.shpk" or "characterglass.shpk" or "charactertransparency.shpk")
+        if (shader is "character.shpk" or "characterlegacy.shpk" or "characterglass.shpk" or "charactertransparency.shpk" or
+            "characterscroll.shpk")
         {
             if (ReadCharacterColorTable(data, stringEnd) is not { } table || Sampler(CharacterIndexSampler) is not { } indices)
                 return material;
@@ -67,15 +68,25 @@ public sealed partial class LocalGameSource
             var normal = Sampler((uint)TextureUsage.SamplerNormal);
             // 色表预览输出基色。遮蔽属于间接光照，不能烘入所有光照共用的基色。
             var diffuse = material.DiffuseTexture;
-            var surface = RenderColorTable(material.Path!, table, indices, normal, diffuse, token, out var translucent);
+            // 自发光 RGB 位于每行第 8 至 10 个 Half，使用与基色相同的索引和权重。
+            var emissionRows = shader == "characterscroll.shpk" ? ReadCharacterColorTable(data, stringEnd, 16) : null;
+            if (emissionRows?.All(color => color == Vector3.Zero) == true) emissionRows = null;
+            var surface = RenderColorTable(material.Path!, table, indices, normal, diffuse, token, out var translucent,
+                emissionRows, out var emissive);
             var alpha = shader is "characterglass.shpk" or "charactertransparency.shpk" || (material.ShaderFlags & 0x10) != 0
                 ? GameMaterialAlphaMode.Blend : translucent ? GameMaterialAlphaMode.Mask : GameMaterialAlphaMode.Opaque;
             var cutoff = material.AlphaMode == GameMaterialAlphaMode.Opaque && alpha == GameMaterialAlphaMode.Mask
                 ? ReadShaderAlphaDefaults(shader, token).Cutoff ?? 0.5f : material.AlphaCutoff;
+            var warning = "基色由 MTRL 色表与索引贴图生成；未计算游戏光照。";
+            if (shader == "characterscroll.shpk")
+            {
+                warning = "基色与自发光按 MTRL 色表和索引贴图合成，采用静止 UV。";
+                if (diffuse == null || normal == null) warning += " 基色或法线贴图缺失，按现存材质数据预览。";
+            }
             return material with { MetalnessTexture = shader == "character.shpk" && dye == default
                     ? ReadMetalnessTexture(data, stringEnd, indices, token) : null,
-                SurfaceTexture = surface, AlphaMode = alpha, AlphaCutoff = cutoff,
-                Warning = "基色由 MTRL 色表与索引贴图生成；未计算游戏光照。" };
+                SurfaceTexture = surface, EmissiveTexture = emissive, AlphaMode = alpha, AlphaCutoff = cutoff,
+                Warning = warning };
         }
 
         var baseImage = material.DiffuseTexture;
@@ -217,7 +228,7 @@ public sealed partial class LocalGameSource
         return new(indices.Path, indices.Width, indices.Height, pixels);
     }
 
-    private static Vector3[]? ReadCharacterColorTable(byte[] data, int stringEnd)
+    private static Vector3[]? ReadCharacterColorTable(byte[] data, int stringEnd, int colorOffset = 0)
     {
         var size = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6));
         var extra = data[15];
@@ -228,7 +239,7 @@ public sealed partial class LocalGameSource
         var rows = new Vector3[32];
         for (var i = 0; i < rows.Length; i++)
         {
-            var bytes = data.AsSpan(stringEnd + extra + 64 * i, 6);
+            var bytes = data.AsSpan(stringEnd + extra + 64 * i + colorOffset, 6);
             var rgb = new Vector3((float)BinaryPrimitives.ReadHalfLittleEndian(bytes),
                 (float)BinaryPrimitives.ReadHalfLittleEndian(bytes[2..]), (float)BinaryPrimitives.ReadHalfLittleEndian(bytes[4..]));
             if (!float.IsFinite(rgb.X) || !float.IsFinite(rgb.Y) || !float.IsFinite(rgb.Z)) return null;
@@ -238,19 +249,15 @@ public sealed partial class LocalGameSource
     }
 
     private static GameTexture RenderColorTable(string path, Vector3[] table, GameTexture indices, GameTexture? normal,
-        GameTexture? diffuse, CancellationToken token, out bool translucent)
+        GameTexture? diffuse, CancellationToken token, out bool translucent, Vector3[]? emissionRows, out GameTexture? emissive)
     {
         var w = Math.Min(2048, Math.Max(indices.Width, Math.Max(normal?.Width ?? 0, diffuse?.Width ?? 0)));
         var h = Math.Min(2048, Math.Max(indices.Height, Math.Max(normal?.Height ?? 0, diffuse?.Height ?? 0)));
         var output = new byte[checked(w * h * 4)];
         // 保留线性插值再转预览色空间；同组的 256 个混合权重只计算一次。
-        var palette = new (byte B, byte G, byte R)[16 * 256];
-        for (var pair = 0; pair < 16; pair++)
-        for (var weight = 0; weight < 256; weight++)
-        {
-            var c = Vector3.Lerp(table[2 * pair], table[2 * pair + 1], 1 - weight / 255f);
-            palette[(pair << 8) + weight] = (Encode(c.Z), Encode(c.Y), Encode(c.X));
-        }
+        var palette = CreateTablePalette(table);
+        var emissionPalette = emissionRows == null ? null : CreateTablePalette(emissionRows);
+        var emissionPixels = emissionPalette == null ? null : new byte[output.Length];
 
         translucent = false;
         for (var y = 0; y < h; y++)
@@ -259,7 +266,8 @@ public sealed partial class LocalGameSource
             for (var x = 0; x < w; x++)
             {
                 var id = SurfacePixel(indices, x, y, w, h);
-                var color = palette[(((id[2] + 8) / 17) << 8) + id[1]];
+                var paletteIndex = (((id[2] + 8) / 17) << 8) + id[1];
+                var color = palette[paletteIndex];
                 var n = SurfacePixel(normal, x, y, w, h);
                 var d = SurfacePixel(diffuse, x, y, w, h);
                 var at = (y * w + x) * 4;
@@ -269,10 +277,31 @@ public sealed partial class LocalGameSource
                 var opacity = n.IsEmpty ? (d.IsEmpty ? (byte)255 : d[3]) : n[0];
                 output[at + 3] = opacity;
                 translucent |= opacity < 255;
+                if (emissionPixels != null && emissionPalette != null)
+                {
+                    var glow = emissionPalette[paletteIndex];
+                    emissionPixels[at] = glow.B;
+                    emissionPixels[at + 1] = glow.G;
+                    emissionPixels[at + 2] = glow.R;
+                    emissionPixels[at + 3] = opacity;
+                }
             }
         }
+        emissive = emissionPixels == null ? null : new(path, w, h, emissionPixels);
         return diffuse is { } original && original.Width == w && original.Height == h &&
             original.Bgra32.AsSpan().SequenceEqual(output) ? original : new(path, w, h, output);
+    }
+
+    private static (byte B, byte G, byte R)[] CreateTablePalette(Vector3[] rows)
+    {
+        var palette = new (byte B, byte G, byte R)[16 * 256];
+        for (var pair = 0; pair < 16; pair++)
+        for (var weight = 0; weight < 256; weight++)
+        {
+            var color = Vector3.Lerp(rows[2 * pair], rows[2 * pair + 1], 1 - weight / 255f);
+            palette[(pair << 8) + weight] = (Encode(color.Z), Encode(color.Y), Encode(color.X));
+        }
+        return palette;
     }
 
     private static ReadOnlySpan<byte> SurfacePixel(GameTexture? texture, int x, int y, int w, int h) => texture is null ? []

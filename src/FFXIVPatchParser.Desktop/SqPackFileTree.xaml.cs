@@ -22,6 +22,22 @@ public partial class SqPackFileTree : UserControl
 
     internal event Action<SqPackFileSystemEntry>? FileSelected;
 
+    internal Action CaptureReveal(SqPackFileSystemEntry entry)
+    {
+        var folder = selectedFolder;
+        return () =>
+        {
+            if (selected == entry || index == null) return;
+            selected = entry;
+            selectedFolder = folder;
+            ExpandAncestors(folder);
+            if (displayedFolder is { } displayed && DirectoryTree.ItemsSource is Node[] roots)
+                RevealFile(displayed, roots, entry);
+        };
+    }
+
+    internal void ClearSelection() => selected = null;
+
     internal void SetSource(LocalGameSource? game)
     {
         if (ReferenceEquals(source, game)) return;
@@ -30,6 +46,7 @@ public partial class SqPackFileTree : UserControl
         source = game;
         CloseCoverage();
         index = null;
+        displayedFolder = null;
         selected = null;
         selectedFolder = "";
         expanded.Clear();
@@ -111,6 +128,7 @@ public partial class SqPackFileTree : UserControl
             if (!panel.PathsChanged || source != panel.Source) return;
             filtering?.Cancel();
             index = null;
+            displayedFolder = null;
             FileSearch.IsEnabled = false;
             DirectoryTree.ItemsSource = null;
             await buildTask;
@@ -184,9 +202,9 @@ public partial class SqPackFileTree : UserControl
             pending.Token.ThrowIfCancellationRequested();
             var expandMatches = query.Length != 0 && folder.FileCount <= 150;
             var items = folder.Folders.Select(child => new Node(this, child, expandMatches)).ToArray();
+            displayedFolder = folder;
             DirectoryTree.ItemsSource = items;
-            FileCount.Text = query.Length == 0 ? $"{folder.FileCount:N0} 个文件 · {current.NamedCount:N0} 个已知路径"
-                : $"{folder.FileCount:N0} / {current.Root.FileCount:N0} 个文件";
+            FileCount.Text = folder.FileCount == 0 ? "没有匹配的文件。" : "";
             if (query.Length == 0 && selected is { } file) RevealFile(folder, items, file);
         }
         catch (OperationCanceledException) when (pending.IsCancellationRequested) { }

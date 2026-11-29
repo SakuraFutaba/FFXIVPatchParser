@@ -24,8 +24,7 @@ public partial class ModelPreview
         try
         {
             var preset = CharacterAppearancePreset.Read(dialog.FileName);
-            var target = "character:" + preset.Code;
-            if (scene == null || partCode != preset.Code) await OpenAsync(target);
+            if (scene == null || partCode != preset.Code) await OpenCharacterEditor(preset.Code, CharacterBodyLabel(preset.Code));
             if (partCode != preset.Code || source != game || activePalette == null) return;
             var current = scene;
             var options = await Task.Run(() => game.ListCharacterPartOptions(preset.Code));
