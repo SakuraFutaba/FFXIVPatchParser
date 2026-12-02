@@ -9,6 +9,7 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class UldBrowser
 {
+    private const string ActionBarPreviewTitle = "快捷栏与职业量谱";
     private ActionBarConfiguration? actionBarConfiguration;
     private string? actionBarImportPath;
     private IReadOnlyList<GameActionBarJob> actionBarJobs = [];
@@ -18,6 +19,7 @@ public partial class UldBrowser
     private int actionBarIconRevision, actionBarImportRevision;
     private bool loadingActionBarIcons;
     private IReadOnlyList<ActionBarRenderedSlot> renderedActionBarSlots = [];
+    private readonly List<(int Bar, int Slot, LayoutNode Node)> actionBarKeyLabels = [];
     private sealed record ActionBarRenderedSlot(int BarNumber, ActionBarSlot Command, ActionBarSlotVisual Visual);
     private sealed record ActionBarChoice(int Id, string Name) { public override string ToString() => Name; }
     private sealed record ActionBarIcon(BitmapSource? Bitmap, string Name);
@@ -39,7 +41,13 @@ public partial class UldBrowser
         actionBarJobs = [];
         actionBarIcons.Clear();
         actionBarText.Clear();
+        actionBarKeyLabels.Clear();
         renderedActionBarSlots = [];
+        gaugeResources.Clear();
+        pendingGauges.Clear();
+        danceStepRules = new Dictionary<uint, uint>();
+        ResetActionDetails();
+        ResetActionBarSimulation();
         StopActionBarCooldown();
         ResetActionBarRuntimeStates();
         preferredActionBarJob = 0;
@@ -110,8 +118,11 @@ public partial class UldBrowser
                 token.ThrowIfCancellationRequested();
                 var configuration = ActionBarConfiguration.Read(path);
                 var jobs = game.ListActionBarJobs();
+                var danceSteps = game.ReadActionReplacementRules(38)
+                    .Where(rule => rule is { Type: 8, Parameter: 1, ReplacementActionId: >= 15999 and <= 16002 })
+                    .DistinctBy(rule => rule.ActionId).ToDictionary(rule => rule.ActionId, rule => (uint)rule.ReplacementActionId);
                 token.ThrowIfCancellationRequested();
-                return (configuration, jobs);
+                return (configuration, jobs, danceSteps);
             });
             if (request != actionBarImportRevision || !ReferenceEquals(source, game) || !ReferenceEquals(file, currentFile) || stopped) return;
             // 当前客户端的普通快捷栏使用 Custom 资源；切换后，结构检查器与实际预览仍指向同一份 ULD。
@@ -125,6 +136,7 @@ public partial class UldBrowser
                 Status.Text = "角色设置已读取，但当前游戏资源无法打开快捷栏布局。";
                 return;
             }
+            danceStepRules = imported.danceSteps;
             ApplyImportedActionBars(imported.configuration, imported.jobs, path);
         }
         catch (OperationCanceledException) { }
@@ -143,6 +155,7 @@ public partial class UldBrowser
         actionBarImportPath = path;
         actionBarIcons.Clear();
         ResetActionBarRuntimeStates();
+        ResetActionBarSimulation();
         actionBarIconRevision++;
         if (!configuration.Slots.Any(slot => slot.ClassJobId == preferredActionBarJob && slot.Type != 0) || preferredActionBarJob <= 0)
             preferredActionBarJob = configuration.SavedGearsetClassJobId ?? configuration.Slots.Where(slot => slot.ClassJobId != 0 && slot.Type != 0)
@@ -185,7 +198,7 @@ public partial class UldBrowser
             SetChoices(ActionBarJob, choices, preferredActionBarJob);
             if (ChoiceId(ActionBarJob, 0) > 0) preferredActionBarJob = ChoiceId(ActionBarJob);
             ActionBarJob.IsEnabled = UsesActionBarConfiguration && choices.Length > 1;
-            ActionBarHudLayout.Visibility = ActionBarJob.Visibility = ActionBarScope.Visibility = ActionBarZoom.Visibility = ExportActionBarButton.Visibility =
+            ActionBarHudLayout.Visibility = ActionBarJob.Visibility = ActionBarScope.Visibility = ActionBarZoom.Visibility = ActionBarKeyStyle.Visibility = ExportActionBarButton.Visibility =
                 UsesActionBarConfiguration ? Visibility.Visible : Visibility.Collapsed;
             ActionBarNumber.Visibility = UsesActionBarConfiguration && !ShowsActionBarHud ? Visibility.Visible : Visibility.Collapsed;
             ExportActionBarButton.IsEnabled = ShowsActionBarHud;
@@ -202,7 +215,12 @@ public partial class UldBrowser
     private void ActionBarSettingsChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ActionBarJob == null || updatingActionBarChoices) return;
-        if (ReferenceEquals(sender, ActionBarJob) && ChoiceId(ActionBarJob, -1) >= 0) preferredActionBarJob = ChoiceId(ActionBarJob);
+        int selectedJob = ChoiceId(ActionBarJob, -1);
+        if (ReferenceEquals(sender, ActionBarJob) && selectedJob >= 0 && selectedJob != preferredActionBarJob)
+        {
+            preferredActionBarJob = selectedJob;
+            ResetActionBarSimulation();
+        }
         UpdateActionBarControls();
         if (!IsActionBarPreview) return;
         Render();
@@ -229,6 +247,7 @@ public partial class UldBrowser
 
     private void BuildActionBarPreview(LayoutRow layout)
     {
+        actionBarKeyLabels.Clear();
         if (previewContent == null) return;
         var rendered = new List<ActionBarRenderedSlot>();
         if (ShowsActionBarHud)
@@ -249,7 +268,8 @@ public partial class UldBrowser
                 ApplyActionBarPreview(hud, layoutVisuals.Skip(start).ToArray(), rendered);
             }
             ActionBarSettingsInfo.Text = $"{width} × {height} · 游戏缩放 {actionBarConfiguration.GlobalScale ?? 1:P0}";
-            ActionBarSettingsInfo.ToolTip = "按角色设置中的屏幕位置显示。缺少 FFXIV.CFG 时使用 1920 × 1080。技能可用性、物品数量及即时冷却不在角色设置中。";
+            ActionBarSettingsInfo.ToolTip = "按角色设置定位。点击画布后可使用已导入的快捷键，或直接点击技能离线演练。";
+            AddActionBarGaugeHud(previewContent, width, height);
         }
         else
         {
@@ -265,6 +285,8 @@ public partial class UldBrowser
 
     private void ApplyActionBarPreview(ActionBarHud? hud, IReadOnlyList<LayoutNode> visuals, List<ActionBarRenderedSlot> rendered)
     {
+        if (UsesActionBarConfiguration)
+            foreach (var visual in visuals) visual.Canvas.ClearValue(ToolTipProperty);
         var bar = hud?.BarNumber ?? ChoiceId(ActionBarNumber);
         var page = UsesActionBarConfiguration ? hud?.PageNumber ?? bar : 1;
         var slots = InitializeActionBarState(hud, UsesActionBarConfiguration ? actionBarConfiguration!.Locked : null, visuals,
@@ -273,6 +295,13 @@ public partial class UldBrowser
         var parents = visuals.ToLookup(visual => visual.Canvas.Parent);
         foreach (var slot in slots)
         {
+            if (UsesActionBarConfiguration && actionBarConfiguration!.KeyBindings(bar, slot.Number).Count > 0 &&
+                parents[slot.Container.Canvas].FirstOrDefault(visual => visual.ComponentId == 1005 && visual.Node.NodeId == 1) is { } component &&
+                parents[component.Canvas].FirstOrDefault(visual => visual.ComponentId == 1005 && visual.Node.NodeId == 2) is { } keyLabel)
+            {
+                actionBarKeyLabels.Add((bar, slot.Number, keyLabel));
+                UpdateActionBarKeyLabel(bar, slot.Number, keyLabel);
+            }
             if (!commands.TryGetValue(slot.Number, out var command) || command.Type == 0)
             {
                 if (UsesActionBarConfiguration && actionBarConfiguration!.ShowEmptySlots(bar) == false && ShowHidden.IsChecked != true)
@@ -300,13 +329,7 @@ public partial class UldBrowser
                     Child = new TextBlock { Text = loadingActionBarIcons ? "…" : "?", Foreground = Brushes.LightGray, FontSize = 20,
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
                 });
-            if (UsesActionBarConfiguration && actionBarConfiguration!.KeyLabel(bar, slot.Number) is { Length: > 0 } key &&
-                parents[slot.Container.Canvas].FirstOrDefault(visual => visual.ComponentId == 1005 && visual.Node.NodeId == 1) is { } component &&
-                parents[component.Canvas].FirstOrDefault(visual => visual.ComponentId == 1005 && visual.Node.NodeId == 2) is { } keyLabel)
-            {
-                keyLabel.Canvas.Visibility = Visibility.Visible;
-                SetGameText(keyLabel, key, 1, 12, 0xffffffff, 0xff333333);
-            }
+            AttachActionBarVisualFeedback(renderedSlot);
             AttachActionBarRuntimeState(renderedSlot);
         }
         if (visuals.FirstOrDefault(visual => visual.ComponentId == 0 && visual.Node.NodeId == 1) is { } root)
@@ -325,6 +348,22 @@ public partial class UldBrowser
             label.Canvas.Visibility = show ? Visibility.Visible : Visibility.Hidden;
             if (show) SetGameText(label, GameUiFont.HotbarNumber(page, actionBarConfiguration?.IsShared(page) == true), 0, 18, 0xffffffff, 0xffa9603c);
         }
+    }
+
+    private void ActionBarKeyStyleChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsActionBarPreview || !UsesActionBarConfiguration) return;
+        foreach (var (bar, slot, node) in actionBarKeyLabels)
+            UpdateActionBarKeyLabel(bar, slot, node);
+    }
+
+    private void UpdateActionBarKeyLabel(int bar, int slot, LayoutNode node)
+    {
+        bool useInternationalStyle = ActionBarKeyStyle.SelectedIndex != 1;
+        if (actionBarConfiguration?.KeyLabel(bar, slot, useInternationalStyle) is not { Length: > 0 } text) return;
+        int font = useInternationalStyle || actionBarConfiguration.KeyBindings(bar, slot)[0].Modifiers == 0 ? 1 : 0;
+        node.Canvas.Visibility = Visibility.Visible;
+        SetGameText(node, text, font, 12, 0xffffffff, 0xff333333);
     }
 
     private void ShowActionBarMacroIndicator(ActionBarSlotVisual slot)
@@ -359,6 +398,8 @@ public partial class UldBrowser
 
     private void QueueActionBarIcons()
     {
+        QueueActionBarGauges();
+        QueueActionDetailWarmup();
         var request = ++actionBarIconRevision;
         var wasLoading = loadingActionBarIcons;
         if (!IsActionBarPreview || !UsesActionBarConfiguration || source is not { } game || stopped)
@@ -367,7 +408,10 @@ public partial class UldBrowser
             if (wasLoading && IsActionBarPreview) Render();
             return;
         }
-        var missing = CurrentActionBarSlots().Where(slot => slot.Type != 0).Select(slot => (slot.Type, slot.Id)).Distinct()
+        var keys = CurrentActionBarSlots().Where(slot => slot.Type != 0).Select(slot => (slot.Type, slot.Id));
+        if (preferredActionBarJob == 38) keys = keys.Concat(DancerPreviewActions.Select(id => ((byte)1, id)));
+        else if (preferredActionBarJob == 25) keys = keys.Append(((byte)1, 25797u));
+        var missing = keys.Distinct()
             .Where(key => !actionBarIcons.ContainsKey(key)).ToArray();
         loadingActionBarIcons = missing.Length > 0;
         if (wasLoading != loadingActionBarIcons) Render();
@@ -397,7 +441,9 @@ public partial class UldBrowser
                 uint iconId = description?.IconId is > 0 ? description.IconId : configuration.ProfileIconId(command.Type, command.Id) ?? 0;
                 var name = description == null ? $"类型 {command.Type} · ID {command.Id}（图标未解析）" : $"{description.Name} · {description.TypeLabel}";
                 if (description == null && iconId > 0) name = command.Type switch { 7 => "宏", 15 => "装备套装", _ => name };
-                var texture = iconId > 0 ? game.ReadCreatorIcon(iconId) : null;
+                bool highQuality = description?.HighQuality == true;
+                if (highQuality) name += " · HQ";
+                var texture = iconId == 0 ? null : (highQuality ? game.ReadHighQualityIcon(iconId) : null) ?? game.ReadCreatorIcon(iconId);
                 BitmapSource? bitmap = null;
                 if (texture != null)
                 {

@@ -57,6 +57,10 @@ public partial class SqPackBrowser : UserControl
         InitializeComponent();
         InitializeEditors();
         ResearchTablesPanel.ExecutableOffsetRequested = OpenGameExecutableAtAsync;
+        GameFunctionsDirectoryHost.Content = GameFunctionsView.FunctionDirectory;
+        GameFunctionsView.FunctionChosen += () => _ = OpenFunctionExecutableAsync();
+        GameFunctionsView.NavigateRequested += (_, e) => ShowGameExecutableBytes(e.FileOffset);
+        GameFunctionsView.GameDataNavigateRequested += async (_, e) => await OpenFunctionGameDataAsync(e.Sheet, e.RowId);
         FileMapPreview.ShowMapBrowser(false);
         FileTree.FileSelected += OpenFileFromTree;
         LocalIconBrowser.TextureRequested += ShowTextureAsync;
@@ -96,6 +100,8 @@ public partial class SqPackBrowser : UserControl
         UpdateFileLayout(page == SqPackPage.Files);
         if (switchingTableSession) RestoreTableSession();
         if (openingFiles && !showGameDirectory) ResumeFilePreview();
+        if (openingFiles && fileSystemMode == LocalFileSystemMode.Functions && physicalFile == null)
+            _ = ShowGameFunctionsAsync();
         UpdateVisiblePanels();
         StartImageCatalogIfVisible();
         DisplayBrowserStatus();
@@ -284,6 +290,7 @@ public partial class SqPackBrowser : UserControl
             return $"已连接 SqPack · {source.SheetNames.Count:N0} 张表";
         }, connectionWork: true);
         StartPatchCatalogue();
+        if (game != null && physicalFile == null) await OpenFunctionExecutableAsync();
     }
 
     private static (LocalGameSource Source, IReadOnlyList<PathTreeNode> Tables) LoadLocalSource(string path, CancellationToken token)
@@ -314,7 +321,8 @@ public partial class SqPackBrowser : UserControl
         cataloguePreload?.Abort();
         cataloguePreload = null;
         var work = Task.WhenAll(StopImageCatalogueAsync(), LocalModelsPanel.StopCatalogueAsync(), LocalMapsPanel.StopLoadingAsync(),
-            LocalAudioPanel.StopCatalogueAsync(), LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync(), ResearchTablesPanel.StopAsync());
+            LocalAudioPanel.StopCatalogueAsync(), LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync(), ResearchTablesPanel.StopAsync(),
+            GameFunctionsView.StopAsync());
         SetMediaSource(null);
         return work;
     }

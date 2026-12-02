@@ -36,7 +36,7 @@ public sealed partial class LocalGameSource
             {
                 (0, 12) => "AXIS_12",
                 (0, 18) => "AXIS_18",
-                (1, 12) => "MiedingerMid_12",
+                (1, 12 or 14 or 18) => $"MiedingerMid_{pixelSize}",
                 (3, 24) => "TrumpGothic_23",
                 _ => throw new NotSupportedException($"尚未核对游戏字体 {font} 的字号 {pixelSize}。")
             };

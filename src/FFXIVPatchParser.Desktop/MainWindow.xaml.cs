@@ -36,6 +36,12 @@ public partial class MainWindow : Window
         InitializeWorkspace();
         SqPackView.NavigationStarting += RememberNavigation;
         SqPackView.GameDirectoryRequested += () => LocalGameFilesTab.IsChecked = true;
+        SqPackView.FunctionDirectoryRequested += () => LocalFunctionsTab.IsChecked = true;
+        SqPackView.UldDetailsRequested += () =>
+        {
+            UldPageTab.IsChecked = true;
+            LocalImagesNav.IsChecked = true;
+        };
         MusicPlayer.AudioPageRequested += SqPackView.ShowAudioFromPlayerAsync;
         SqPackView.PageRequested += page =>
         {
@@ -297,11 +303,15 @@ public partial class MainWindow : Window
         RefreshWorkspaceLayout();
     }
 
-    private void LocalFileSystemTabChanged(object sender, RoutedEventArgs e)
+    private async void LocalFileSystemTabChanged(object sender, RoutedEventArgs e)
     {
         if (!ready) return;
-        SqPackView.ShowFileSystemMode(sender == LocalGameFilesTab);
+        var mode = sender == LocalFunctionsTab ? LocalFileSystemMode.Functions :
+            sender == LocalGameFilesTab ? LocalFileSystemMode.Game : LocalFileSystemMode.Assets;
+        if (activeNavigation == LocalFilesNav && mode != SqPackView.FileSystemMode) RememberNavigation();
+        SqPackView.ShowFileSystemMode(mode);
         RefreshWorkspaceLayout();
+        if (mode == LocalFileSystemMode.Functions) await SqPackView.ShowGameFunctionsAsync();
     }
 
     private void UpdatePatchFileSystemTab()

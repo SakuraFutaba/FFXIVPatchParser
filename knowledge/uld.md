@@ -84,6 +84,10 @@ Custom 的六种排列由时间线 #24 的标签 101–106 选择，对应帧 1�
 
 宏标记沿用图标组件的节点 2／3。客户端 `SetIsMacro`（RVA `0x690C10`）置宏标记位，`UpdateIndicator`（`0x691956`）为第一个指示器选择标签 101。节点 3 对应 `IconA_Frame.tex` 切片 14，范围 `(192, 96, 18, 18)`，应绘制在右上角。它与技能图片分层，不能用修改图片本身代替。套装快捷方式由 RVA `0x7CD77D` 读取记录的职业，`0x7CD789` 直接返回 `62800 + 职业 ID`，右下角通过文本节点 9 显示一基套装编号。普通职业图标的其他系列不适用于该快捷方式。[宏与套装绘制](../src/FFXIVPatchParser.Desktop/UldBrowser.ActionBar.cs)
 
+国服简中 7.58 的普通快捷栏使用图标组件 1001 的节点 11 绘制悬停外发光。组件接收鼠标进入事件时选择容器节点 6 的标签 2，时间线 5 从第 10 帧开始，节点 11 的时间线 7 在第 12 帧达到完整 Alpha。纹理来自 `IconA_Frame.tex` 切片 16，范围 `(240, 0, 72, 72)`。同一时间线的离开标签 4 在两帧内淡出。桌面预览在悬停时绘制这一原生切片，保留连击与冷却的独立图层。[悬停实现](../src/FFXIVPatchParser.Desktop/UldBrowser.ActionBarVisualFeedback.cs) · [图标组件事件](https://github.com/aers/FFXIVClientStructs/blob/a318c0b058f99585f2a4a559dfb7ef7e01bacb92/FFXIVClientStructs/FFXIV/Component/GUI/AtkComponentIcon.cs)
+
+道具的 HQ 命令在原始 Item 行号上加 1,000,000。预览用基础行读取名称及图标编号，再按质量选普通或 `hq/` 纹理。以图标 20001 为例，本构建的两种 80 × 80 纹理有 3,210 个像素不同，HQ 纹理已包含高亮。缺少 HQ 纹理时使用普通图标，槽位提示仍标明 HQ。[道具质量与图标编号](../src/FFXIVPatchParser/LocalGameSource.ActionBarIcons.cs) · [图标路径](../src/FFXIVPatchParser/LocalGameSource.CharacterCreator.cs)
+
 键鼠模式的翻页开关 `HotbarDispSetChangeType` 与栏号开关独立。关闭翻页时，箭头组件 1003／1004 进入标签 7 的禁用片段，图片透明度为零；关闭栏号仅隐藏编号节点 5。此前直接保留箭头普通态会多画出左侧箭头。
 
 冷却预览使用技能表的 `Recast100ms`，并按客户端的整数百分比选择原生图集。以舞者的速行 `Action #7557` 为例，冷却 50 个 100 毫秒单位，即 5 秒。经过 3 秒为 60%，选择标签 24 起始帧 61，加上单精度 `81 × 0.60` 后截断，得到第 109 帧、`IconA_Recast.tex` 第 47 切片。大号倒计时使用节点 8 的运行时布局 `(4, 7, 40, 35)`、字体 3、字号 24。到期后还有 22 帧收尾动画。冲刺 `Action #3` 的冷却是 60 秒，不能用于复现这张速行截图。[冷却采样](../src/FFXIVPatchParser.Desktop/UldBrowser.ActionBarCooldown.cs) · [冷却时间轴与透明 PNG 导出](../src/FFXIVPatchParser.Desktop/UldBrowser.ActionBarPlayback.cs)
@@ -106,8 +110,24 @@ Custom 的六种排列由时间线 #24 的标签 101–106 选择，对应帧 1�
 
 ## 快捷栏的原生字形
 
+国服简中 `Addon #1042` 的 Ctrl、Alt、Shift 前缀依次为 `c`、`a`、`s`。2026-11-30 按用户提供的国际服日语截图重新核对，同三个修饰键显示为左上角的小 C、小 A 和上箭头，小键盘按键前有 3 × 3 点阵。国服构建 `2026.11.03.0000.0000` 的共用 `MiedingerMid_12.fdt` 使用 U+00A2、U+00AA、U+00A7 和 U+00BA 绘制这四个专用字形。复现时分别导入 Ctrl、Alt、Shift 与数字键、Shift+Q/E/R、小键盘加减的配置，再用该字体绘制并与截图对应槽位比对。十个标签的灰度相关系数为 0.88–0.98，国际服截图的具体构建未核实。预览工具栏默认选择「国际服（日语）」，所有已绑定按键使用该字体，包括保留显示的空槽。切换到「国服（简中）」后，组合键使用小写 `c/a/s` 和国服 `ChnAXIS_120.fdt`（资源缺失时使用 `AXIS_12.fdt`），单键仍使用 `MiedingerMid_12.fdt`。选择在当前桌面会话内保留。技能详情使用 Ctrl、Alt、Shift 和「小键盘」等可读名称。[键位标签格式](../src/FFXIVPatchParser/ActionBarConfiguration.Profile.cs) · [字体读取](../src/FFXIVPatchParser/LocalGameSource.UiFonts.cs) · [日语快捷键指南](https://jp.finalfantasyxiv.com/uiguide/know/know-hb/hotbar_shortcut.html) · [日语 Addon 导出](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/ja/Addon.csv)
+
 国服简中 7.58、构建 `2026.11.03.0000.0000` 的普通快捷栏使用 `ActionBarCustom.uld`。主布局 #5 是栏号，#20 是锁的容器。客户端在 RVA `0x15841F3` 取 #5，在 `0x1584720` 读当前栏和共享标志。共享栏把 1 至 10 加到 U+E08F，分别得到十个带方框的完整栏号字形。独立栏把十进制的每一位转为 U+E060 至 U+E069，第十栏由两个字形组成。用本机构建逐项绘制这 20 种组合，共享栏的进宽为 18 像素，独立单数字为 14，第十栏为 28。三者行高均为 24。[栏号结构](https://github.com/aers/FFXIVClientStructs/blob/a318c0b058f99585f2a4a559dfb7ef7e01bacb92/FFXIVClientStructs/FFXIV/Client/UI/AddonActionBarX.cs) · [本项目字形读取](../src/FFXIVPatchParser/LocalGameSource.UiFonts.cs)
 
 键位文字在组件 #1005 的 #2 节点，位置 (15, 8)，范围 50 × 20，左侧垂直居中，资源字号 12、字体 1。客户端在 RVA `0x7D9291` 取短键名，用 Addon 第 1042 行组合修饰键；`0x158225C` 将槽的最终文本写入节点。同构建截图中，数字键 1、2、3 的字形高度均为 9 像素，与 `MiedingerMid_12.fdt` 的原尺寸覆盖范围一致。字母 Q 和鼠标键 M4 的截图笔画更窄，尚未定位造成差异的运行时条件。该 FDT 实际含 Q、M、4，单凭截图不能归因于缺字。
 
 中央大号冷却数字由客户端切换图标组件 #1001 内的 #8。在 RVA `0x1116DD2` 开始的分支，节点改为 (4, 7, 40, 35)、水平垂直居中、字体 3、字号 24，并读取槽数字数组第 10 项。复现时分别读取 `common/font/ChnAXIS_180.fdt` 的共享与独立栏号、`common/font/MiedingerMid_12.fdt` 的数字 1 和 `common/font/TrumpGothic_23.fdt` 的数字 2。后两者的图集行高分别为 16 和 30，进宽分别为 12 和 8。客户端按目标字号除以 FDT 字号计算显示比例，中央倒计时因此以 24/23 倍绘制，数字键保持原尺寸。图集每四个通道合用一页 TEX，按 R、G、B、A 读覆盖率，再应用 FDT 的纵向偏移、进宽及字偶距。当前预览的单像素描边由覆盖率生成，尚未与客户端的合成结果逐像素对齐。[FDT 字段、字距和通道顺序](https://github.com/goatcorp/Dalamud/blob/d0e93484f99fdb7d58b3a2f22152cf108f3486ff/Dalamud/Interface/GameFonts/FdtReader.cs)
+
+## 快捷栏与职业量谱演练
+
+导入角色设置后，点击预览画布获取焦点，再按 `KEYBIND.DAT` 中的主键位或备用键位。也可左键点击技能。普通连击和状态条件分别驱动高亮。右键菜单或停留在技能上可打开详情。「重置」清除本次演练的计时、读条和量谱状态。[技能运行规则](action-runtime.md) · [预览输入](../src/FFXIVPatchParser.Desktop/UldBrowser.ActionBarInput.cs)
+
+随 HUD 布局读取量谱和读条的记录。记录的名字键按 `CRC32(界面名 + "_a")` 计算，例如 `JobHudDNC0` 是 `0x90EAD514`，`_CastBar` 是 `0xECB29811`。界面布局使用记录的锚点、坐标、缩放、可见位和不透明度。量谱第一项设置的低位选择普通或简易分支。国服 7.58 的离线演练接入舞者和黑魔法师，以 100 级 PvE 为条件，数值和舞步按已核对的技能、状态及量谱规则演进。其他职业的设置可读取，独立的量谱规则仍需验证。读条显示施法进度与剩余时间。[布局解析](../src/FFXIVPatchParser/ActionBarConfiguration.cs) · [量谱与读条视图](../src/FFXIVPatchParser.Desktop/UldBrowser.ActionBarGauge.cs)
+
+技能和特性说明分别来自同号的 `ActionTransient`、`TraitTransient`，状态说明来自 `Status`。详情卡保留图标、分行和 UIColor 颜色。以预览职业及 100 级读取 SeString 全局参数 68、69、72，支持条件内嵌文本和数值。例如舞者的 `Action #16004` 包含根据等级才显示的威力和追加效果。信息卡采用本项目布局，其他依赖运行时且尚未解析的文本分支会提示。[SeString 参数约定](https://dalamud.dev/plugin-development/sestring/#global-parameters) · [说明读取](../src/FFXIVPatchParser/LocalGameSource.ActionDetails.cs)
+
+### 详情与 ULD 来源
+
+国服简中 7.58 的 `ui/uld/actiondetail.uld` 主布局 #4 引用图标组件 #1002。组件的 #20 给出 40×40 的动作图标区域，#18 给出原生边框，使用部件组 #4 的切片 0。预览读取节点位置、尺寸、纹理 ID 和匹配主题，再把两层交给独立详情卡。状态使用 `Status.Icon`，原始资源入口打开 `ui/uld/status.uld` 检查状态栏。技能和特性共享 `ActionDetail` 资源。 [动作与特性类型](https://github.com/aers/FFXIVClientStructs/blob/a318c0b058f99585f2a4a559dfb7ef7e01bacb92/FFXIVClientStructs/FFXIV/Client/Enums/DetailKind.cs) · [资源读取与原始 ULD 入口](../src/FFXIVPatchParser.Desktop/UldBrowser.ActionDetails.cs)
+
+快捷栏悬停与详情页共用 `ActionDetailCard`。完整视图可跳到已验证的连击前置或关联状态。该控件接收数据记录、图标元素和可选的跨行导航回调，后续可嵌入 Benchmark 的汇编或伪代码视图。 [详情卡控件](../src/FFXIVPatchParser.Desktop/ActionDetailCard.cs) · [Benchmark 研究待办](../TODO.md)

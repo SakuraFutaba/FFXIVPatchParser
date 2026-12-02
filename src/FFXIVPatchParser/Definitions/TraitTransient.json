@@ -1,0 +1,6 @@
+{
+  "sheet": "TraitTransient",
+  "schemaHash": "3E52D517A509EE800D642821950A054BB4D5F0052FA856DF261BD05E91E16542",
+  "defaultColumn": "Description",
+  "definitions": [{ "index": 0, "name": "Description" }]
+}

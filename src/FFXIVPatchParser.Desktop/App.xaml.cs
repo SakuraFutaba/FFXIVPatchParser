@@ -129,6 +129,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        FontPreferences.Initialize(Resources);
         var temporary = Path.Combine(Workspace.Temp, "temp");
         Directory.CreateDirectory(temporary);
         Environment.SetEnvironmentVariable("TEMP", temporary);

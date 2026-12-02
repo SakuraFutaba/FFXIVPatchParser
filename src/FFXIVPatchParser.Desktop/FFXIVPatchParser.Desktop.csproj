@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../FFXIVPatchParser/FFXIVPatchParser.csproj" /></ItemGroup>
   <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <EmbeddedResource Include="CppCodeHighlighting.xshd" />
     <None Update="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
   </ItemGroup>
   <ItemGroup>

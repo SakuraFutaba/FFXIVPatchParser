@@ -1,0 +1,10 @@
+{
+  "sheet": "Status",
+  "schemaHash": "18665D0D607BF838B285659354BDCBCDCFE851D337EAE9CE5F37415280F8A5AB",
+  "defaultColumn": "Name",
+  "definitions": [
+    { "index": 0, "name": "Name" },
+    { "index": 1, "name": "Description" },
+    { "index": 2, "name": "Icon", "converter": { "type": "icon" } }
+  ]
+}

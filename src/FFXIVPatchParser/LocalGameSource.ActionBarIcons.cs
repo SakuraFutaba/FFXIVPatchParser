@@ -2,8 +2,11 @@ using Lumina.Excel;
 
 namespace FFXIVPatchParser;
 
-public sealed record GameActionBarCommand(uint IconId, string Name, string TypeLabel);
-public sealed record GameActionBarJob(int Id, string Name);
+public sealed record GameActionBarCommand(uint IconId, string Name, string TypeLabel)
+{
+    public bool HighQuality { get; init; }
+}
+public sealed record GameActionBarJob(int Id, string Name, string? Abbreviation = null);
 public sealed record GameActionBarRecast(string Name, uint IconId, double DurationSeconds);
 
 public sealed partial class LocalGameSource
@@ -27,8 +30,9 @@ public sealed partial class LocalGameSource
         };
         if (sheet.Length == 0) return null;
 
-        // 普通道具的 HQ 编号在基础物品 ID 上加 1,000,000。
-        if (type == 2 && id is >= 1_000_000 and < 2_000_000) id -= 1_000_000;
+        // 快捷栏用 1,000,000 的编号偏移区分同一道具的 HQ 版本。
+        bool highQuality = type == 2 && id is > 1_000_000 and < 2_000_000;
+        if (highQuality) id -= 1_000_000;
         lock (gate)
         {
             var rows = GetVerifiedRawSheet(sheet, signature);
@@ -36,7 +40,7 @@ public sealed partial class LocalGameSource
             var name = ReadAnimationText(row, nameColumn);
             var icon = ReadActionBarIcon(row, iconColumn);
             if (name is null && icon == 0) return null;
-            return new(icon, name ?? "", label);
+            return new(icon, name ?? "", label) { HighQuality = highQuality };
         }
     }
 
@@ -159,7 +163,7 @@ public sealed partial class LocalGameSource
             foreach (var row in rows)
             {
                 if (row.RowId is > 0 and <= int.MaxValue && ReadAnimationText(row, 0) is { } name)
-                    jobs.Add(new((int)row.RowId, name));
+                    jobs.Add(new((int)row.RowId, name, ReadAnimationText(row, 1)));
             }
             return jobs;
         }

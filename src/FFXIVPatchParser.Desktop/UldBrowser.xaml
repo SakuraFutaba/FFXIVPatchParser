@@ -4,6 +4,8 @@
   <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="260" MinWidth="180"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*" MinWidth="180"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Popup x:Name="ActionDetailHover" Placement="Custom" AllowsTransparency="True" StaysOpen="True"
+           PopupAnimation="None" Focusable="False" IsHitTestVisible="False"/>
     <DockPanel x:Name="UldDirectory" Grid.RowSpan="3">
       <TextBox x:Name="UldSearch" Visibility="Collapsed" DockPanel.Dock="Top" Tag="筛选 ULD 路径…" Style="{StaticResource SearchTextBox}" TextChanged="FilterUldDirectory"/>
       <ListBox x:Name="UldDirectoryList" Style="{StaticResource WorkspaceDirectoryList}" SelectionChanged="SelectUldDirectory"
@@ -40,7 +42,7 @@
                 ToolTip="输入 ULD 名称或路径。下拉列表显示已验证的路径。"
                 AutomationProperties.Name="ULD 文件" PreviewKeyDown="UldPathKeyDown" SelectionChanged="UldSelected"/>
     </DockPanel>
-    <TabControl Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}"
+    <TabControl x:Name="UldTabs" Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}"
                 BorderThickness="0" Padding="0" local:App.ClipBottomCornerRadius="9">
       <TabControl.Resources>
         <Style TargetType="TabItem">
@@ -72,7 +74,7 @@
           </Setter>
         </Style>
       </TabControl.Resources>
-      <TabItem Header="静态布局">
+      <TabItem x:Name="UldLayoutTab" Header="静态布局">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel Margin="8">
@@ -102,6 +104,11 @@
             <ComboBox x:Name="ActionBarNumber" Style="{StaticResource PreviewToolbarComboBox}" Width="182" Margin="0,0,6,4" SelectionChanged="ActionBarSettingsChanged" AutomationProperties.Name="快捷栏编号"/>
             <ComboBox x:Name="ActionBarJob" Style="{StaticResource PreviewToolbarComboBox}" Width="236" Margin="0,0,6,4" SelectionChanged="ActionBarSettingsChanged" AutomationProperties.Name="快捷栏职业"
                       ToolTip="选择要显示的职业。共享快捷栏自动使用共享槽位。"/>
+            <ComboBox x:Name="ActionBarKeyStyle" Style="{StaticResource PreviewToolbarComboBox}" Width="140" Margin="0,0,6,4" SelectedIndex="0"
+                      SelectionChanged="ActionBarKeyStyleChanged" AutomationProperties.Name="快捷键样式" ToolTip="切换快捷栏键位的标记样式，绑定的按键保持原样。">
+              <ComboBoxItem Content="国际服（日语）"/>
+              <ComboBoxItem Content="国服（简中）"/>
+            </ComboBox>
             <ComboBox x:Name="ActionBarZoom" Style="{StaticResource PreviewToolbarComboBox}" local:ComboStep.HasExternalButtons="True" Width="108" Margin="0,0,6,4" SelectedIndex="0"
                       SelectionChanged="ActionBarZoomChanged" AutomationProperties.Name="界面布局缩放">
               <ComboBoxItem Content="适应窗口"/><ComboBoxItem Content="100%"/><ComboBoxItem Content="150%"/><ComboBoxItem Content="200%"/>
@@ -131,12 +138,15 @@
                     AutoToolTipPlacement="None" AutomationProperties.Name="ULD 时间线帧" VerticalAlignment="Center"/>
           </DockPanel>
           <ScrollViewer x:Name="PreviewScroll" Grid.Row="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                        Background="#20252E" SizeChanged="ActionBarViewportChanged" ToolTip="快捷栏按保存的游戏分辨率定位。右键技能可预览变暗与不可用标记；冷却可通过上方时间轴调整。">
+                        Focusable="True" PreviewKeyDown="ActionBarPreviewKeyDown" PreviewMouseDown="ActionBarPreviewMouseDown" PreviewMouseWheel="ActionBarPreviewMouseWheel"
+                        Background="#20252E" SizeChanged="ActionBarViewportChanged" AutomationProperties.Name="ULD 预览画布">
             <Grid MinWidth="{Binding ViewportWidth, ElementName=PreviewScroll}" MinHeight="{Binding ViewportHeight, ElementName=PreviewScroll}">
               <Canvas x:Name="PreviewCanvas" Width="0" Height="0" Margin="16"
                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
           </ScrollViewer>
+          <Canvas x:Name="SingleBarCastOverlay" Grid.Row="3" Width="220" Height="55" Margin="0,12,0,0"
+                  HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False"/>
         </Grid>
       </TabItem>
       <TabItem Header="纹理资源">
@@ -196,6 +206,25 @@
       </TabItem>
       <TabItem Header="时间线"><TreeView x:Name="TimelineTree" Style="{StaticResource CompactPathTree}"/></TabItem>
       <TabItem Header="节点与组件"><TreeView x:Name="NodeTree" Style="{StaticResource CompactPathTree}"/></TabItem>
+      <TabItem x:Name="ActionDetailTab" Header="技能与状态详情">
+        <DockPanel Margin="12">
+          <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <ComboBox x:Name="ActionDetailKind" Width="100" SelectedIndex="0" AutomationProperties.Name="详情类型">
+              <ComboBoxItem Content="技能"/><ComboBoxItem Content="状态"/><ComboBoxItem Content="特性"/>
+            </ComboBox>
+            <TextBlock Text="数据行 ID" Margin="12,0,0,0" VerticalAlignment="Center"/>
+            <TextBox x:Name="ActionDetailId" Margin="6,0" Width="104" VerticalContentAlignment="Center"
+                     AutomationProperties.Name="数据行 ID" PreviewKeyDown="ActionDetailKeyDown"/>
+            <Button Content="查看详情" Style="{StaticResource PreviewToolbarButton}" Click="OpenActionDetail" Margin="0,0,8,0"/>
+            <Button x:Name="ActionDetailResourceButton" Content="打开原始 ULD" Style="{StaticResource PreviewToolbarButton}"
+                    Click="OpenActionDetailResource" IsEnabled="False"/>
+          </WrapPanel>
+          <ScrollViewer x:Name="ActionDetailScroll" VerticalScrollBarVisibility="Auto">
+            <ContentControl x:Name="ActionDetailContent" MaxWidth="520" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                            Content="输入技能、状态或特性的 ID 查看详情。"/>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
     </TabControl>
     <TextBlock x:Name="Status" Grid.Row="2" Text="请在设置中连接游戏目录，然后读取 ULD。"
                Foreground="{StaticResource Muted}" Background="{StaticResource ShellBase}" TextWrapping="Wrap" Margin="4,6,4,0"

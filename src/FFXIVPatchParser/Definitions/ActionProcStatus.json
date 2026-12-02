@@ -1,0 +1,11 @@
+{
+  "sheet": "ActionProcStatus",
+  "schemaHash": "8980EBE4607C9A7E665F0A7210BFEFFE02130171EC653960EA9187C6DBA502A0",
+  "definitions": [
+    {
+      "index": 0,
+      "name": "Status",
+      "converter": { "type": "link", "target": "Status" }
+    }
+  ]
+}

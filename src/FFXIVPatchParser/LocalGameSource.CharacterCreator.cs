@@ -90,11 +90,16 @@ public sealed partial class LocalGameSource
         }
     }
 
-    public GameTexture? ReadCreatorIcon(uint id)
+    public GameTexture? ReadCreatorIcon(uint id) => ReadGameIcon(id, highQuality: false);
+
+    public GameTexture? ReadHighQualityIcon(uint id) => ReadGameIcon(id, highQuality: true);
+
+    private GameTexture? ReadGameIcon(uint id, bool highQuality)
     {
         lock (gate)
         {
-            var path = $"ui/icon/{id / 1000 * 1000:D6}/{id:D6}";
+            var folder = highQuality ? "hq/" : "";
+            var path = $"ui/icon/{id / 1000 * 1000:D6}/{folder}{id:D6}";
             if (game.FileExists(path + "_hr1.tex")) return ReadTexture(path + "_hr1.tex");
             return game.FileExists(path + ".tex") ? ReadTexture(path + ".tex") : null;
         }

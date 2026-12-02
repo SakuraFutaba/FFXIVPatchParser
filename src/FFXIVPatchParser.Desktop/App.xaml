@@ -1,4 +1,4 @@
-<Application x:Class="FFXIVPatchParser.Desktop.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FFXIVPatchParser.Desktop" StartupUri="MainWindow.xaml">
+<Application x:Class="FFXIVPatchParser.Desktop.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:FFXIVPatchParser.Desktop" xmlns:sys="clr-namespace:System;assembly=mscorlib" StartupUri="MainWindow.xaml">
 <Application.Resources>
  <ResourceDictionary>
   <ResourceDictionary.MergedDictionaries>
@@ -24,22 +24,15 @@
   <SolidColorBrush x:Key="ShellTrack" Color="#A5B5C9"/>
   <SolidColorBrush x:Key="ShellWindowOutline" Color="#40617A96"/>
   <FontFamily x:Key="WorkbenchFont">Segoe WPC, Segoe UI, Microsoft YaHei, Global User Interface</FontFamily>
+  <FontFamily x:Key="DisassemblyFont">Consolas, Microsoft YaHei, Global User Interface</FontFamily>
+  <sys:Double x:Key="DisassemblyFontSize">13</sys:Double>
+  <sys:Double x:Key="DisassemblyRowHeight">24</sys:Double>
+  <FontWeight x:Key="DisassemblyFontWeight">Normal</FontWeight>
   <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" BasedOn="{StaticResource ControlFocusVisual}"/>
   <Style TargetType="ScrollViewer">
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   </Style>
-  <Style x:Key="WorkspaceSplitter" TargetType="GridSplitter">
-    <Setter Property="HorizontalAlignment" Value="Stretch"/>
-    <Setter Property="VerticalAlignment" Value="Stretch"/>
-    <Setter Property="ResizeDirection" Value="Columns"/>
-    <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
-    <Setter Property="ShowsPreview" Value="False"/>
-    <Setter Property="Cursor" Value="SizeWE"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-    <Setter Property="Panel.ZIndex" Value="1"/>
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="GridSplitter">
+  <ControlTemplate x:Key="WorkspaceSplitterTemplate" TargetType="Thumb">
           <Grid Background="Transparent" SnapsToDevicePixels="True">
             <Border x:Name="ActiveLine" Background="#8DA8CF" CornerRadius="2" IsHitTestVisible="False" Opacity="0"/>
           </Grid>
@@ -64,19 +57,29 @@
               </MultiTrigger.ExitActions>
             </MultiTrigger>
           </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
+  </ControlTemplate>
+  <Style x:Key="WorkspaceSplitter" TargetType="GridSplitter">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="VerticalAlignment" Value="Stretch"/>
+    <Setter Property="ResizeDirection" Value="Columns"/>
+    <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
+    <Setter Property="ShowsPreview" Value="False"/>
+    <Setter Property="Cursor" Value="SizeWE"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Panel.ZIndex" Value="1"/>
+    <Setter Property="Template" Value="{StaticResource WorkspaceSplitterTemplate}"/>
   </Style>
   <Style TargetType="Window">
-    <Setter Property="FontFamily" Value="{StaticResource WorkbenchFont}"/>
+    <Setter Property="FontFamily" Value="{DynamicResource WorkbenchFont}"/>
+    <Setter Property="local:FontPreferences.UseWorkbenchTypography" Value="True"/>
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="Foreground" Value="{StaticResource Ink}"/>
     <Setter Property="Background" Value="{StaticResource WorkspaceCanvas}"/>
     <Setter Property="UseLayoutRounding" Value="True"/>
   </Style>
   <Style TargetType="UserControl">
-    <Setter Property="FontFamily" Value="{StaticResource WorkbenchFont}"/>
+    <Setter Property="FontFamily" Value="{DynamicResource WorkbenchFont}"/>
+    <Setter Property="local:FontPreferences.UseWorkbenchTypography" Value="True"/>
   </Style>
   <Style x:Key="WorkspaceEmptyNotice" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{StaticResource Muted}"/>

@@ -107,6 +107,11 @@
   <Grid Grid.Column="1" x:Name="WorkspaceLayout" Margin="4,0,16,8">
     <Grid.ColumnDefinitions><ColumnDefinition x:Name="DirectoryHeaderColumn" Width="292"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="WorkspacePreviewBottomInset" Height="8"/></Grid.RowDefinitions>
+    <Thumb x:Name="WorkspaceSplitterHandle" Grid.RowSpan="4" Panel.ZIndex="3" Width="4" HorizontalAlignment="Right"
+           Cursor="SizeWE" Focusable="True" Template="{StaticResource WorkspaceSplitterTemplate}" Visibility="Collapsed"
+           AutomationProperties.Name="调整目录宽度" DragStarted="WorkspaceSplitterDragStarted"
+           DragDelta="WorkspaceSplitterDragDelta" DragCompleted="WorkspaceSplitterDragCompleted"
+           PreviewKeyDown="WorkspaceSplitterKeyDown"/>
     <Border Grid.Column="1" Grid.RowSpan="4" x:Name="WorkspaceFrame" Margin="0,0,-8,0" CornerRadius="10"
             Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}" BorderThickness="1" IsHitTestVisible="False"/>
     <Border Grid.Column="1" x:Name="EditorTabWell" Height="{StaticResource EditorTabRowHeight}" VerticalAlignment="Top" Margin="0,0,-8,0" CornerRadius="10,10,0,0"
@@ -144,7 +149,7 @@
         <Path Data="M 1,2 H 15 L 10,8 V 13 L 6,15 V 8 Z" Width="16" Height="16" Stretch="Uniform"
               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
       </Button>
-      <TextBlock x:Name="PageTitle" Text="Patch · 文件系统" FontFamily="{StaticResource WorkbenchFont}" Language="zh-CN"
+      <TextBlock x:Name="PageTitle" Text="Patch · 文件系统" FontFamily="{DynamicResource WorkbenchFont}" Language="zh-CN"
                  FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource ShellText}" Margin="8,0,0,0"
                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
     </DockPanel>
@@ -162,6 +167,8 @@
                        Content="game 目录" Checked="LocalFileSystemTabChanged"/>
           <RadioButton x:Name="LocalAssetFilesTab" Style="{StaticResource WorkspacePageTab}" GroupName="LocalFileSystem"
                        Content="SqPack 游戏素材" IsChecked="True" Checked="LocalFileSystemTabChanged"/>
+          <RadioButton x:Name="LocalFunctionsTab" Style="{StaticResource WorkspacePageTab}" GroupName="LocalFileSystem"
+                       Content="函数列表" Checked="LocalFileSystemTabChanged"/>
         </StackPanel>
         <StackPanel x:Name="TablePageTabs" Orientation="Horizontal" Visibility="Collapsed">
           <RadioButton x:Name="NativeTablePageTab" Style="{StaticResource WorkspacePageTab}" GroupName="TablePage" Content="原生表格" IsChecked="True" Checked="TablePageChanged"/>
@@ -364,6 +371,7 @@
     <local:SqPackBrowser Grid.Row="1" Grid.ColumnSpan="2" x:Name="SqPackView" Visibility="Collapsed"/>
     <Border Grid.Row="1" Grid.ColumnSpan="2" x:Name="SettingsView" Visibility="Collapsed" Background="{StaticResource WorkspaceSurface}" BorderBrush="{StaticResource Border}"
             BorderThickness="1" CornerRadius="9" Padding="20" VerticalAlignment="Top">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
         <TextBlock Text="游戏目录" FontWeight="SemiBold"/>
         <DockPanel Margin="0,8,0,4">
@@ -392,7 +400,23 @@
         <TextBlock Text="用于读取支持的怪物 PAP 动作。可填写 Godbert 安装目录、Godbert\hkAnimationInterop.dll 的完整路径，或任意包含该 DLL 的目录。清空后保存可移除配置。"
                    Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
         <TextBlock x:Name="GodbertLibraryStatus" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <StackPanel Margin="0,18,0,0" Loaded="FontPreferencesSettingsLoaded">
+          <TextBlock Text="字体" FontWeight="SemiBold"/>
+          <CheckBox x:Name="UseVsCodeEditorFontSetting" Content="代码沿用 VS Code 的字体、字号和连字" Margin="0,8,0,6"/>
+          <CheckBox x:Name="UseVsCodeWorkbenchFontSetting" Content="程序界面也沿用 VS Code 编辑器的字体和连字" Margin="0,0,0,8"
+                    ToolTip="默认界面字体已与 Windows 上的 VS Code 工作台一致。"/>
+          <DockPanel Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,0,0">
+              <Button Content="浏览…" Click="ChooseVsCodeFontSettings"/>
+              <Button Content="应用字体" Click="ApplyFontSettings" Margin="0"/>
+            </StackPanel>
+            <TextBox x:Name="VsCodeFontSettingsPath" Tag="默认读取 VS Code 用户 settings.json"
+                     AutomationProperties.Name="VS Code 字体设置文件"/>
+          </DockPanel>
+          <TextBlock x:Name="FontPreferencesError" Foreground="#CF222E" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
       </StackPanel>
+      </ScrollViewer>
     </Border>
     <DockPanel Grid.Row="2" Grid.Column="1" x:Name="MainStatusBar" Margin="4,8,0,0"><Button x:Name="CancelButton" DockPanel.Dock="Right" Content="取消" Padding="12,3" Visibility="Collapsed" Click="Cancel"/><ProgressBar x:Name="Progress" Width="110" Height="4" DockPanel.Dock="Right" Margin="12,0,12,0" Visibility="Collapsed" IsIndeterminate="True"/><TextBlock x:Name="Status" Text="就绪" Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></DockPanel>
   </Grid>

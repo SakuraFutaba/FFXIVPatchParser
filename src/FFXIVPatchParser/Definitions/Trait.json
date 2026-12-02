@@ -1,0 +1,12 @@
+{
+  "sheet": "Trait",
+  "schemaHash": "B9FA6296399504024A1BB7ECBBA1F9127319F454E24F0CDC52C95223605D146F",
+  "defaultColumn": "Name",
+  "definitions": [
+    { "index": 0, "name": "Name" },
+    { "index": 1, "name": "Icon", "converter": { "type": "icon" } },
+    { "index": 3, "name": "ClassJob", "converter": { "type": "link", "target": "ClassJob" } },
+    { "index": 4, "name": "ClassJobCategory", "converter": { "type": "link", "target": "ClassJobCategory" } },
+    { "index": 5, "name": "Level" }
+  ]
+}

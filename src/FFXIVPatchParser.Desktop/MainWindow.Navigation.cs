@@ -27,11 +27,12 @@ public partial class MainWindow
 
     private sealed record NavigationLocation(RadioButton Page, string? Table = null, RowKey? Row = null,
         int Column = -1, string? ImagePath = null, bool NewSide = false, ImagePage ImageMode = ImagePage.Textures,
-        bool ResearchTables = false);
+        bool ResearchTables = false, LocalFileSystemMode FileSystemMode = LocalFileSystemMode.Assets);
 
     private NavigationLocation CaptureNavigation()
     {
         var page = activeNavigation ?? PatchNav;
+        if (page == LocalFilesNav) return new(page, FileSystemMode: SqPackView.FileSystemMode);
         if (page == SqPackNav)
         {
             if (SqPackView.IsResearchTableMode) return new(page, ResearchTables: true);
@@ -123,6 +124,16 @@ public partial class MainWindow
                 (destination.ResearchTables ? ResearchTablePageTab : NativeTablePageTab).IsChecked = true;
                 if (!destination.ResearchTables)
                     await SqPackView.RestoreTableLocationAsync(destination.Table, destination.Row, destination.Column);
+            }
+            else if (destination.Page == LocalFilesNav)
+            {
+                var tab = destination.FileSystemMode switch
+                {
+                    LocalFileSystemMode.Game => LocalGameFilesTab,
+                    LocalFileSystemMode.Functions => LocalFunctionsTab,
+                    _ => LocalAssetFilesTab
+                };
+                tab.IsChecked = true;
             }
             else if (destination.Page == DiffNav)
             {

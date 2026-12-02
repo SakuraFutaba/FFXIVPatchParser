@@ -308,30 +308,33 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
     }
     private void SyncTransport()
     {
+        var status = Playback.PlaybackStatus;
+        var duration = Playback.DurationSeconds;
+        var elapsed = Playback.PositionSeconds;
+        var canSeek = Playback.CanSeek;
         if (currentIndex >= 0)
         {
             var current = queue[currentIndex];
             var info = current.Subtitle;
-            var status = Playback.PlaybackStatus;
-            TrackSubtitle.Text = !Playback.CanSeek && !string.IsNullOrWhiteSpace(status) ? status : info;
+            TrackSubtitle.Text = !canSeek && !string.IsNullOrWhiteSpace(status) ? status : info;
             TrackSubtitle.ToolTip = string.IsNullOrWhiteSpace(status) ? info : $"{info}\n{status}";
         }
         MainPlay.IsPlaying = Playback.IsPlaying;
         MainPlay.IsEnabled = Playback.CanPlay;
-        Position.IsEnabled = Playback.CanSeek;
+        Position.IsEnabled = canSeek;
         syncingPosition = true;
         try
         {
-            Position.Maximum = Playback.DurationSeconds > 0 ? Playback.DurationSeconds : 1;
-            if (!Position.IsMouseCaptureWithin) Position.Value = Playback.PositionSeconds;
+            Position.Maximum = duration > 0 ? duration : 1;
+            if (!Position.IsMouseCaptureWithin) Position.Value = elapsed;
         }
         finally { syncingPosition = false; }
-        Elapsed.Text = FormatTime(Playback.PositionSeconds);
-        Duration.Text = FormatTime(Playback.DurationSeconds);
+        Elapsed.Text = FormatTime(elapsed);
+        Duration.Text = FormatTime(duration);
         var loop = order.Mode == MusicPlaybackMode.RepeatOne ? Playback.RecordedLoop : null;
-        LoopMarkers.SetRange(loop, Playback.DurationSeconds);
+        LoopMarkers.SetRange(loop, duration);
         Position.ToolTip = loop is { } range ? $"循环 {FormatTime(range.Start)} – {FormatTime(range.End)}" : null;
-        MainPlay.ToolTip = string.IsNullOrWhiteSpace(Playback.PlaybackStatus) ? (Playback.IsPlaying ? "暂停" : "播放") : Playback.PlaybackStatus;
+        MainPlay.ToolTip = string.IsNullOrWhiteSpace(status) ? (Playback.IsPlaying ? "暂停" : "播放") : status;
     }
     private static string FormatTime(double seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:D2}";
     private void Seek(object sender, RoutedPropertyChangedEventArgs<double> e)

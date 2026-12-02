@@ -9,40 +9,53 @@ using System.Windows.Media.Imaging;
 
 namespace FFXIVPatchParser.Desktop;
 
+internal enum LocalFileSystemMode { Assets, Game, Functions }
+
 public partial class SqPackBrowser
 {
     private string? physicalFile;
     private long physicalOffset;
-    private bool showGameDirectory;
+    private LocalFileSystemMode fileSystemMode;
+    private bool showGameDirectory => fileSystemMode != LocalFileSystemMode.Assets;
     private bool showGameHex, gameImageLoaded;
+    private bool showGameFunctions;
     private CancellationTokenSource? gameFilePreviewRequest;
     private static readonly PathTreeNode UnloadedGameDirectory = new("", "正在读取…", null, [], false, false);
 
     internal event Action? GameDirectoryRequested;
+    internal event Action? FunctionDirectoryRequested;
+    internal event Action? UldDetailsRequested;
+    internal LocalFileSystemMode FileSystemMode => fileSystemMode;
 
-    internal void ShowFileSystemMode(bool physical)
+    internal void ShowFileSystemMode(LocalFileSystemMode mode)
     {
-        if (showGameDirectory == physical) return;
-        showGameDirectory = physical;
+        if (fileSystemMode == mode) return;
+        var wasPhysical = showGameDirectory;
+        fileSystemMode = mode;
+        showGameFunctions = mode == LocalFileSystemMode.Functions;
         EditorTabsChanged?.Invoke();
         UpdateFileSystemTab();
         if (currentPage != SqPackPage.Files) return;
-        if (physical) SuspendFilePreview();
-        else if (filePreviewSuspended) ResumeFilePreview();
+        if (showGameDirectory && !wasPhysical) SuspendFilePreview();
+        else if (!showGameDirectory && filePreviewSuspended) ResumeFilePreview();
     }
 
     private void UpdateFileSystemTab()
     {
         var files = currentPage == SqPackPage.Files;
         var physical = files && showGameDirectory;
+        var functions = fileSystemMode == LocalFileSystemMode.Functions;
         GameDirectorySearch.IsEnabled = game != null;
+        GameDirectoryPane.Visibility = functions ? Visibility.Collapsed : Visibility.Visible;
+        GameFunctionsDirectoryHost.Visibility = functions ? Visibility.Visible : Visibility.Collapsed;
         AssetWorkspace.Visibility = physical ? Visibility.Collapsed : Visibility.Visible;
         PhysicalWorkspace.Visibility = physical ? Visibility.Visible : Visibility.Collapsed;
-        if (physical && game != null && GameFileTree.ItemsSource == null)
+        if (physical && !functions && game != null && GameFileTree.ItemsSource == null)
         {
             var root = new DirectoryInfo(Path.GetDirectoryName(game.SqPackPath)!);
             GameFileTree.ItemsSource = ReadGameDirectory(root.FullName, root);
         }
+        UpdateGameFilePreview();
     }
 
     private void ResetGameTree()
@@ -133,6 +146,9 @@ public partial class SqPackBrowser
     {
         return editors[EditorGroup.GameFiles].OpenAsync(file.FullName, file.Name, async () =>
         {
+            if (fileSystemMode == LocalFileSystemMode.Functions &&
+                !string.Equals(file.FullName, GameExecutablePath(), StringComparison.OrdinalIgnoreCase))
+                GameDirectoryRequested?.Invoke();
             if (GameFileResults.IsVisible && game != null)
                 PathTreeView.RevealFile(GameFileResults, Path.GetRelativePath(Path.GetDirectoryName(game.SqPackPath)!, file.FullName).Replace('\\', '/'));
             else PathTreeView.RevealFile(GameFileTree, file.FullName);
@@ -145,11 +161,13 @@ public partial class SqPackBrowser
         {
             var offset = physicalOffset;
             var hex = showGameHex;
+            var functions = showGameFunctions;
             var image = GameImagePreview.CaptureView();
             return () =>
             {
                 ReadGameBytes(offset);
                 showGameHex = hex;
+                showGameFunctions = functions;
                 UpdateGameFilePreview();
                 image?.Invoke();
             };
@@ -158,15 +176,61 @@ public partial class SqPackBrowser
 
     internal async Task OpenGameExecutableAtAsync(long fileOffset)
     {
-        ShowFileSystemMode(true);
+        ShowFileSystemMode(LocalFileSystemMode.Game);
         GameDirectoryRequested?.Invoke();
         PageRequested?.Invoke(SqPackPage.Files);
-        var node = GameFileTree.Items.OfType<PathTreeNode>().FirstOrDefault(item =>
-            item.Payload is FileInfo file && file.Name.Equals("ffxiv_dx11.exe", StringComparison.OrdinalIgnoreCase));
-        if (node?.Payload is not FileInfo executable) throw new FileNotFoundException("游戏目录中没有 ffxiv_dx11.exe。");
-        PathTreeView.RevealFile(GameFileTree, executable.FullName);
-        await OpenGameFileEditor(executable);
+        var path = GameExecutablePath();
+        if (!File.Exists(path)) throw new FileNotFoundException("游戏目录中没有 ffxiv_dx11.exe。");
+        await OpenGameFileEditor(new FileInfo(path));
+        ShowGameExecutableBytes(fileOffset);
+    }
+
+    private string? GameExecutablePath() => game == null ? null :
+        Path.Combine(Path.GetDirectoryName(game.SqPackPath)!, "ffxiv_dx11.exe");
+
+    private bool IsCurrentGameExecutable() => physicalFile != null &&
+        string.Equals(physicalFile, GameExecutablePath(), StringComparison.OrdinalIgnoreCase);
+
+    internal async Task ShowGameFunctionsAsync()
+    {
+        if (fileSystemMode != LocalFileSystemMode.Functions || currentPage != SqPackPage.Files) return;
+        if (game == null && !await EnsureGameForNavigation()) return;
+        await OpenFunctionExecutableAsync();
+    }
+
+    private async Task OpenFunctionExecutableAsync()
+    {
+        if (closing || fileSystemMode != LocalFileSystemMode.Functions || currentPage != SqPackPage.Files) return;
+        if (showGameFunctions && IsCurrentGameExecutable()) return;
+        var path = GameExecutablePath();
+        if (!File.Exists(path))
+        {
+            if (game != null) GameFilePath.Text = "游戏目录中没有 ffxiv_dx11.exe。";
+            return;
+        }
+        await OpenGameFileEditor(new FileInfo(path));
+        if (fileSystemMode == LocalFileSystemMode.Functions && IsCurrentGameExecutable())
+        {
+            showGameFunctions = true;
+            UpdateGameFilePreview();
+        }
+    }
+
+    private void ShowGameExecutableBytes(long fileOffset)
+    {
+        if (!IsCurrentGameExecutable()) return;
+        showGameFunctions = false;
+        showGameHex = true;
+        UpdateGameFilePreview();
         ReadGameBytes(fileOffset);
+    }
+
+    private async Task OpenFunctionGameDataAsync(string sheet, uint rowId)
+    {
+        if (!IsCurrentGameExecutable() || !Enum.TryParse<GameActionDetailKind>(sheet, out var kind) ||
+            !Enum.IsDefined(kind)) return;
+        UldDetailsRequested?.Invoke();
+        await LocalUldBrowser.OpenResearchActionDetailAsync(kind, rowId);
     }
 
     private void ClearGameFilePreview()
@@ -175,6 +239,7 @@ public partial class SqPackBrowser
         gameFilePreviewRequest = null;
         gameImageLoaded = false;
         showGameHex = true;
+        showGameFunctions = false;
         GameImagePreview.SetImage(null);
         GameConfigurationGrid.ItemsSource = null;
         GameConfigurationGrid.Columns.Clear();
@@ -250,14 +315,32 @@ public partial class SqPackBrowser
         UpdateGameFilePreview();
     }
 
+    private void SwitchGameFunctions(object sender, RoutedEventArgs e)
+    {
+        if (!IsCurrentGameExecutable()) return;
+        if (fileSystemMode != LocalFileSystemMode.Functions)
+        {
+            FunctionDirectoryRequested?.Invoke();
+            return;
+        }
+        showGameFunctions = !showGameFunctions;
+        UpdateGameFilePreview();
+    }
+
     private void UpdateGameFilePreview()
     {
         var configuration = GameConfigurationGrid.ItemsSource != null;
         SwitchGamePreviewButton.Visibility = gameImageLoaded || configuration ? Visibility.Visible : Visibility.Collapsed;
         SwitchGamePreviewButton.Content = showGameHex ? "查看预览" : "查看 Hex";
         var hasFile = physicalFile != null;
+        var executable = IsCurrentGameExecutable();
+        var functions = executable && fileSystemMode == LocalFileSystemMode.Functions && showGameFunctions;
+        SwitchGameFunctionsButton.Visibility = executable ? Visibility.Visible : Visibility.Collapsed;
+        SwitchGameFunctionsButton.Content = functions ? "查看 Hex" :
+            fileSystemMode == LocalFileSystemMode.Functions ? "查看函数" : "函数列表";
+        GameFunctionsView.Visibility = functions ? Visibility.Visible : Visibility.Collapsed;
         GameFileEmpty.Visibility = hasFile ? Visibility.Collapsed : Visibility.Visible;
-        GameFileBytes.Visibility = GameHexToolbar.Visibility = hasFile && showGameHex ? Visibility.Visible : Visibility.Collapsed;
+        GameFileBytes.Visibility = GameHexToolbar.Visibility = hasFile && showGameHex && !functions ? Visibility.Visible : Visibility.Collapsed;
         GameImagePreview.Visibility = !showGameHex && gameImageLoaded ? Visibility.Visible : Visibility.Collapsed;
         GameConfigurationPanel.Visibility = !showGameHex && configuration ? Visibility.Visible : Visibility.Collapsed;
     }

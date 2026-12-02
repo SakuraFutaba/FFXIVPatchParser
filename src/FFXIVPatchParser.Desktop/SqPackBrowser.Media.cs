@@ -32,6 +32,7 @@ public partial class SqPackBrowser
     private void SetMediaSource(LocalGameSource? source)
     {
         ResearchTablesPanel.SetSource(source);
+        GameFunctionsView.SetSource(source);
         LocalIconBrowser.SetSource(source);
         LocalUldBrowser.SetSource(source);
         LocalModelsPanel.SetSource(source);

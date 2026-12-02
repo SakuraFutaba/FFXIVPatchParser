@@ -50,13 +50,19 @@ public partial class UldBrowser : UserControl
     {
         InitializeComponent();
         UpdateActionBarControls();
-        IsVisibleChanged += (_, _) => { if (IsVisible) InitializeUld(); else { StopTimelinePlayback(); StopActionBarCooldown(); } };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) { InitializeUld(); UpdateActionBarCombatVisibility(); }
+            else { StopTimelinePlayback(); StopActionBarCooldown(); PauseActionBarCombat(); CloseActionDetailHover(); }
+        };
+        UldTabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, UldTabs)) UpdateActionBarCombatVisibility(); };
     }
 
     public async Task StopAsync()
     {
         StopTimelinePlayback();
         StopActionBarCooldown();
+        ResetActionBarSimulation();
         stopped = true;
         sourceLifetime.Cancel();
         revision++;
@@ -209,7 +215,9 @@ public partial class UldBrowser : UserControl
     {
         if (Editors == null || !IsVisible || stopped || source == null || string.IsNullOrWhiteSpace(path))
             return ReadUldAsync(path, retry);
-        return Editors.OpenAsync(path, SqPackBrowser.EditorFileName(path), () =>
+        var title = string.Equals(System.IO.Path.GetFileNameWithoutExtension(path), "ActionBarCustom", StringComparison.OrdinalIgnoreCase)
+            ? ActionBarPreviewTitle : SqPackBrowser.EditorFileName(path);
+        return Editors.OpenAsync(path, title, () =>
         {
             settingUldPaths = true;
             try
@@ -226,9 +234,10 @@ public partial class UldBrowser : UserControl
     private Action? CaptureEditor()
     {
         if (file == null) return null;
-        var view = (Layout: Layouts.SelectedIndex, Asset: Assets.SelectedIndex, Part: Parts.SelectedIndex,
+        var view = (Tab: UldTabs.SelectedIndex, Layout: Layouts.SelectedIndex, Asset: Assets.SelectedIndex, Part: Parts.SelectedIndex,
             Frame: TimelineFrame.Value, PreviewScroll.HorizontalOffset, PreviewScroll.VerticalOffset);
         var actionBarView = CaptureActionBarSettings();
+        var actionDetailView = CaptureActionDetailView();
         return () =>
         {
             actionBarView();
@@ -239,6 +248,8 @@ public partial class UldBrowser : UserControl
             TimelineFrame.Value = view.Frame;
             PreviewScroll.ScrollToHorizontalOffset(view.HorizontalOffset);
             PreviewScroll.ScrollToVerticalOffset(view.VerticalOffset);
+            UldTabs.SelectedIndex = view.Tab;
+            actionDetailView();
             QueueActionBarIcons();
         };
     }
@@ -304,7 +315,7 @@ public partial class UldBrowser : UserControl
         }
         else if (IsActionBarResource(path))
         {
-            yield return new LayoutRow("快捷栏预览", nodes, ActionBarPreview: true);
+            yield return new LayoutRow(ActionBarPreviewTitle, nodes, ActionBarPreview: true);
             yield return new LayoutRow("原始主布局", nodes);
         }
         else yield return new LayoutRow("主布局", nodes);
@@ -360,6 +371,7 @@ public partial class UldBrowser : UserControl
                 if (item.Original != null) baseTextures[item.Id] = item.Original;
             }
             Render(); UpdateAsset(); UpdatePart();
+            QueueActionBarGauges();
             Status.Text = $"{uld.AssetData.Length} 个资源，{uld.Parts.Sum(p => p.Parts.Length)} 个切片，{uld.Components.Length} 个组件，{uld.Timelines.Length} 条时间线。" +
                 (textureErrors.Count > 0 ? $" {textureErrors.Count} 个纹理无法读取；首项：{textureErrors[0]}" : "");
         }
@@ -419,15 +431,19 @@ public partial class UldBrowser : UserControl
     }
 
     private BitmapSource? Crop(uint list, uint part)
+        => CropUld(file, textures, crops, list, part);
+
+    private static BitmapSource? CropUld(UldFile? resource, IReadOnlyDictionary<uint, BitmapSource> images,
+        Dictionary<(uint List, uint Part), BitmapSource> cropped, uint list, uint part)
     {
-        if (crops.TryGetValue((list, part), out var cached)) return cached;
-        var parts = file?.Parts.FirstOrDefault(p => p.Id == list).Parts;
+        if (cropped.TryGetValue((list, part), out var cached)) return cached;
+        var parts = resource?.Parts.FirstOrDefault(p => p.Id == list).Parts;
         if (parts == null || part >= parts.Length) return null;
         var p = parts[part];
-        if (!textures.TryGetValue(p.TextureId, out var bitmap) || p.W == 0 || p.H == 0 || p.U + p.W > bitmap.PixelWidth || p.V + p.H > bitmap.PixelHeight) return null;
+        if (!images.TryGetValue(p.TextureId, out var bitmap) || p.W == 0 || p.H == 0 || p.U + p.W > bitmap.PixelWidth || p.V + p.H > bitmap.PixelHeight) return null;
         var crop = new CroppedBitmap(bitmap, new Int32Rect(p.U, p.V, p.W, p.H));
         crop.Freeze();
-        crops[(list, part)] = crop;
+        cropped[(list, part)] = crop;
         return crop;
     }
 
@@ -532,12 +548,15 @@ public partial class UldBrowser : UserControl
     private void Render()
     {
         if (PreviewCanvas == null) return;
+        CloseActionDetailHover();
         StopTimelinePlayback();
         PreviewCanvas.Children.Clear();
         PreviewCanvas.Width = PreviewCanvas.Height = 0;
         layoutVisuals.Clear();
         animatedNodes.Clear();
         renderedActionBarSlots = [];
+        InvalidateActionBarCombatVisuals();
+        ClearActionBarHudVisuals();
         drawn = unsupported = 0;
         var endFrame = 0u;
         if (Layouts.SelectedItem is LayoutRow layout && file != null)
@@ -547,6 +566,7 @@ public partial class UldBrowser : UserControl
             if (layout.ActionBarPreview) BuildActionBarPreview(layout);
             else AddNodes(previewContent, layout.Nodes, new HashSet<uint>(), 0);
             if (!layout.ActionBarPreview || !ShowsActionBarHud) CenterLayout();
+            if (layout.ActionBarPreview && UsesActionBarConfiguration && !ShowsActionBarHud) AddActionBarCastPanel(SingleBarCastOverlay);
             endFrame = animatedNodes.Select(pair => pair.Timeline.End).DefaultIfEmpty().Max();
             RenderInfo.Text = layout.ActionBarPreview ? DescribeActionBarSlots()
                 : $"{drawn} 个图片节点 · {unsupported} 个节点未渲染";
@@ -565,6 +585,7 @@ public partial class UldBrowser : UserControl
         TimelineControls.IsEnabled = endFrame > 0;
         TimelineControls.Visibility = IsActionBarPreview ? Visibility.Collapsed : Visibility.Visible;
         ActionBarSettings.Visibility = IsActionBarPreview ? Visibility.Visible : Visibility.Collapsed;
+        UldLayoutTab.Header = IsActionBarResource(loadedUld) ? ActionBarPreviewTitle : "静态布局";
         ImportActionBarButton.Visibility = IsActionBarResource(loadedUld) ? Visibility.Visible : Visibility.Collapsed;
         ImportActionBarButton.IsEnabled = file != null && source != null && !loadingUld &&
             string.Equals(loadedUld, requestedUld, StringComparison.OrdinalIgnoreCase);
@@ -575,6 +596,13 @@ public partial class UldBrowser : UserControl
         ApplyTimelineFrame();
         UpdateActionBarZoom();
         UpdateActionBarCooldownControls();
+        UpdateActionBarCombatVisibility();
+    }
+
+    private void UpdateActionBarCombatVisibility()
+    {
+        if (IsVisible && UldLayoutTab.IsSelected && IsActionBarPreview && UsesActionBarConfiguration) ResumeActionBarCombat();
+        else { PauseActionBarCombat(); CloseActionDetailHover(); }
     }
 
     private void CenterLayout()
@@ -607,7 +635,8 @@ public partial class UldBrowser : UserControl
         Canvas.SetTop(content, -bounds.Top);
     }
 
-    private void AddNodes(Canvas target, UldRoot.NodeData[] nodes, HashSet<uint> components, int depth, uint componentId = 0)
+    private void AddNodes(Canvas target, UldRoot.NodeData[] nodes, HashSet<uint> components, int depth, uint componentId = 0,
+        ActionBarHudResource? overlay = null, List<LayoutNode>? overlayNodes = null)
     {
         if (depth > 24 || nodes == null) return;
         var containers = new Dictionary<uint, Canvas>();
@@ -615,8 +644,8 @@ public partial class UldBrowser : UserControl
         {
             if (containers.ContainsKey(node.NodeId)) continue;
             var visualNode = new LayoutNode(node, componentId);
-            layoutVisuals.Add(visualNode);
-            if (node.TimelineId != 0 && timelines.TryGetValue(node.TimelineId, out var timeline) && timeline.End > 0)
+            (overlayNodes ?? layoutVisuals).Add(visualNode);
+            if (overlay == null && node.TimelineId != 0 && timelines.TryGetValue(node.TimelineId, out var timeline) && timeline.End > 0)
                 animatedNodes.Add((visualNode, timeline));
             var canvas = visualNode.Canvas;
             // 使用磁盘上的原始标记。Lumina 7.7.2 的 Visible 属性读的是 0x80。
@@ -627,7 +656,7 @@ public partial class UldBrowser : UserControl
             containers[node.NodeId] = canvas;
             if (node.Node is Nodes.ImageNode image)
             {
-                var bitmap = Crop(image.PartListId, image.PartId);
+                var bitmap = overlay == null ? Crop(image.PartListId, image.PartId) : overlay.Crop(image.PartListId, image.PartId);
                 var visual = new Image { Source = bitmap, Width = node.W, Height = node.H, Stretch = Stretch.Fill };
                 if (image.FlipH || image.FlipV) { visual.RenderTransformOrigin = new Point(.5, .5); visual.RenderTransform = new ScaleTransform(image.FlipH ? -1 : 1, image.FlipV ? -1 : 1); }
                 canvas.Children.Add(visual);
@@ -635,9 +664,9 @@ public partial class UldBrowser : UserControl
                 if (bitmap != null) drawn++; else unsupported++;
                 visualNode.HasImage = bitmap != null;
             }
-            else if (node.NodeType > 1000 && componentsById.TryGetValue((uint)node.NodeType, out var component) && components.Add(component.Id))
+            else if (node.NodeType > 1000 && (overlay?.Components ?? componentsById).TryGetValue((uint)node.NodeType, out var component) && components.Add(component.Id))
             {
-                AddNodes(canvas, component.Nodes, components, depth + 1, component.Id);
+                AddNodes(canvas, component.Nodes, components, depth + 1, component.Id, overlay, overlayNodes);
                 components.Remove(component.Id);
             }
             else if (node.NodeType != 1)

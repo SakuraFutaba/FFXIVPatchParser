@@ -51,7 +51,7 @@ CHS 7.58 的本地抽查验证了 `Action` 对 `ActionCategory` 的行号引用�
 
 本地表格的关联模式也在引用名称前显示目标图标，例如 `AozAction` 中「千针刺」的 `Action` 引用。`Action` 的 Icon 列只显示图标，单击后可看原始编号。本地表格和 Diff 都随滚动分批加载行，向右滚动可查看全部列。默认列宽取表头和已加载行中最宽的单元格。手动调整后可点「重置列宽」恢复。 [本地表格展示](../src/FFXIVPatchParser.Desktop/SqPackBrowser.TablePresentation.cs)
 
-`ReplaceAction` 的 `Action` 直接连到 `Action` 表。`Param1` 根据 `Type1` 选择目标，例如类型 2 连到 `Status`，类型 3 连到 `Trait`。国服 7.58 的 `1.0`、`1.5`、`1.7` 子行分别可查到 `Action#28`「钢铁信念」、`Status#3827`「祈告剑预备」和 `Trait#565`「安魂祈祷精通」。三个目标各有自己的 Icon 字段。 [ReplaceAction 定义](https://github.com/xivapi/SaintCoinach/blob/0b22b78f97951bb66bfa78fb561aa4c7bf7af7cd/SaintCoinach/Definitions/ReplaceAction.json)
+`ReplaceAction` 的 `Action` 直接连到 `Action` 表。四组参数均依各自的类型选择目标，类型 2 连到 `Status`，类型 3 连到 `Trait`。国服 7.58 的 `1.0`、`1.5`、`1.7` 子行分别可查到 `Action#28`「钢铁信念」、`Status#3827`「祈告剑预备」和 `Trait#565`「安魂祈祷精通」。三个目标各有自己的 Icon 字段。 [ReplaceAction 定义](../src/FFXIVPatchParser/Definitions/ReplaceAction.json) · [职业替换规则核对](action-runtime.md#replaceaction-表和职业回调)
 
 `ModelChara` 行描述模型，没有自己的名称列。同一模型可被战斗 NPC、宠物或坐骑等多条记录引用。本地悬浮窗优先用当前来源行对应的名称，也可列出本地模型目录中找到的多个名称。历史 Diff 按各自版本解析 `ModelChara#行号`。 [名称到模型的来源链](model-catalog.md)
 

@@ -6,6 +6,7 @@ using System.Text;
 namespace FFXIVPatchParser;
 
 public sealed record ActionBarMacroIcon(string Category, string Name, int? CompletionGroup = null, uint? CompletionKey = null);
+public readonly record struct ActionBarKeyBinding(byte GameKey, byte Modifiers);
 
 public sealed partial class ActionBarConfiguration
 {
@@ -16,13 +17,20 @@ public sealed partial class ActionBarConfiguration
     public bool? AllowBarCycling { get; private set; }
     public int? SavedGearsetClassJobId { get; private set; }
     private bool? emptySlotsVisible;
-    private readonly Dictionary<(int Bar, int Slot), string> keyLabels = [];
+    private readonly Dictionary<(int Bar, int Slot), ActionBarKeyBinding[]> keyBindings = [];
     private readonly Dictionary<(byte Type, uint Id), uint> profileIcons = [];
     private readonly Dictionary<uint, ActionBarMacroIcon> macroIconCommands = [];
     private readonly List<string> importNotes = [];
     public IReadOnlyList<string> ImportNotes => importNotes;
     public bool? ShowEmptySlots(int barNumber) => barNumber is >= 1 and <= 10 ? emptySlotsVisible : null;
-    public string? KeyLabel(int bar, int slot) => keyLabels.GetValueOrDefault((bar, slot));
+    public string? KeyLabel(int bar, int slot, bool useInternationalStyle = true) => keyBindings.TryGetValue((bar, slot), out var keys)
+        ? FormatKey(keys[0].GameKey, keys[0].Modifiers, useInternationalStyle ? KeyLabelStyle.International : KeyLabelStyle.Chinese)
+        : null;
+
+    public string? KeyLabelForDetails(int bar, int slot) => keyBindings.TryGetValue((bar, slot), out var keys)
+        ? FormatKey(keys[0].GameKey, keys[0].Modifiers, KeyLabelStyle.Details)
+        : null;
+    public IReadOnlyList<ActionBarKeyBinding> KeyBindings(int bar, int slot) => keyBindings.GetValueOrDefault((bar, slot)) ?? [];
     public uint? ProfileIconId(byte type, uint id) => profileIcons.TryGetValue((type, id), out uint icon) ? icon : null;
     public ActionBarMacroIcon? MacroIconCommand(uint id) => macroIconCommands.GetValueOrDefault(id);
 
@@ -116,7 +124,7 @@ public sealed partial class ActionBarConfiguration
 
     private void ReadKeyLabels(string path)
     {
-        var labels = new Dictionary<(int, int), string>();
+        var bindings = new Dictionary<(int, int), ActionBarKeyBinding[]>();
         (int, int)? target = null;
         ReadTags(path, 3, 101, (tag, value) =>
         {
@@ -136,20 +144,23 @@ public sealed partial class ActionBarConfiguration
             {
                 target = null;
                 if (value.Length != 12 || value[2] != '.' || value[5] != ',' || value[8] != '.' || value[11] != ',') return;
+                var keys = new List<ActionBarKeyBinding>(2);
                 for (int index = 0; index <= 6; index += 6)
                 {
                     if (!byte.TryParse(value.Slice(index, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte key) ||
                         !byte.TryParse(value.Slice(index + 3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte modifiers)) return;
-                    if (key == 0) continue;
-                    if (FormatKey(key, modifiers) is { } label) labels[cell] = label;
-                    break;
+                    if (key != 0 && modifiers <= 7) keys.Add(new(key, modifiers));
                 }
+                if (keys.Count == 0) return;
+                bindings[cell] = keys.ToArray();
             }
         });
-        foreach (var pair in labels) keyLabels.Add(pair.Key, pair.Value);
+        foreach (var pair in bindings) keyBindings.Add(pair.Key, pair.Value);
     }
 
-    private static string? FormatKey(byte key, byte modifiers)
+    private enum KeyLabelStyle { International, Chinese, Details }
+
+    private static string? FormatKey(byte key, byte modifiers, KeyLabelStyle style)
     {
         string? label = key switch
         {
@@ -163,7 +174,18 @@ public sealed partial class ActionBarConfiguration
             >= 0x80 and <= 0x8e when OperatingSystem.IsWindows() => KeyboardLayoutKey(key), _ => null
         };
         if (label == null || modifiers > 7) return null;
-        return ((modifiers & 2) != 0 ? "c" : "") + ((modifiers & 4) != 0 ? "a" : "") + ((modifiers & 1) != 0 ? "s" : "") + label;
+        if (style == KeyLabelStyle.International)
+        {
+            // MiedingerMid 用这些码位绘制日语热栏的小 C、小 A 和上箭头。
+            return ((modifiers & 2) != 0 ? "¢" : "") + ((modifiers & 4) != 0 ? "ª" : "") +
+                ((modifiers & 1) != 0 ? "§" : "") + label;
+        }
+        if (style == KeyLabelStyle.Chinese)
+            return ((modifiers & 2) != 0 ? "c" : "") + ((modifiers & 4) != 0 ? "a" : "") +
+                ((modifiers & 1) != 0 ? "s" : "") + label;
+        if (label.StartsWith('º')) label = $"小键盘 {label[1..]}";
+        return ((modifiers & 2) != 0 ? "Ctrl+" : "") + ((modifiers & 4) != 0 ? "Alt+" : "") +
+            ((modifiers & 1) != 0 ? "Shift+" : "") + label;
     }
 
     [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW", ExactSpelling = true)]
@@ -174,11 +196,18 @@ public sealed partial class ActionBarConfiguration
     private static string? KeyboardLayoutKey(byte key)
     {
         // TextService 将游戏的键码映射到 Win32 虚拟键，再按当前键盘布局取名。
-        ReadOnlySpan<byte> virtualKeys = [0x90, 0x91, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf, 0xba, 0xc0, 0xdb, 0xdc, 0xdd, 0xde, 0xdf, 0xe2];
-        int scanCode = (int)MapVirtualKey(virtualKeys[key - 0x80], 0);
+        int scanCode = (int)MapVirtualKey(GamePunctuationKeys[key - 0x80], 0);
         if (scanCode == 0) return null;
         var text = new StringBuilder(32);
         return GetKeyNameText(scanCode << 16, text, text.Capacity) > 0 ? text.ToString() : null;
+    }
+
+    private static ReadOnlySpan<byte> GamePunctuationKeys => [0x90, 0x91, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf, 0xba, 0xc0, 0xdb, 0xdc, 0xdd, 0xde, 0xdf, 0xe2];
+
+    public static byte ToActionBarGameKey(byte virtualKey)
+    {
+        int punctuation = GamePunctuationKeys.IndexOf(virtualKey);
+        return punctuation < 0 ? virtualKey : (byte)(0x80 + punctuation);
     }
 
     private void ReadMacroIcons(string path)

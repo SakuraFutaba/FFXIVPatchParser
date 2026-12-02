@@ -2,6 +2,13 @@ using System.Buffers.Binary;
 
 namespace FFXIVPatchParser;
 
+public sealed record ActionBarHudElement(int LayoutNumber, uint NameHash, float X, float Y, float Scale, int Width, int Height,
+    int MeasuredFrom, bool Visible, byte Opacity, byte Option1)
+{
+    public (double X, double Y) GetTopLeft(int screenWidth, int screenHeight, double globalScale) =>
+        ActionBarConfiguration.Position(X, Y, Scale, Width, Height, MeasuredFrom, screenWidth, screenHeight, globalScale);
+}
+
 public sealed record ActionBarHud(int LayoutNumber, int BarNumber, int Columns, int Rows, float Scale,
     bool Visible, float X, float Y, int PageNumber, bool GamepadVisible, byte Opacity)
 {
@@ -9,13 +16,8 @@ public sealed record ActionBarHud(int LayoutNumber, int BarNumber, int Columns, 
     public int Height { get; init; }
     public int MeasuredFrom { get; init; }
 
-    public (double X, double Y) GetTopLeft(int screenWidth, int screenHeight, double globalScale)
-    {
-        float scale = Scale * (float)globalScale;
-        float x = screenWidth * X / 100f - Width * scale * (MeasuredFrom % 3) / 2;
-        float y = screenHeight * Y / 100f - Height * scale * (MeasuredFrom / 3) / 2;
-        return (MathF.Floor(x + 0.5f), MathF.Floor(y + 0.5f));
-    }
+    public (double X, double Y) GetTopLeft(int screenWidth, int screenHeight, double globalScale) =>
+        ActionBarConfiguration.Position(X, Y, Scale, Width, Height, MeasuredFrom, screenWidth, screenHeight, globalScale);
 }
 
 public sealed record ActionBarSlot(int ClassJobId, int BarNumber, int SlotNumber, byte Type, uint Id);
@@ -30,6 +32,7 @@ public sealed partial class ActionBarConfiguration
     private static readonly int[] ShapeColumns = [12, 6, 4, 3, 2, 1];
 
     public IReadOnlyList<ActionBarHud> Layouts { get; }
+    public IReadOnlyList<ActionBarHudElement> HudElements { get; }
     public IReadOnlyList<ActionBarSlot> Slots { get; }
     public IReadOnlyList<string> SourceFiles { get; }
     public bool? Locked { get; private set; }
@@ -39,9 +42,10 @@ public sealed partial class ActionBarConfiguration
     public bool? IsShared(int pageNumber) =>
         pageNumber is >= 1 and <= 10 ? sharedPages[pageNumber - 1] : null;
 
-    private ActionBarConfiguration(List<ActionBarHud> layouts, List<ActionBarSlot> slots, List<string> sourceFiles)
+    private ActionBarConfiguration(List<ActionBarHud> layouts, List<ActionBarHudElement> hudElements, List<ActionBarSlot> slots, List<string> sourceFiles)
     {
         Layouts = layouts.AsReadOnly();
+        HudElements = hudElements.AsReadOnly();
         Slots = slots.AsReadOnly();
         SourceFiles = sourceFiles.AsReadOnly();
     }
@@ -58,6 +62,7 @@ public sealed partial class ActionBarConfiguration
         }
 
         var layouts = new List<ActionBarHud>();
+        var hudElements = new List<ActionBarHudElement>();
         var slots = new List<ActionBarSlot>();
         var files = new List<string>();
         int? activeLayout = null;
@@ -65,7 +70,7 @@ public sealed partial class ActionBarConfiguration
         string hotbar = Path.Combine(directory, "HOTBAR.DAT");
         if (File.Exists(addon))
         {
-            activeLayout = ReadLayouts(ReadPayload(addon, 0, 105), layouts);
+            activeLayout = ReadLayouts(ReadPayload(addon, 0, 105), layouts, hudElements);
             files.Add("ADDON.DAT");
         }
         if (File.Exists(hotbar))
@@ -76,7 +81,7 @@ public sealed partial class ActionBarConfiguration
         if (layouts.Count == 0 && slots.Count == 0)
             throw new InvalidDataException("所选目录没有可用于普通快捷栏的 HUD 布局或槽位。");
         string common = Path.Combine(directory, "COMMON.DAT");
-        var configuration = new ActionBarConfiguration(layouts, slots, files) { ActiveHudLayout = activeLayout };
+        var configuration = new ActionBarConfiguration(layouts, hudElements, slots, files) { ActiveHudLayout = activeLayout };
         if (File.Exists(common))
         {
             configuration.ReadCommon(common);
@@ -141,7 +146,26 @@ public sealed partial class ActionBarConfiguration
     private static int Int32(ReadOnlySpan<byte> bytes, int offset) =>
         BinaryPrimitives.ReadInt32LittleEndian(Slice(bytes, offset, 4));
 
-    private static int ReadLayouts(ReadOnlySpan<byte> bytes, List<ActionBarHud> layouts)
+    internal static (double X, double Y) Position(float x, float y, float scale, int width, int height, int measuredFrom,
+        int screenWidth, int screenHeight, double globalScale)
+    {
+        scale *= (float)globalScale;
+        return (MathF.Floor(screenWidth * x / 100f - width * scale * (measuredFrom % 3) / 2 + 0.5f),
+                MathF.Floor(screenHeight * y / 100f - height * scale * (measuredFrom / 3) / 2 + 0.5f));
+    }
+
+    public static uint HudElementNameHash(string name)
+    {
+        uint crc = uint.MaxValue;
+        foreach (char letter in name + "_a")
+        {
+            crc ^= (byte)letter;
+            for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ ((crc & 1) == 0 ? 0u : 0xedb88320u);
+        }
+        return ~crc;
+    }
+
+    private static int ReadLayouts(ReadOnlySpan<byte> bytes, List<ActionBarHud> layouts, List<ActionBarHudElement> hudElements)
     {
         if (!Slice(bytes, 0, 4).SequenceEqual("ADDN"u8))
             throw new InvalidDataException("ADDON.DAT 缺少 ADDN 数据头。");
@@ -155,14 +179,14 @@ public sealed partial class ActionBarConfiguration
             var set = Slice(bytes, offset, size);
             if (header.StartsWith("Default\0"u8))
             {
-                return ReadHudSection(set, Int32(header, 28), layouts);
+                return ReadHudSection(set, Int32(header, 28), layouts, hudElements);
             }
             offset += size;
         }
         throw new InvalidDataException("ADDON.DAT 中找不到 Default 界面设置数据集。");
     }
 
-    private static int ReadHudSection(ReadOnlySpan<byte> set, int offset, List<ActionBarHud> layouts)
+    private static int ReadHudSection(ReadOnlySpan<byte> set, int offset, List<ActionBarHud> layouts, List<ActionBarHudElement> hudElements)
     {
         var section = Slice(set, offset, set.Length - offset);
         int next = Int32(section, 0);
@@ -184,20 +208,21 @@ public sealed partial class ActionBarConfiguration
             for (int i = 0; i < entries; i++)
             {
                 var row = rows.Slice(i * 32, 32);
-                int index = Array.IndexOf(BarHashes, BinaryPrimitives.ReadUInt32LittleEndian(row));
-                if (index < 0) continue;
-                int shape = row[17];
+                uint nameHash = BinaryPrimitives.ReadUInt32LittleEndian(row);
+                int index = Array.IndexOf(BarHashes, nameHash);
                 float x = BinaryPrimitives.ReadSingleLittleEndian(row[4..]);
                 float y = BinaryPrimitives.ReadSingleLittleEndian(row[8..]);
                 float scale = BinaryPrimitives.ReadSingleLittleEndian(row[12..]);
-                if (shape < 1 || shape > ShapeColumns.Length || row[16] >= 10 || !seen.Add(index) ||
-                    !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(scale) || scale is < 0.6f or > 2f)
-                    throw new InvalidDataException($"HUD 布局 {layout} 中快捷栏 {index + 1} 的参数无效。");
-                int columns = ShapeColumns[shape - 1];
                 int width = BinaryPrimitives.ReadUInt16LittleEndian(row[20..]);
                 int height = BinaryPrimitives.ReadUInt16LittleEndian(row[22..]);
-                if (row[24] > 8 || width == 0 || height == 0)
-                    throw new InvalidDataException($"HUD 布局 {layout} 中快捷栏 {index + 1} 的锚点或尺寸无效。");
+                bool valid = nameHash != 0 && float.IsFinite(x) && float.IsFinite(y) && float.IsFinite(scale) && scale is >= 0.6f and <= 2f &&
+                    row[24] <= 8 && width > 0 && height > 0;
+                if (valid) hudElements.Add(new(layout, nameHash, x, y, scale, width, height, row[24], (row[25] & 1) != 0, row[27], row[16]));
+                if (index < 0) continue;
+                int shape = row[17];
+                if (shape < 1 || shape > ShapeColumns.Length || row[16] >= 10 || !seen.Add(index) || !valid)
+                    throw new InvalidDataException($"HUD 布局 {layout} 中快捷栏 {index + 1} 的参数无效。");
+                int columns = ShapeColumns[shape - 1];
                 layouts.Add(new(layout, index + 1, columns, 12 / columns, scale, (row[25] & 1) != 0,
                     x, y, row[16] + 1, (row[25] & 2) != 0, row[27])
                     { Width = width, Height = height, MeasuredFrom = row[24] });

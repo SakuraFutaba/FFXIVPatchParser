@@ -4,49 +4,6 @@
              xmlns:local="clr-namespace:FFXIVPatchParser.Desktop"
              Loaded="BrowserLoaded" IsVisibleChanged="BrowserVisibilityChanged">
   <UserControl.Resources>
-    <Style x:Key="ThumbnailSection" TargetType="Expander">
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Expander">
-            <DockPanel>
-              <ToggleButton DockPanel.Dock="Top" Content="{TemplateBinding Header}" FontWeight="SemiBold" MinHeight="27" Cursor="Hand"
-                            AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
-                            FocusVisualStyle="{StaticResource ControlFocusVisual}"
-                            IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-                <ToggleButton.Template>
-                  <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="SectionHeader" Background="{DynamicResource ShellBase}"
-                            CornerRadius="0,0,5,5" Padding="4,0">
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="{StaticResource DirectoryIndentWidth}"/>
-                          <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Path x:Name="Disclosure" Style="{DynamicResource TreeDisclosureIcon}"/>
-                        <ContentPresenter Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center"/>
-                      </Grid>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                      <Trigger Property="IsMouseOver" Value="True">
-                        <Setter TargetName="SectionHeader" Property="Background" Value="{DynamicResource ShellRaised}"/>
-                      </Trigger>
-                      <Trigger Property="IsChecked" Value="True">
-                        <Setter TargetName="Disclosure" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
-                        <Setter TargetName="SectionHeader" Property="CornerRadius" Value="0"/>
-                      </Trigger>
-                    </ControlTemplate.Triggers>
-                  </ControlTemplate>
-                </ToggleButton.Template>
-              </ToggleButton>
-              <ContentPresenter x:Name="SectionContent" Visibility="Collapsed"/>
-            </DockPanel>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsExpanded" Value="True"><Setter TargetName="SectionContent" Property="Visibility" Value="Visible"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
     <ItemsPanelTemplate x:Key="PathTreeItemsPanel">
       <VirtualizingStackPanel/>
     </ItemsPanelTemplate>
@@ -279,7 +236,7 @@
                 <GridSplitter x:Name="IconGallerySplitter" Grid.Row="1" Height="4" Visibility="Collapsed"
                               Style="{StaticResource WorkspaceSplitter}" ResizeDirection="Rows" Cursor="SizeNS"
                               AutomationProperties.Name="调整目录缩略图高度"/>
-                <Expander x:Name="IconGallery" Grid.Row="2" Header="目录缩略图" Style="{StaticResource ThumbnailSection}"
+                <Expander x:Name="IconGallery" Grid.Row="2" Header="目录缩略图" Style="{StaticResource WorkspaceDirectorySection}"
                           Expanded="IconGalleryExpanded" Collapsed="IconGalleryCollapsed">
                   <DockPanel Margin="4">
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,4,0,0">
@@ -411,10 +368,14 @@
         <TextBlock x:Name="GameFilterMessage" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center"
                    TextWrapping="Wrap" Margin="8" Foreground="{DynamicResource Muted}" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
       </Grid>
+      <ContentControl x:Name="GameFunctionsDirectoryHost" Visibility="Collapsed"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
       <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整游戏目录宽度"/>
       <DockPanel Grid.Column="2">
         <Button x:Name="SwitchGamePreviewButton" Style="{StaticResource PreviewToolbarButton}" DockPanel.Dock="Top" Content="查看 Hex"
                 Click="SwitchGamePreview" Margin="6,0,0,0" Visibility="Collapsed"/>
+        <Button x:Name="SwitchGameFunctionsButton" Style="{StaticResource PreviewToolbarButton}" DockPanel.Dock="Top" Content="函数列表"
+                Click="SwitchGameFunctions" Visibility="Collapsed" HorizontalAlignment="Left"/>
         <StackPanel x:Name="GameHexToolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="{StaticResource BrowserToolbarGap}">
           <Button x:Name="GameFilePrevious" Style="{StaticResource PreviousItemButton}" Click="PreviousGameBytes" ToolTip="上一页"/>
           <TextBox x:Name="GameFileOffset" Style="{StaticResource PreviewToolbarTextBox}" Width="140" FontFamily="Consolas" Margin="6,0" KeyDown="GameOffsetEntered" ToolTip="输入十六进制文件偏移后按回车"/>
@@ -432,6 +393,7 @@
           <TextBlock x:Name="GameFileEmpty" Style="{StaticResource WorkspaceEmptyNotice}" Visibility="Visible"
                      Text="{Binding Text, ElementName=GameFilePath}"/>
           <local:TexturePreview x:Name="GameImagePreview" Visibility="Collapsed"/>
+          <local:ExeFunctionResearchView x:Name="GameFunctionsView" Visibility="Collapsed"/>
           <Border x:Name="GameConfigurationPanel" Style="{StaticResource RoundedPreviewFrame}" Visibility="Collapsed"
                   ToolTip="{Binding Text, ElementName=GameFileStatus}">
             <DataGrid x:Name="GameConfigurationGrid" IsReadOnly="True" AutoGenerateColumns="False"

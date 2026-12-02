@@ -11,7 +11,7 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class UldBrowser
 {
-    private sealed record CooldownChoice(uint Id, GameActionBarRecast Recast)
+    private sealed record CooldownChoice(uint Id, GameActionBarAction Recast)
     {
         public override string ToString() => Recast.Name;
     }
@@ -22,7 +22,7 @@ public partial class UldBrowser
     private bool changingCooldownChoices;
     private (uint? Command, double Time)? restoredCooldown;
     private LocalGameSource? cooldownChoiceSource;
-    private readonly Dictionary<uint, GameActionBarRecast?> cooldownRecasts = [];
+    private readonly Dictionary<uint, GameActionBarAction?> cooldownRecasts = [];
     private readonly Dictionary<ActionBarSlotVisual, int> cooldownTextSeconds = [];
 
     private void UpdateActionBarCooldownControls()
@@ -42,8 +42,8 @@ public partial class UldBrowser
         foreach (var id in renderedActionBarSlots.Where(s => s.Command.Type == 1).Select(s => s.Command.Id).Distinct())
         {
             if (!cooldownRecasts.TryGetValue(id, out var recast))
-                cooldownRecasts[id] = recast = source!.ReadActionBarRecast(id);
-            if (recast is { DurationSeconds: > 0 }) choices.Add(new(id, recast));
+                cooldownRecasts[id] = recast = source!.ReadActionBarAction(id);
+            if (recast is { RecastSeconds: > 0 }) choices.Add(new(id, recast));
         }
         var restore = restoredCooldown;
         var desired = restore.HasValue ? restore.Value.Command : previous?.Id;
@@ -55,7 +55,7 @@ public partial class UldBrowser
             ActionBarCooldownCommand.ItemsSource = choices;
             ActionBarCooldownCommand.SelectedItem = selected;
             ActionBarCooldownEnabled.IsEnabled = selected != null;
-            ActionBarCooldownTime.Maximum = (selected?.Recast.DurationSeconds ?? 0) + 22d / 30;
+            ActionBarCooldownTime.Maximum = (selected?.Recast.RecastSeconds ?? 0) + 22d / 30;
             if (restore.HasValue || selected?.Id != previous?.Id)
             {
                 StopActionBarCooldown();
@@ -76,31 +76,41 @@ public partial class UldBrowser
         ActionBarCooldownTime.IsEnabled = ActionBarCooldownPlay.IsEnabled = enabled;
         // 滑块的 1/30 秒刻度无法用二进制精确表示，先回到整数帧，避免 3 秒仍显示剩余 3 秒。
         var time = Math.Round(ActionBarCooldownTime.Value * 30) / 30;
-        int seconds = enabled ? (int)Math.Ceiling(Math.Max(0, choice!.Recast.DurationSeconds - time)) : 0;
+        int seconds = enabled ? (int)Math.Ceiling(Math.Max(0, choice!.Recast.RecastSeconds - time)) : 0;
         ActionBarCooldownInfo.Text = enabled ? $"{time:0.00} 秒 · 剩余 {seconds} 秒" : "";
         ApplyActionBarRuntimeStates();
         foreach (var slot in renderedActionBarSlots)
         {
-            bool selected = enabled && slot.Command.Type == 1 && slot.Command.Id == choice!.Id;
-            if (!selected)
+            if (HasActionBarCombatRecast(slot))
+            {
+                cooldownTextSeconds.Remove(slot.Visual);
+                continue;
+            }
+            double duration = 0;
+            if (enabled && slot.Command.Type == 1 && cooldownRecasts.GetValueOrDefault(slot.Command.Id) is { } action)
+            {
+                if (action.Id == choice!.Id || action.UsesCooldownGroup(choice.Recast.CooldownGroup)) duration = choice.Recast.RecastSeconds;
+                if (action.UsesCooldownGroup(choice.Recast.AdditionalCooldownGroup)) duration = Math.Max(duration, choice.Recast.AdditionalRecastSeconds);
+            }
+            if (duration <= 0)
             {
                 if (cooldownTextSeconds.Remove(slot.Visual)) ApplyActionBarCooldown(slot.Visual, 0);
                 continue;
             }
-            var duration = selected ? choice!.Recast.DurationSeconds : 1;
             var completion = (uint)Math.Clamp(Math.Round((time - duration) * 30), 0, 22);
-            ApplyActionBarCooldown(slot.Visual, selected ? time * 100 / duration : 0, completion);
+            ApplyActionBarCooldown(slot.Visual, time * 100 / duration, completion);
             if (!slot.Visual.Nodes.TryGetValue(8, out var number)) continue;
-            if (selected && seconds > 0)
+            var remaining = (int)Math.Ceiling(Math.Max(0, duration - time));
+            if (remaining > 0)
             {
                 number.Canvas.Visibility = Visibility.Visible;
-                if (!cooldownTextSeconds.TryGetValue(slot.Visual, out var old) || old != seconds)
-                    SetGameText(number, seconds.ToString(), 3, 24, 0xffffffff, 0xff000000, 40, 35, 4, 7, 4);
+                if (!cooldownTextSeconds.TryGetValue(slot.Visual, out var old) || old != remaining)
+                    SetGameText(number, remaining.ToString(), 3, 24, 0xffffffff, 0xff000000, 40, 35, 4, 7, 4);
             }
             else number.Canvas.Visibility = Visibility.Hidden;
-            if (selected) cooldownTextSeconds[slot.Visual] = seconds;
-            else cooldownTextSeconds.Remove(slot.Visual);
+            cooldownTextSeconds[slot.Visual] = remaining;
         }
+        ApplyActionBarCombatOverlays();
     }
 
     private void ActionBarCooldownChanged(object sender, RoutedEventArgs e)
@@ -114,7 +124,7 @@ public partial class UldBrowser
         if (changingCooldownChoices || ActionBarCooldownTime == null) return;
         StopActionBarCooldown();
         if (ActionBarCooldownCommand.SelectedItem is CooldownChoice choice)
-            ActionBarCooldownTime.Maximum = choice.Recast.DurationSeconds + 22d / 30;
+            ActionBarCooldownTime.Maximum = choice.Recast.RecastSeconds + 22d / 30;
         ActionBarCooldownTime.Value = 0;
         ApplyActionBarCooldownPreview();
     }
@@ -158,7 +168,9 @@ public partial class UldBrowser
     private void ResetActionBarCooldown(object sender, RoutedEventArgs e)
     {
         StopActionBarCooldown();
+        ResetActionBarSimulation();
         ActionBarCooldownTime.Value = 0;
+        Render();
     }
 
     private void ExportActionBarLayout(object sender, RoutedEventArgs e)

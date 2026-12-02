@@ -2,6 +2,49 @@
                     xmlns:local="clr-namespace:FFXIVPatchParser.Desktop">
   <GridLength x:Key="DirectoryIndentWidth">16</GridLength>
   <ItemsPanelTemplate x:Key="CompactTreePanel"><VirtualizingStackPanel/></ItemsPanelTemplate>
+  <Style x:Key="WorkspaceDirectorySection" TargetType="Expander">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Expander">
+          <DockPanel>
+            <ToggleButton DockPanel.Dock="Top" Content="{TemplateBinding Header}" FontWeight="Normal" MinHeight="27" Cursor="Hand"
+                          AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
+                          FocusVisualStyle="{StaticResource ControlFocusVisual}"
+                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border x:Name="SectionHeader" Background="{DynamicResource ShellBase}"
+                          CornerRadius="0,0,5,5" Padding="4,0">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{StaticResource DirectoryIndentWidth}"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Path x:Name="Disclosure" Style="{DynamicResource TreeDisclosureIcon}"/>
+                      <ContentPresenter Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="SectionHeader" Property="Background" Value="{DynamicResource ShellRaised}"/>
+                    </Trigger>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="Disclosure" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+                      <Setter TargetName="SectionHeader" Property="CornerRadius" Value="0"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <ContentPresenter x:Name="SectionContent" Visibility="Collapsed"/>
+          </DockPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsExpanded" Value="True"><Setter TargetName="SectionContent" Property="Visibility" Value="Visible"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style x:Key="CompactTreeHeaderPosition" TargetType="Border">
     <Setter Property="Grid.Column" Value="1"/>
   </Style>

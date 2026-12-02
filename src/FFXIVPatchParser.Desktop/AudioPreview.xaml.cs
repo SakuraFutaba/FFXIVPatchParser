@@ -29,7 +29,6 @@ public partial class AudioPreview : UserControl
     private string? selectedPath;
     private string? pendingReveal;
     private bool updatingControls;
-    private bool playerConverted;
     private IReadOnlyList<string>? catalogPaths;
     private IReadOnlyDictionary<string, MusicTrackText>? catalogTitles;
     private IReadOnlyList<PathTreeNode>? preparedCatalogTree;
@@ -538,7 +537,7 @@ public partial class AudioPreview : UserControl
         else if (!KeepPlaybackAlive)
         {
             transportSync.Stop();
-            if (player is not null || conversion is not null) Status.Text = "";
+            if (player is not null || pcmPlayer is not null || conversion is not null) Status.Text = "";
             ReleasePlayer();
         }
     }
@@ -619,9 +618,9 @@ public partial class AudioPreview : UserControl
             await File.WriteAllBytesAsync(file, selected.Data);
             if (version != playbackVersion || !ReferenceEquals(audio, selected) || (!IsVisible && !KeepPlaybackAlive)) return;
             Status.Text = "正在打开音轨…";
-            if (selected.Codec == "PCM 16-bit" && selected.Loop is not null)
+            if (selected.Codec == "PCM 16-bit" && selected.Channels is 1 or 2)
                 OpenPcmPlayer(file, selected, converted: false);
-            else OpenPlayer(file, converted: false);
+            else OpenPlayer(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
         {
@@ -657,7 +656,7 @@ public partial class AudioPreview : UserControl
         UpdatePosition();
     }
 
-    private void OpenPlayer(string file, bool converted)
+    private void OpenPlayer(string file)
     {
         var media = new MediaPlayer { Volume = PlaybackVolume };
         media.MediaOpened += MediaOpened;
@@ -666,7 +665,6 @@ public partial class AudioPreview : UserControl
         temporaryFile = file;
         player = media;
         playbackEnded = false;
-        playerConverted = converted;
         media.Open(new Uri(file, UriKind.Absolute));
         if (!ReferenceEquals(media, player)) return;
         ResumePlayback();
@@ -676,7 +674,7 @@ public partial class AudioPreview : UserControl
     private void MediaOpened(object? sender, EventArgs e)
     {
         if (!ReferenceEquals(sender, player)) return;
-        Status.Text = playerConverted ? "正在播放 FFmpeg 转码预览" : "";
+        Status.Text = "";
         if (player!.NaturalDuration.HasTimeSpan && player.NaturalDuration.TimeSpan > TimeSpan.Zero)
         {
             PositionSlider.Maximum = player.NaturalDuration.TimeSpan.TotalSeconds;
@@ -688,9 +686,8 @@ public partial class AudioPreview : UserControl
     private async void MediaFailed(object? sender, ExceptionEventArgs e)
     {
         if (!ReferenceEquals(sender, player)) return;
-        var wasConverted = playerConverted;
         ReleasePlayer();
-        if (!wasConverted && (IsVisible || KeepPlaybackAlive) && audio is { } selected && FindFfmpeg() is { } executable)
+        if ((IsVisible || KeepPlaybackAlive) && audio is { } selected && FindFfmpeg() is { } executable)
             await PlayConvertedAsync(executable, selected);
         else ShowPlaybackFailure(e.ErrorException.Message);
     }
@@ -717,8 +714,7 @@ public partial class AudioPreview : UserControl
             await ConvertToWaveAsync(executable, input, output, current.Token);
             if (!current.IsCancellationRequested && ReferenceEquals(audio, selected) && (IsVisible || KeepPlaybackAlive))
             {
-                if (selected.Codec == "HCA" || selected.Loop is not null) OpenPcmPlayer(output, selected, converted: true);
-                else OpenPlayer(output, converted: true);
+                OpenPcmPlayer(output, selected, converted: true);
             }
         }
         catch (OperationCanceledException) when (current.IsCancellationRequested) { }
@@ -818,11 +814,10 @@ public partial class AudioPreview : UserControl
         if (playbackEnded && temporaryFile is { } file)
         {
             // 自然结束后的解码器可能停在 EOF；重新打开同一缓存，保留暂停时的寻址行为。
-            var converted = playerConverted;
             var previous = player;
             player = null;
             previous?.Close();
-            OpenPlayer(file, converted);
+            OpenPlayer(file);
             return;
         }
         if (player is null) return;

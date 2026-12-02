@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -16,6 +17,9 @@ public partial class MainWindow
     private Grid? directoryLayout;
     private ColumnDefinition? directoryColumn;
     private ColumnDefinition? directoryGutter;
+    private GridSplitter? directorySplitter;
+    private bool directorySplitterFocusable;
+    private GridLength? directoryDragStartWidth;
     private double directoryWidth = 288;
     private bool directoryCollapsed;
     private bool workspaceRefreshPending;
@@ -23,7 +27,8 @@ public partial class MainWindow
 
     private RadioButton WorkspaceCategory => activeNavigation switch
     {
-        var page when page == LocalFilesNav => LocalGameFilesTab.IsChecked == true ? LocalGameFilesTab : LocalAssetFilesTab,
+        var page when page == LocalFilesNav => LocalFunctionsTab.IsChecked == true ? LocalFunctionsTab :
+            LocalGameFilesTab.IsChecked == true ? LocalGameFilesTab : LocalAssetFilesTab,
         var page when page == PatchNav => PatchAssetsTab.IsChecked == true ? PatchAssetsTab : PatchGameFilesTab,
         var page when page == SqPackNav => ResearchTablePageTab.IsChecked == true ? ResearchTablePageTab : NativeTablePageTab,
         var page when page == LocalImagesNav => UldPageTab.IsChecked == true ? UldPageTab : IconPageTab.IsChecked == true ? IconPageTab : TexturePageTab,
@@ -52,7 +57,7 @@ public partial class MainWindow
         PatchAssets.EditorTabsChanged += QueueWorkspaceRefresh;
         foreach (var preview in new FrameworkElement[] { SqPackView.FileTexturePreview, SqPackView.FileModelPreview,
                      SqPackView.FileAudioPreview, SqPackView.FileMapPreview, SqPackView.TablesPanel, SqPackView.GameImagePreview,
-                     SqPackView.GameHexToolbar, SqPackView.FileHexNavigation })
+                     SqPackView.GameHexToolbar, SqPackView.SwitchGameFunctionsButton, SqPackView.FileHexNavigation })
             preview.IsVisibleChanged += (_, _) => QueueWorkspaceRefresh();
         foreach (var preview in new[] { SqPackView.LocalModelsPanel, SqPackView.FileModelPreview, SqPackView.PatchModelPreview })
         {
@@ -145,8 +150,9 @@ public partial class MainWindow
         if (activeNavigation == DiffNav) return (SheetsList, [DiffActions]);
         if (activeNavigation == LocalFilesNav)
         {
-            if (LocalGameFilesTab.IsChecked == true)
-                return (Part(view, "GameDirectoryPane") ?? view.GameFileTree, [view.SwitchGamePreviewButton, VisiblePart(view.GameImagePreview, "Actions"),
+            if (LocalGameFilesTab.IsChecked == true || LocalFunctionsTab.IsChecked == true)
+                return (LocalFunctionsTab.IsChecked == true ? view.GameFunctionsDirectoryHost : view.GameDirectoryPane,
+                    [view.SwitchGamePreviewButton, view.SwitchGameFunctionsButton, VisiblePart(view.GameImagePreview, "Actions"),
                     view.GameHexToolbar.Visibility == Visibility.Visible ? view.GameHexToolbar : null]);
             return (view.FileTree, [view.FileWorkspaceActions,
                 VisiblePart(view.FileTexturePreview, "Actions"), VisiblePart(view.FileModelPreview, "ResetButton"),
@@ -202,9 +208,12 @@ public partial class MainWindow
 
     private void UseWorkspaceDirectory(FrameworkElement? pane)
     {
+        WorkspaceSplitterHandle.CancelDrag();
         directoryLayout = null;
         directoryColumn = null;
         directoryGutter = null;
+        if (directorySplitter != null) directorySplitter.Focusable = directorySplitterFocusable;
+        directorySplitter = null;
         for (var parent = pane?.Parent as FrameworkElement; parent != null; parent = parent.Parent as FrameworkElement)
         {
             if (parent is not Grid grid || grid.ColumnDefinitions.Count < 3 ||
@@ -216,6 +225,9 @@ public partial class MainWindow
             directoryColumn.MaxWidth = DirectoryMaxWidth;
             directoryColumn.Width = new GridLength(directoryWidth);
             directoryGutter = grid.ColumnDefinitions[1];
+            directorySplitter = splitter;
+            directorySplitterFocusable = splitter.Focusable;
+            splitter.Focusable = false;
             splitter.Width = SplitterWidth;
             splitter.HorizontalAlignment = HorizontalAlignment.Left;
             break;
@@ -227,6 +239,47 @@ public partial class MainWindow
         if (directoryColumn?.Width is { IsAbsolute: true, Value: > 0 } width)
             directoryWidth = Math.Clamp(width.Value, DirectoryMinWidth, DirectoryMaxWidth);
         DirectoryHeaderColumn.Width = new GridLength(directoryCollapsed ? 0 : directoryPane == null ? 240 : directoryWidth + SplitterWidth);
+    }
+
+    // 可见的拖动区属于整个工作区，各页内的 GridSplitter 负责计算实际列宽。
+    private void WorkspaceSplitterDragStarted(object sender, DragStartedEventArgs e)
+    {
+        directoryDragStartWidth = directoryColumn?.Width;
+        directorySplitter?.RaiseEvent(new DragStartedEventArgs(e.HorizontalOffset, e.VerticalOffset)
+        { RoutedEvent = Thumb.DragStartedEvent });
+    }
+
+    private void WorkspaceSplitterDragDelta(object sender, DragDeltaEventArgs e)
+    {
+        directorySplitter?.RaiseEvent(new DragDeltaEventArgs(e.HorizontalChange, e.VerticalChange)
+        { RoutedEvent = Thumb.DragDeltaEvent });
+        UpdateWorkspaceEdge();
+    }
+
+    private void WorkspaceSplitterDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        directorySplitter?.RaiseEvent(new DragCompletedEventArgs(e.HorizontalChange, e.VerticalChange, e.Canceled)
+        { RoutedEvent = Thumb.DragCompletedEvent });
+        if (e.Canceled && directoryDragStartWidth is { } initial && directoryColumn != null)
+            directoryColumn.Width = initial;
+        directoryDragStartWidth = null;
+        UpdateWorkspaceEdge();
+    }
+
+    private void WorkspaceSplitterKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && WorkspaceSplitterHandle.IsDragging)
+        {
+            WorkspaceSplitterHandle.CancelDrag();
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Left or Key.Right && directorySplitter is { } target)
+        {
+            target.RaiseEvent(new KeyEventArgs(e.KeyboardDevice, e.InputSource, e.Timestamp, e.Key)
+            { RoutedEvent = Keyboard.KeyDownEvent });
+            UpdateWorkspaceEdge();
+            e.Handled = true;
+        }
     }
 
     internal void ToggleWorkspaceDirectory(RadioButton page)
@@ -264,6 +317,7 @@ public partial class MainWindow
         DirectoryBar.Visibility = directoryCollapsed ? Visibility.Collapsed : Visibility.Visible;
         DirectoryModes.Visibility = !directoryCollapsed && hasModes ? Visibility.Visible : Visibility.Collapsed;
         NavigationDivider.Visibility = !directoryCollapsed && directoryPane != null ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceSplitterHandle.Visibility = !directoryCollapsed && directorySplitter != null ? Visibility.Visible : Visibility.Collapsed;
         ApplyDirectoryModeSpacing(directoryPane, directoryLayout, hasModes, DirectoryModes.Margin.Top);
     }
 

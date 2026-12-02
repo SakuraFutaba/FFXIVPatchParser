@@ -4,14 +4,19 @@ using System.Windows.Threading;
 
 namespace FFXIVPatchParser.Desktop;
 
-// 预先把循环两端的 PCM 写进同一输出队列，避免到达循环点时重开媒体。
+// 由独立线程接收音频设备的缓冲归还通知，界面加载时仍能连续提交 PCM。
 internal sealed class PcmLoopPlayer : IDisposable
 {
+    private const uint CallbackEvent = 0x50000;
     private const uint Done = 1;
     private const uint Samples = 2;
+    private const int BufferCount = 8;
+    private const int BufferMilliseconds = 150;
     private static readonly int HeaderSize = Marshal.SizeOf<WaveHeader>();
+    private readonly object state = new();
+    private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private readonly FileStream stream;
-    private readonly DispatcherTimer refill = new() { Interval = TimeSpan.FromMilliseconds(25) };
+    private readonly AutoResetEvent refill;
     private readonly List<Buffer> buffers = [];
     private readonly long dataOffset;
     private readonly int block;
@@ -23,7 +28,11 @@ internal sealed class PcmLoopPlayer : IDisposable
     private long origin;
     private uint lastPosition;
     private long positionWrap;
+    private Thread? worker;
+    private int revision;
+    private bool disposed;
     private bool playing;
+    private bool restartOutput;
     private bool repeating;
     private readonly long frames;
 
@@ -35,6 +44,7 @@ internal sealed class PcmLoopPlayer : IDisposable
     public PcmLoopPlayer(string path, AudioLoop? boundaries, uint originalRate)
     {
         stream = File.OpenRead(path);
+        refill = new AutoResetEvent(false);
         try
         {
             using var reader = new BinaryReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
@@ -79,28 +89,35 @@ internal sealed class PcmLoopPlayer : IDisposable
                     RecordedLoop = (first / (double)rate, last / (double)rate);
                 }
             }
-            Check(waveOutOpen(out var handle, uint.MaxValue, ref format, 0, 0, 0));
+            Check(waveOutOpen(out var handle, uint.MaxValue, ref format, refill.SafeWaitHandle.DangerousGetHandle(), 0, CallbackEvent));
             output = handle;
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < BufferCount; i++)
             {
-                var buffer = new Buffer(Math.Max(1, rate / 10) * block);
+                var buffer = new Buffer(Math.Max(1, rate * BufferMilliseconds / 1000) * block);
                 buffers.Add(buffer);
                 Check(waveOutPrepareHeader(output, buffer.Header, HeaderSize));
                 buffer.Prepared = true;
             }
-            refill.Tick += (_, _) =>
+            var playbackThread = new Thread(Refill)
             {
-                try { FillQueue(); }
-                catch (Exception ex) when (ex is IOException or InvalidOperationException) { Failed?.Invoke(ex); }
+                IsBackground = true,
+                Name = "SqPack PCM playback",
+                Priority = ThreadPriority.AboveNormal
             };
+            playbackThread.Start();
+            worker = playbackThread;
         }
         catch { Dispose(); throw; }
     }
 
-    public double Position => (double)CurrentFrame() / rate;
+    public double Position
+    {
+        get { lock (state) return (double)CurrentFrame() / rate; }
+    }
 
     private long CurrentFrame()
     {
+        if (disposed) return origin;
         var time = new WaveTime { Type = Samples };
         if (waveOutGetPosition(output, ref time, 12) != 0) return origin;
         if (time.Value < lastPosition && lastPosition - time.Value > int.MaxValue) positionWrap += 1L << 32;
@@ -115,46 +132,122 @@ internal sealed class PcmLoopPlayer : IDisposable
     public void SetVolume(double volume)
     {
         var value = (uint)Math.Round(Math.Clamp(volume, 0, 1) * ushort.MaxValue);
-        waveOutSetVolume(output, value | (value << 16));
+        lock (state)
+        {
+            if (!disposed) waveOutSetVolume(output, value | (value << 16));
+        }
     }
 
     public void SetLoop(bool enabled)
     {
-        if (repeating == enabled) return;
-        var position = CurrentFrame();
-        repeating = enabled;
-        MoveTo(position);
+        lock (state)
+        {
+            if (disposed || repeating == enabled) return;
+            var position = CurrentFrame();
+            repeating = enabled;
+            MoveTo(position);
+        }
     }
 
-    public void Seek(double seconds) => MoveTo((long)(Math.Clamp(seconds, 0, Duration) * rate));
+    public void Seek(double seconds)
+    {
+        lock (state)
+        {
+            if (!disposed) MoveTo((long)(Math.Clamp(seconds, 0, Duration) * rate));
+        }
+    }
 
     private void MoveTo(long frame)
     {
         Check(waveOutReset(output));
+        revision++;
         foreach (var buffer in buffers) buffer.Queued = false;
         next = 0;
         lastPosition = 0;
         positionWrap = 0;
         origin = cursor = repeating && frame >= loop.EndSample ? loop.StartSample : frame;
-        if (playing) FillQueue();
+        if (playing)
+        {
+            restartOutput = true;
+            refill.Set();
+        }
     }
 
     public void Play()
     {
-        Check(waveOutRestart(output));
-        playing = true;
-        refill.Start();
-        FillQueue();
+        lock (state)
+        {
+            if (disposed || playing) return;
+            revision++;
+            playing = restartOutput = true;
+            refill.Set();
+        }
     }
 
     public void Pause()
     {
-        playing = false;
-        refill.Stop();
-        Check(waveOutPause(output));
+        lock (state)
+        {
+            if (disposed) return;
+            Check(waveOutPause(output));
+            revision++;
+            playing = restartOutput = false;
+        }
     }
 
-    private void FillQueue()
+    private void Refill()
+    {
+        uint task = 0;
+        var scheduling = AvSetMmThreadCharacteristics("Audio", ref task);
+        try
+        {
+            while (true)
+            {
+                refill.WaitOne();
+                lock (state)
+                {
+                    if (disposed) return;
+                    if (!playing) continue;
+                    try
+                    {
+                        // 首次播放和定位后先预填队列。前奏和循环两端使用同一个输出设备。
+                        if (restartOutput) Check(waveOutPause(output));
+                        if (FillQueue())
+                        {
+                            playing = restartOutput = false;
+                            Post(() => Ended?.Invoke());
+                        }
+                        else if (restartOutput)
+                        {
+                            Check(waveOutRestart(output));
+                            restartOutput = false;
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or InvalidOperationException)
+                    {
+                        playing = restartOutput = false;
+                        Post(() => Failed?.Invoke(ex));
+                    }
+                }
+            }
+        }
+        finally { if (scheduling != 0) AvRevertMmThreadCharacteristics(scheduling); }
+    }
+
+    private void Post(Action callback)
+    {
+        var postedRevision = revision;
+        _ = dispatcher.InvokeAsync(() =>
+        {
+            lock (state)
+            {
+                if (disposed || postedRevision != revision) return;
+            }
+            callback();
+        }, DispatcherPriority.Background);
+    }
+
+    private bool FillQueue()
     {
         var end = repeating ? loop.EndSample : frames;
         for (var i = 0; i < buffers.Count; i++)
@@ -172,7 +265,8 @@ internal sealed class PcmLoopPlayer : IDisposable
                     cursor = loop.StartSample;
                 }
                 var read = (int)Math.Min(buffer.Data.Length - filled, (end - cursor) * block);
-                stream.Position = dataOffset + cursor * block;
+                var position = dataOffset + cursor * block;
+                if (stream.Position != position) stream.Position = position;
                 stream.ReadExactly(buffer.Data.AsSpan(filled, read));
                 cursor += read / block;
                 filled += read;
@@ -184,17 +278,19 @@ internal sealed class PcmLoopPlayer : IDisposable
             buffer.Queued = true;
             next = (next + 1) % buffers.Count;
         }
-        if (!repeating && cursor == frames && buffers.All(buffer =>
-                !buffer.Queued || (Marshal.PtrToStructure<WaveHeader>(buffer.Header).Flags & Done) != 0))
-        {
-            Pause();
-            Ended?.Invoke();
-        }
+        return !repeating && cursor == frames && buffers.All(buffer =>
+            !buffer.Queued || (Marshal.PtrToStructure<WaveHeader>(buffer.Header).Flags & Done) != 0);
     }
 
     public void Dispose()
     {
-        refill.Stop();
+        lock (state)
+        {
+            if (disposed) return;
+            disposed = true;
+            refill.Set();
+        }
+        worker?.Join();
         if (output != 0)
         {
             waveOutReset(output);
@@ -206,6 +302,7 @@ internal sealed class PcmLoopPlayer : IDisposable
         foreach (var buffer in buffers) buffer.Dispose();
         buffers.Clear();
         stream.Dispose();
+        refill.Dispose();
     }
 
     private static void Check(uint result)
@@ -261,4 +358,7 @@ internal sealed class PcmLoopPlayer : IDisposable
     [DllImport("winmm.dll")] private static extern uint waveOutClose(nint handle);
     [DllImport("winmm.dll")] private static extern uint waveOutGetPosition(nint handle, ref WaveTime position, int size);
     [DllImport("winmm.dll")] private static extern uint waveOutSetVolume(nint handle, uint volume);
+    [DllImport("avrt.dll", EntryPoint = "AvSetMmThreadCharacteristicsW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern nint AvSetMmThreadCharacteristics(string task, ref uint taskIndex);
+    [DllImport("avrt.dll")] private static extern bool AvRevertMmThreadCharacteristics(nint handle);
 }

@@ -3,6 +3,8 @@
   "schemaHash": "BE4FB65F7AED9FF215BDC532234EF76693842ACD0251DE9CC0EB3EB22537FC14",
   "defaultColumn": "Name",
   "definitions": [
-    { "index": 0, "name": "Name" }
+    { "index": 0, "name": "Name" },
+    { "index": 23, "name": "ReplaceAction", "converter": { "type": "link", "target": "ReplaceAction" } },
+    { "index": 24, "name": "ReplaceActionPvP", "converter": { "type": "link", "target": "ReplaceAction" } }
   ]
 }

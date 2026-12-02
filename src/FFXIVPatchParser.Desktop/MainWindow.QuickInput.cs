@@ -118,10 +118,15 @@ public partial class MainWindow
         if (activeNavigation == PatchImagesNav) return Tree(view.PatchImagesList, "变化图片", view.PatchImageSearch);
         if (activeNavigation == PatchAudioNav) return Tree(view.PatchAudioList, "变化音频", view.PatchAudioSearch);
         if (activeNavigation == LocalFilesNav)
+        {
+            if (LocalFunctionsTab.IsChecked == true)
+                return new(view.GameFunctionsDirectoryHost, "函数", view.GameFunctionsView.DirectoryFilter,
+                    view.GameFunctionsView.QuickFunctions);
             return LocalGameFilesTab.IsChecked == true
                 ? new(view.GameDirectoryPane, "游戏文件", view.GameDirectorySearch, view.QuickGameFiles,
                     System.IO.Path.HasExtension, view.OpenGameFilePathAsync)
                 : new(view.FileTree, "SqPack 文件", view.FileTree.FileSearch, view.FileTree.QuickFiles);
+        }
         if (activeNavigation == SqPackNav)
             return ResearchTablePageTab.IsChecked == true
                 ? new(view.ResearchTablesPanel, "研究表", view.ResearchTablesPanel.RowSearch, view.ResearchTablesPanel.QuickTables)

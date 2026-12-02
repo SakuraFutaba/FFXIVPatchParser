@@ -47,8 +47,36 @@
       }
     },
     {
+      "index": 10,
+      "name": "ClassJob",
+      "converter": { "type": "link", "target": "ClassJob" }
+    },
+    { "index": 12, "name": "ClassJobLevel" },
+    { "index": 15, "name": "Range" },
+    { "index": 29, "name": "EffectRange" },
+    {
+      "index": 32,
+      "name": "ClassJobCategory",
+      "converter": { "type": "link", "target": "ClassJobCategory" }
+    },
+    {
+      "index": 36,
+      "name": "ActionCombo",
+      "converter": { "type": "link", "target": "Action" }
+    },
+    { "index": 37, "name": "PreservesCombo" },
+    { "index": 38, "name": "Cast100ms" },
+    {
       "index": 40,
       "name": "Recast100ms"
+    },
+    { "index": 41, "name": "CooldownGroup" },
+    { "index": 42, "name": "AdditionalCooldownGroup" },
+    { "index": 43, "name": "MaxCharges" },
+    {
+      "index": 46,
+      "name": "ActionProcStatus",
+      "converter": { "type": "link", "target": "ActionProcStatus" }
     }
   ]
 }

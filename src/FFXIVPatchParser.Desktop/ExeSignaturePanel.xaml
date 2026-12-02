@@ -1,0 +1,53 @@
+<UserControl x:Class="FFXIVPatchParser.Desktop.ExeSignaturePanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid x:Name="SignatureLayout">
+    <Grid x:Name="SignatureDirectory">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <DockPanel Margin="4,4,4,4" LastChildFill="True">
+        <ComboBox x:Name="CategoryFilter" DockPanel.Dock="Right" DisplayMemberPath="Label" Width="99" Margin="4,0,0,0"
+                  AutomationProperties.Name="签名结果类型" SelectionChanged="CategoryChanged"/>
+        <TextBox x:Name="SignatureFilter" Style="{StaticResource SearchTextBox}" Tag="筛选签名…"
+                 AutomationProperties.Name="筛选签名结果" TextChanged="FilterChanged"/>
+      </DockPanel>
+      <Grid Grid.Row="1">
+        <ListBox x:Name="SignatureRows" Style="{StaticResource WorkspaceDirectoryList}"
+                 ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="客户端签名扫描结果"
+                 SelectionChanged="SelectionChanged" PreviewMouseLeftButtonDown="SelectedSignatureClicked"
+                 MouseDoubleClick="OpenRow" KeyDown="OpenRowKeyDown">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <DockPanel LastChildFill="True">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding DirectoryState}" Foreground="{DynamicResource Muted}"
+                           Margin="4,0,0,0"/>
+                <TextBlock Text="{Binding Result.Name}" ToolTip="{Binding Result.Name}" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="EmptyResult" Style="{StaticResource WorkspaceEmptyNotice}" IsHitTestVisible="False"/>
+      </Grid>
+    </Grid>
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <StackPanel Margin="8,8,8,4">
+        <TextBlock x:Name="SignatureTitle" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SignatureState" Foreground="{DynamicResource Muted}" Margin="0,2,0,0"/>
+      </StackPanel>
+      <WrapPanel Grid.Row="1" Margin="8,0,8,4">
+        <Button x:Name="OpenTargetButton" Style="{StaticResource PreviewToolbarButton}" Content="打开目标"
+                IsEnabled="False" Click="OpenTarget" Margin="0,0,4,0"/>
+        <Button x:Name="OpenMatchButton" Style="{StaticResource PreviewToolbarButton}" Content="查看匹配字节"
+                IsEnabled="False" Click="OpenMatch" Margin="0"/>
+      </WrapPanel>
+      <TextBox x:Name="SignatureEvidence" Grid.Row="2" IsReadOnly="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+               BorderThickness="0,1,0,0" Padding="8,6" VerticalScrollBarVisibility="Auto"
+               AutomationProperties.Name="所选符号的签名和定位证据"/>
+    </Grid>
+  </Grid>
+</UserControl>

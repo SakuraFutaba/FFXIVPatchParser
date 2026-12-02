@@ -1,0 +1,2449 @@
+{
+  "build": "2026.11.03.0000.0000",
+  "sha256": "52042B60631CF2C48851B3AAEE36E9EC4FEDD6D7F2C68F0E9A8C3BEFB0AF9F98",
+  "gameIdParameters": [
+    {"rva":8599872, "name":"ReadAction", "kind":"Action", "argument":1, "evidence":"0x83394B 将 ECX 作为行号交给表 4 的读取器。GetAdjustedCastTime 用返回行的 +0x14 读咏唱时间，GetMaxCharges 用 +0x30 读充能层数。"},
+    {"rva":9352896, "name":"GetAdjustedActionId", "kind":"Action", "argument":2, "evidence":"替换入口保留 EDX 的源技能 ID，未命中职业分支时沿 ReplaceAction 映射查询此 ID。"},
+    {"rva":9383792, "name":"GetMaxCharges", "kind":"Action", "argument":1, "evidence":"0x8F2F8B 用传入的 ECX 直接读取 Action 行，读取该行 +0x30 的最大充能。"},
+    {"rva":9067664, "name":"StatusManager.HasStatus", "kind":"Status", "argument":2, "evidence":"0x8A5CA4 将状态槽首个 UInt16 与 EDX 比较，R8 另用于筛选来源。替换技能分支以此查询状态 2124。"},
+    {"rva":9082352, "name":"HasCharacterStatus", "kind":"Status", "argument":2, "evidence":"0x8A95FD 保存 EDX，随后在角色的 60 个状态槽中逐个比较状态 ID。咏唱修正用此调用查询状态 165、1249。"},
+    {"rva":12470064, "name":"HasReplacementStatus", "kind":"Status", "argument":2, "evidence":"0xBE4744 用 EDX 查询缓存键。舞步替换在此分别查询状态 2698 与 3868。"},
+    {"rva":8604160, "name":"ReadTrait", "kind":"Trait", "argument":1, "evidence":"0x834A0B 将 ECX 作为表 0x62 的行号，特性检查 0xBE649A 从这里获取 Trait 行。"},
+    {"rva":12477552, "name":"CheckTraitRequirements", "kind":"Trait", "argument":2, "evidence":"0xBE6498 将 EDX 交给 Trait 行读取器。最大充能与复唱修正沿此路径分别查询特性 625 与 644。"},
+    {"rva":12469744, "name":"HasReplacementTrait", "kind":"Trait", "argument":2, "evidence":"0xBE45FD 保存 EDX 以查询特性缓存，0xBE4660 按键重新核对特性。黑魔通晓上限分别查询特性 615 与 297。"}
+  ],
+  "signatureCorrections": [
+    {
+      "name": "FFXIV.Component.GUI.AtkComponentDropDownList.VirtualTable",
+      "pattern": "E8 ?? ?? ?? ?? 4C 8B F0 48 85 C0 0F 84 ?? ?? ?? ?? 49 8B 4D 08",
+      "originalOffsets": [1, 1514],
+      "appliedOffsets": [1, 1508],
+      "targetRva": 35117544,
+      "evidence": "国服组件工厂 0x66B920 的 case 10 分配 0xE0 字节；0x66BF01 的 LEA 引用虚表，0x66BF90 将它写入对象首槽，随后设置 +0xDA 的 ShowPreview。原偏移 1514 落在下一条 MOV 内，已核实位移字段偏移为 1508。"
+    }
+  ],
+  "functions": [
+    {
+      "name": "GetAdjustedActionId",
+      "title": "查询当前技能 ID",
+      "category": "技能替换",
+      "rva": 9352896,
+      "endRva": 9354061,
+      "evidence": "成员调用点 0x7D69DF 指向入口。默认分支把映射对象 0x2ADFCD0 和输入 ID 交给 0xBE79D0。",
+      "pseudocode": [
+        {
+          "rva": 9352913,
+          "text": "按输入技能 ID 分派入口内的例外。"
+        },
+        {
+          "rva": 9353078,
+          "text": "若角色持有状态 2124，则在此例外路径返回技能 19238。"
+        },
+        {
+          "rva": 9353251,
+          "text": "另有尾调用处理专用替换，具体回调条件待核对。"
+        },
+        {
+          "rva": 9354040,
+          "text": "默认返回 查询替换映射(输入技能 ID)。"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9353078,
+          "kind": "Status",
+          "id": 2124,
+          "evidence": "EDX 传入状态 2124，0x8A5C90 查询成功后进入返回技能 19238 的分支。"
+        },
+        {
+          "rva": 9353095,
+          "kind": "Action",
+          "id": 19238,
+          "evidence": "状态 2124 命中时，ECX 取 19238，随后复制到 EAX 作为替换技能 ID 返回。"
+        }
+      ],
+      "verifiedCallerRvas": [
+        8219103
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9352896,
+          "text": "uint32_t GetAdjustedActionId(void* manager, uint32_t actionId) {"
+        },
+        {
+          "rva": 9352913,
+          "text": "    switch (actionId) {"
+        },
+        {
+          "rva": 9352952,
+          "text": "    case 0x110:"
+        },
+        {
+          "rva": 9352973,
+          "text": "    case 0xFE9:"
+        },
+        {
+          "rva": 9353271,
+          "text": "        return sub_1A317F0(/* 尾调用参数待核对 */ ...);"
+        },
+        {
+          "rva": 9352964,
+          "text": "    case 0x111:"
+        },
+        {
+          "rva": 9352985,
+          "text": "    case 0xFF7:"
+        },
+        {
+          "rva": 9353251,
+          "text": "        return sub_1A31830(/* 尾调用参数待核对 */ ...);"
+        },
+        {
+          "rva": 9352994,
+          "text": "    case 0x4792:"
+        },
+        {
+          "rva": 9353006,
+          "text": "        if (!localPlayer)"
+        },
+        {
+          "rva": 9353018,
+          "text": "            return 0x4792;"
+        },
+        {
+          "rva": 9353078,
+          "text": "        if (HasManagerStatus(localPlayer, 2124))"
+        },
+        {
+          "rva": 9353095,
+          "text": "            return 19238;"
+        },
+        {
+          "rva": 9353150,
+          "text": "        if (HasManagerStatus(localPlayer, 2125))"
+        },
+        {
+          "rva": 9353167,
+          "text": "            return 19239;"
+        },
+        {
+          "rva": 9353190,
+          "text": "        return HasStatus(localPlayer, 2126) ? 19240 : 0x4792;"
+        },
+        {
+          "rva": 0,
+          "text": "    default:"
+        },
+        {
+          "rva": 9354007,
+          "text": "        // 还有经跳表和专用函数处理的例外，分派条件待核对。"
+        },
+        {
+          "rva": 9354040,
+          "text": "        return LookupReplacementAction(global_2ADFCD0, actionId);"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "LookupReplacementAction",
+      "title": "按源技能查替换映射",
+      "category": "技能替换",
+      "rva": 12483024,
+      "endRva": 12483089,
+      "evidence": "研究命名。入口从 0x8EBB38 的直接调用确定。它是无独立展开记录的叶函数，两个返回出口分别位于 0xBE7A0D 和 0xBE7A10。",
+      "pseudocode": [
+        {
+          "rva": 12483040,
+          "text": "在有序树中定位第一个键值不小于源技能 ID 的候选。"
+        },
+        {
+          "rva": 12483063,
+          "text": "若候选为哨兵或键值不相等，转到返回原 ID 的分支。"
+        },
+        {
+          "rva": 12483081,
+          "text": "命中时返回候选节点 +0x20 保存的替换 ID。"
+        },
+        {
+          "rva": 12483086,
+          "text": "未命中时返回输入技能 ID。"
+        }
+      ],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        9354040
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 12483024,
+          "text": "int LookupReplacementAction(const ReplacementTree& tree, int actionId) {"
+        },
+        {
+          "rva": 12483024,
+          "text": "    auto* head = tree.head;"
+        },
+        {
+          "rva": 12483027,
+          "text": "    auto* candidate = head;"
+        },
+        {
+          "rva": 12483030,
+          "text": "    auto* node = head->parent;"
+        },
+        {
+          "rva": 12483034,
+          "text": "    while (!node->isNil) {"
+        },
+        {
+          "rva": 12483040,
+          "text": "        if (node->key >= actionId) {"
+        },
+        {
+          "rva": 12483051,
+          "text": "            candidate = node;"
+        },
+        {
+          "rva": 12483054,
+          "text": "            node = node->left;"
+        },
+        {
+          "rva": 0,
+          "text": "        } else {"
+        },
+        {
+          "rva": 12483045,
+          "text": "            node = node->right;"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 12483063,
+          "text": "    if (candidate->isNil || actionId < candidate->key || candidate == head)"
+        },
+        {
+          "rva": 12483086,
+          "text": "        return actionId;"
+        },
+        {
+          "rva": 12483081,
+          "text": "    return candidate->replacementId;  // 节点 +0x20"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "LoadJobReplacementRules",
+      "title": "按职业载入替换规则",
+      "category": "技能替换",
+      "rva": 12480928,
+      "endRva": 12481424,
+      "evidence": "研究命名。两个字段与 ClassJob 第 23、24 列相符。组 ID 和子行号传入 ReplaceAction 读取器 0x833C00。",
+      "pseudocode": [
+        {
+          "rva": 12480966,
+          "text": "按职业 ID 读取 ClassJob。"
+        },
+        {
+          "rva": 12480997,
+          "text": "普通模式取 +0x24 的组号，PvP 取 +0x28。组号为零则结束。"
+        },
+        {
+          "rva": 12481079,
+          "text": "从子行 0 起按组号读取 ReplaceAction，缺少子行则结束。"
+        },
+        {
+          "rva": 12481145,
+          "text": "依据子行标志和角色设置选择条件集合，标志的完整含义待核对。"
+        },
+        {
+          "rva": 12481333,
+          "text": "把源技能和条件交给 0xBE73A0，继续处理下一子行。"
+        }
+      ],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        9388335,
+        9389311
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 12480928,
+          "text": "void LoadJobReplacementRules(void* rules, uint32_t jobId) {"
+        },
+        {
+          "rva": 12480959,
+          "text": "    sub_C69E40();  // 前置调用的用途待核对"
+        },
+        {
+          "rva": 12480966,
+          "text": "    const auto* job = ReadClassJob(jobId);"
+        },
+        {
+          "rva": 12480974,
+          "text": "    if (!job)"
+        },
+        {
+          "rva": 12481417,
+          "text": "        return;"
+        },
+        {
+          "rva": 12480988,
+          "text": "    const bool pvp = IsPvPMode();"
+        },
+        {
+          "rva": 12480997,
+          "text": "    const int groupId = pvp ? job->ReplaceGroupPvP : job->ReplaceGroup;  // +0x28 / +0x24"
+        },
+        {
+          "rva": 12481007,
+          "text": "    if (groupId == 0)"
+        },
+        {
+          "rva": 0,
+          "text": "        return;"
+        },
+        {
+          "rva": 12481044,
+          "text": "    auto* runtime = sub_D2D40(global_2909910);"
+        },
+        {
+          "rva": 12481060,
+          "text": "    for (uint32_t subRowId = 0; subRowId < 255; ++subRowId) {"
+        },
+        {
+          "rva": 12481079,
+          "text": "        const auto* row = ReadReplaceAction(groupId, subRowId);  // sub_833C00"
+        },
+        {
+          "rva": 12481087,
+          "text": "        if (!row)"
+        },
+        {
+          "rva": 12481090,
+          "text": "            break;"
+        },
+        {
+          "rva": 12481110,
+          "text": "        auto* context = CallVirtual_210(runtime);"
+        },
+        {
+          "rva": 12481121,
+          "text": "        const auto* config = sub_8124A0(context, row->SourceAction);"
+        },
+        {
+          "rva": 12481103,
+          "text": "        uint8_t mode = 1;"
+        },
+        {
+          "rva": 12481106,
+          "text": "        uint16_t option = 0;"
+        },
+        {
+          "rva": 12481126,
+          "text": "        if (config) {"
+        },
+        {
+          "rva": 12481135,
+          "text": "            mode = ReadU8(config, 0x01);"
+        },
+        {
+          "rva": 12481131,
+          "text": "            if (ReadU8(config, 0x03) == 1)"
+        },
+        {
+          "rva": 12481141,
+          "text": "                option = ReadU16(config, 0x0C);"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 12481145,
+          "text": "        const bool rowFlag = (ReadU8(row, 0x21) & 1) != 0;"
+        },
+        {
+          "rva": 12481151,
+          "text": "        if (mode != rowFlag) {"
+        },
+        {
+          "rva": 12481161,
+          "text": "            // 按原行传入四组目标技能、类型与参数。"
+        },
+        {
+          "rva": 12481333,
+          "text": "            sub_BE73A0(rules, row->SourceAction, row->Targets, row->Types,"
+        },
+        {
+          "rva": 12481178,
+          "text": "                       row->Params, option, 1);"
+        },
+        {
+          "rva": 0,
+          "text": "        } else {"
+        },
+        {
+          "rva": 12481183,
+          "text": "            if (rowFlag)"
+        },
+        {
+          "rva": 12481185,
+          "text": "                continue;"
+        },
+        {
+          "rva": 12481191,
+          "text": "            uint32_t targets[4];"
+        },
+        {
+          "rva": 12481202,
+          "text": "            uint8_t types[4];"
+        },
+        {
+          "rva": 0,
+          "text": "            uint16_t params[4];"
+        },
+        {
+          "rva": 12481216,
+          "text": "            for (int i = 0; i < 4; ++i) {"
+        },
+        {
+          "rva": 12481224,
+          "text": "                const uint8_t type = row->Types[i];"
+        },
+        {
+          "rva": 12481234,
+          "text": "                if (((type - 1) & 0xFD) == 0) {  // 类型 1 或 3"
+        },
+        {
+          "rva": 12481276,
+          "text": "                    targets[i] = row->Targets[i];"
+        },
+        {
+          "rva": 12481271,
+          "text": "                    params[i] = row->Params[i];"
+        },
+        {
+          "rva": 12481280,
+          "text": "                    types[i] = type;"
+        },
+        {
+          "rva": 0,
+          "text": "                } else {"
+        },
+        {
+          "rva": 12481239,
+          "text": "                    targets[i] = 0;"
+        },
+        {
+          "rva": 12481283,
+          "text": "                    params[i] = 0;"
+        },
+        {
+          "rva": 12481258,
+          "text": "                    types[i] = 0;"
+        },
+        {
+          "rva": 0,
+          "text": "                }"
+        },
+        {
+          "rva": 12481291,
+          "text": "            }"
+        },
+        {
+          "rva": 12481297,
+          "text": "            sub_BE73A0(rules, row->SourceAction, targets, types, params, 0, mode);"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 12481338,
+          "text": "    }"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "DancerAdjustedAction",
+      "title": "舞者舞步与结束技替换",
+      "category": "技能替换",
+      "rva": 9412128,
+      "endRva": 9412487,
+      "evidence": "研究命名。ReplaceAction 组 17 的 17.0、17.1 调用舞者回调。量谱 +0x0A、+0x0D、+0x0E 分别参与活动、模式和成功步数判断。",
+      "pseudocode": [
+        {
+          "rva": 9412145,
+          "text": "按源技能分开处理标准舞步 15997 与技巧舞步 15998。"
+        },
+        {
+          "rva": 9412166,
+          "text": "技巧舞步下，若有状态 2698，优先返回 25790。"
+        },
+        {
+          "rva": 9412203,
+          "text": "技巧舞未启动时保留原技能。启动后按成功步数 0 至 4，返回 16004 或 16193 至 16196。"
+        },
+        {
+          "rva": 9412343,
+          "text": "标准舞步下，若有状态 3868，优先返回 36984。"
+        },
+        {
+          "rva": 9412392,
+          "text": "标准舞活动时，按成功步数 0、1、2 依次返回 16003、16191、16192。"
+        },
+        {
+          "rva": 9412410,
+          "text": "输入技能或成功步数不在对应范围时，返回原技能。"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9412145,
+          "kind": "Action",
+          "id": 15997,
+          "evidence": "从输入技能 ID 减去 15997，结果为零时进入标准舞步分支。"
+        },
+        {
+          "rva": 9412166,
+          "kind": "Status",
+          "id": 2698,
+          "evidence": "EDX 将状态 2698 传给 0xBE4730。查询返回 1 时优先执行提拉纳替换。"
+        },
+        {
+          "rva": 9412187,
+          "kind": "Action",
+          "id": 25790,
+          "evidence": "命中状态 2698 后，EAX 返回提拉纳的技能 ID 25790。"
+        },
+        {
+          "rva": 9412247,
+          "kind": "Action",
+          "id": 16196,
+          "evidence": "技巧舞成功四步时，EAX 返回四色结束技 ID 16196。"
+        },
+        {
+          "rva": 9412263,
+          "kind": "Action",
+          "id": 16195,
+          "evidence": "技巧舞成功三步时，EAX 返回三色结束技 ID 16195。"
+        },
+        {
+          "rva": 9412279,
+          "kind": "Action",
+          "id": 16194,
+          "evidence": "技巧舞成功两步时，EAX 返回双色结束技 ID 16194。"
+        },
+        {
+          "rva": 9412295,
+          "kind": "Action",
+          "id": 16193,
+          "evidence": "技巧舞成功一步时，EAX 返回单色结束技 ID 16193。"
+        },
+        {
+          "rva": 9412311,
+          "kind": "Action",
+          "id": 16004,
+          "evidence": "技巧舞已启动且成功步数为零时，EAX 返回结束技 ID 16004。"
+        },
+        {
+          "rva": 9412327,
+          "kind": "Action",
+          "id": 15998,
+          "evidence": "舞步未启动或不处于技巧舞模式时，EAX 返回原技能 ID 15998。"
+        },
+        {
+          "rva": 9412343,
+          "kind": "Status",
+          "id": 3868,
+          "evidence": "EDX 将状态 3868 传给 0xBE4730。查询返回 1 时优先替换成结束动作。"
+        },
+        {
+          "rva": 9412364,
+          "kind": "Action",
+          "id": 36984,
+          "evidence": "命中状态 3868 后，EAX 返回结束动作的技能 ID 36984。"
+        },
+        {
+          "rva": 9412423,
+          "kind": "Action",
+          "id": 16192,
+          "evidence": "标准舞成功两步时，EAX 返回双色结束技 ID 16192。"
+        },
+        {
+          "rva": 9412439,
+          "kind": "Action",
+          "id": 16191,
+          "evidence": "标准舞成功一步时，EAX 返回单色结束技 ID 16191。"
+        },
+        {
+          "rva": 9412455,
+          "kind": "Action",
+          "id": 16003,
+          "evidence": "标准舞已启动且成功步数为零时，EAX 返回结束技 ID 16003。"
+        },
+        {
+          "rva": 9412476,
+          "kind": "Action",
+          "id": 15997,
+          "evidence": "舞步未启动或正处于技巧舞模式时，EAX 返回原技能 ID 15997。"
+        }
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9412128,
+          "text": "uint32_t DancerAdjustedAction(const DanceGauge& gauge, uint32_t actionId) {"
+        },
+        {
+          "rva": 9412145,
+          "text": "    if (actionId == 15997) {                                     // 标准舞步"
+        },
+        {
+          "rva": 9412343,
+          "text": "        if (HasStatus(3868))"
+        },
+        {
+          "rva": 9412364,
+          "text": "            return 36984;                                        // 结束动作"
+        },
+        {
+          "rva": 9412380,
+          "text": "        if (!gauge.active || gauge.technical)"
+        },
+        {
+          "rva": 9412476,
+          "text": "            return 15997;"
+        },
+        {
+          "rva": 9412392,
+          "text": "        switch (gauge.completed) {"
+        },
+        {
+          "rva": 9412455,
+          "text": "        case 0: return 16003;"
+        },
+        {
+          "rva": 9412439,
+          "text": "        case 1: return 16191;"
+        },
+        {
+          "rva": 9412423,
+          "text": "        case 2: return 16192;"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 9412157,
+          "text": "    } else if (actionId == 15998) {                             // 技巧舞步"
+        },
+        {
+          "rva": 9412166,
+          "text": "        if (HasStatus(2698))"
+        },
+        {
+          "rva": 9412187,
+          "text": "            return 25790;                                        // 提拉纳"
+        },
+        {
+          "rva": 9412203,
+          "text": "        if (!gauge.active || !gauge.technical)"
+        },
+        {
+          "rva": 9412327,
+          "text": "            return 15998;"
+        },
+        {
+          "rva": 9412215,
+          "text": "        switch (gauge.completed) {"
+        },
+        {
+          "rva": 9412311,
+          "text": "        case 0: return 16004;"
+        },
+        {
+          "rva": 9412295,
+          "text": "        case 1: return 16193;"
+        },
+        {
+          "rva": 9412279,
+          "text": "        case 2: return 16194;"
+        },
+        {
+          "rva": 9412263,
+          "text": "        case 3: return 16195;"
+        },
+        {
+          "rva": 9412247,
+          "text": "        case 4: return 16196;"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9412410,
+          "text": "    return actionId;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "GetAdjustedCastTime",
+      "title": "计算实际咏唱时间",
+      "category": "咏唱与复唱",
+      "rva": 9292032,
+      "endRva": 9294660,
+      "evidence": "成员调用点 0xEE9380。普通技能读取 Action 第 38 列 UInt16@0x14。例如爆炎的基础咏唱为 3.5 秒。",
+      "pseudocode": [
+        {
+          "rva": 9292233,
+          "text": "从动作类型和输入 ID 得到技能 ID，再读取 Action。"
+        },
+        {
+          "rva": 9292264,
+          "text": "若技能行不存在或基础咏唱为零，返回 0。"
+        },
+        {
+          "rva": 9292277,
+          "text": "基础毫秒 = Action.Cast100ms × 100。"
+        },
+        {
+          "rva": 9292408,
+          "text": "在咒术师或黑魔法师的爆炎分支，若有状态 165，则可写入触发类型 1 并返回 0 毫秒。"
+        },
+        {
+          "rva": 9292572,
+          "text": "赤魔法师的 PvE 魔法分支有状态 1249 时，可写入触发类型 5 并返回 0 毫秒。"
+        },
+        {
+          "rva": 9294653,
+          "text": "返回修正后的毫秒数。其他职业、速度与状态组合待逐项核对。"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9292408,
+          "kind": "Action",
+          "id": 152,
+          "evidence": "比较输入技能 ID 与 152。匹配爆炎时，向 0x8A95F0 查询状态 165。"
+        },
+        {
+          "rva": 9292572,
+          "kind": "Status",
+          "id": 1249,
+          "evidence": "EDX 将连续咏唱的状态 ID 1249 传给 0x8A95F0，命中后进入零咏唱时间分支。"
+        }
+      ],
+      "verifiedCallerRvas": [
+        15635328
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9292032,
+          "text": "int GetAdjustedCastTime(int type, uint32_t id, bool adjust, uint8_t* outReason) {"
+        },
+        {
+          "rva": 9292060,
+          "text": "    if (!localPlayer)"
+        },
+        {
+          "rva": 9292439,
+          "text": "        return 0;"
+        },
+        {
+          "rva": 9292085,
+          "text": "    switch (type) {"
+        },
+        {
+          "rva": 9292191,
+          "text": "    case 2: {"
+        },
+        {
+          "rva": 9292193,
+          "text": "        const auto* row = sub_835900(id);"
+        },
+        {
+          "rva": 9292213,
+          "text": "        return row ? ReadU8(row, 0x9D) * 1000 : 2000;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9292160,
+          "text": "    case 3: {"
+        },
+        {
+          "rva": 9292162,
+          "text": "        const auto* row = sub_8359D0(id);"
+        },
+        {
+          "rva": 9292176,
+          "text": "        return row ? ReadU8(row, 0x1E) * 1000 : 0;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9292120,
+          "text": "    case 20: {"
+        },
+        {
+          "rva": 9292127,
+          "text": "        const auto* row = ReadAction(sub_8DE710(type, id));"
+        },
+        {
+          "rva": 9292148,
+          "text": "        return row ? row->Cast100ms * 100 : 0;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9292090,
+          "text": "    case 1:"
+        },
+        {
+          "rva": 9292109,
+          "text": "    case 13:"
+        },
+        {
+          "rva": 0,
+          "text": "        break;"
+        },
+        {
+          "rva": 9292114,
+          "text": "    default:"
+        },
+        {
+          "rva": 0,
+          "text": "        return 0;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9292233,
+          "text": "    const uint32_t actionId = sub_8DE710(type, id);"
+        },
+        {
+          "rva": 9292247,
+          "text": "    const auto* action = ReadAction(actionId);"
+        },
+        {
+          "rva": 9292255,
+          "text": "    if (!action || action->Cast100ms == 0)"
+        },
+        {
+          "rva": 9292439,
+          "text": "        return 0;"
+        },
+        {
+          "rva": 9292277,
+          "text": "    int milliseconds = action->Cast100ms * 100;"
+        },
+        {
+          "rva": 9292331,
+          "text": "    // 这里只展开进入职业咏唱修正后的两个已核样本。"
+        },
+        {
+          "rva": 9292408,
+          "text": "    if (IsThaumaturgeOrBlackMage() && id == 152 && HasStatus(localPlayer, 165)) {"
+        },
+        {
+          "rva": 9292436,
+          "text": "        if (outReason) *outReason = 1;"
+        },
+        {
+          "rva": 9292439,
+          "text": "        return 0;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9292556,
+          "text": "    if (IsRedMage() && ReadU8(action, 0x22) == 2 && !IsPvPMode()) {"
+        },
+        {
+          "rva": 9292572,
+          "text": "        if (HasStatus(localPlayer, 1249)) {"
+        },
+        {
+          "rva": 9292598,
+          "text": "            if (outReason) *outReason = 5;"
+        },
+        {
+          "rva": 9292601,
+          "text": "            return 0;"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9292606,
+          "text": "    // 其余职业、咏唱速度和状态修正在后续分支中处理。"
+        },
+        {
+          "rva": 9294653,
+          "text": "    return milliseconds;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "GetAdjustedRecastTime",
+      "title": "计算实际复唱时间",
+      "category": "咏唱与复唱",
+      "rva": 9294736,
+      "endRva": 9296670,
+      "evidence": "成员调用点 0x8E6A4B。国服即刻咏唱基础 600 个 100 毫秒单位，94 级特性值为 −200，命中该分支后得到 40,000 毫秒。",
+      "pseudocode": [
+        {
+          "rva": 9294879,
+          "text": "读取普通技能 Action 行，缺行返回 0。"
+        },
+        {
+          "rva": 9294920,
+          "text": "基础毫秒 = Action.Recast100ms × 100。"
+        },
+        {
+          "rva": 9295749,
+          "text": "若输入为即刻咏唱 7561，检查特性 644。"
+        },
+        {
+          "rva": 9295798,
+          "text": "如果具备特性，复唱毫秒 += 特性行的有符号值 × 100。"
+        },
+        {
+          "rva": 9295811,
+          "text": "检查当前等级最大充能，再选择后续修正路径。其他职业分支待逐项核对。"
+        },
+        {
+          "rva": 9296634,
+          "text": "跳过职业修正时返回表内复唱值 × 100。"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9295749,
+          "kind": "Action",
+          "id": 7561,
+          "evidence": "比较输入技能 ID 与 7561。匹配即刻咏唱时，下一条取特性 ID 的指令读取 644。"
+        },
+        {
+          "rva": 9295757,
+          "kind": "Trait",
+          "id": 644,
+          "evidence": "EDX 将特性 644 传给 0xBE6470。满足条件时，把特性行 +0x0C 的值乘 100 后加到复唱毫秒数。"
+        }
+      ],
+      "verifiedCallerRvas": [
+        9333323
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9294736,
+          "text": "int GetAdjustedRecastTime(int type, uint32_t id, bool adjust) {"
+        },
+        {
+          "rva": 9294779,
+          "text": "    if (!localPlayer)"
+        },
+        {
+          "rva": 9296645,
+          "text": "        return 0;"
+        },
+        {
+          "rva": 9294788,
+          "text": "    if (type != 1) {"
+        },
+        {
+          "rva": 9294804,
+          "text": "        // 入口按动作类型读取默认值或走道具分支。"
+        },
+        {
+          "rva": 9296641,
+          "text": "        return /* 其他类型的计算待核对 */;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9294879,
+          "text": "    const auto* action = ReadAction(id);"
+        },
+        {
+          "rva": 9294887,
+          "text": "    if (!action)"
+        },
+        {
+          "rva": 9296645,
+          "text": "        return 0;"
+        },
+        {
+          "rva": 9294896,
+          "text": "    if (!adjust || sub_8DE8D0(id))"
+        },
+        {
+          "rva": 9296634,
+          "text": "        return action->Recast100ms * 100;"
+        },
+        {
+          "rva": 9294920,
+          "text": "    int milliseconds = action->Recast100ms * 100;"
+        },
+        {
+          "rva": 9294938,
+          "text": "    // 此处至特性检查前还有职业分支，待逐项核对。"
+        },
+        {
+          "rva": 9295749,
+          "text": "    if (id == 7561) {  // 即刻咏唱"
+        },
+        {
+          "rva": 9295757,
+          "text": "        if (const auto* trait = GetUnlockedTrait(644)) {"
+        },
+        {
+          "rva": 9295798,
+          "text": "            milliseconds += ReadI16(trait, 0x0C) * 100;  // 60 秒 − 20 秒"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9295811,
+          "text": "    if (GetMaxCharges(id, 0) > 1)"
+        },
+        {
+          "rva": 9296641,
+          "text": "        return milliseconds;"
+        },
+        {
+          "rva": 9295833,
+          "text": "    milliseconds = sub_8DBA10(action, milliseconds, 0);"
+        },
+        {
+          "rva": 9295838,
+          "text": "    // 继续检查技能标志及特殊复唱修正，部分分支待核对。"
+        },
+        {
+          "rva": 9296641,
+          "text": "    return milliseconds;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "GetRecastGroup",
+      "title": "查找主复唱组",
+      "category": "咏唱与复唱",
+      "rva": 9306992,
+      "endRva": 9307641,
+      "evidence": "成员调用点 0x8F2572。普通技能读 Action 第 41 列 UInt8@0x2E。末尾的动作类型跳表不属于指令。",
+      "pseudocode": [
+        {
+          "rva": 9307030,
+          "text": "按动作类型进入对应的组号读取分支。"
+        },
+        {
+          "rva": 9307192,
+          "text": "读取技能的主复唱组号，部分组另查职业或运行时状态。"
+        },
+        {
+          "rva": 9307386,
+          "text": "表内组号 58 返回运行时索引 57，即公共复唱组。"
+        },
+        {
+          "rva": 9307625,
+          "text": "无可用组时返回 −1。特殊动作类型的判定待核对。"
+        }
+      ],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        9381234,
+        9380837
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9306992,
+          "text": "int GetRecastGroup(void* manager, uint8_t type, uint32_t actionId) {"
+        },
+        {
+          "rva": 9307012,
+          "text": "    if (type < 1 || type > 14)"
+        },
+        {
+          "rva": 9307625,
+          "text": "        return -1;"
+        },
+        {
+          "rva": 9307030,
+          "text": "    // 动作类型通过跳表分派。以下为普通技能的组号路径。"
+        },
+        {
+          "rva": 9307192,
+          "text": "    const uint8_t group = action->RecastGroup;"
+        },
+        {
+          "rva": 9307196,
+          "text": "    if (group == 81 || group == 82) {"
+        },
+        {
+          "rva": 9307213,
+          "text": "        // 此处获取用于检查临时动作的运行时对象。"
+        },
+        {
+          "rva": 9307302,
+          "text": "        // 查找 actionId 在当前临时动作列表中的索引 index。"
+        },
+        {
+          "rva": 9307336,
+          "text": "        return group - 1 + std::max(index, 0);"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9307381,
+          "text": "    if (group == 58)"
+        },
+        {
+          "rva": 9307386,
+          "text": "        return 57;  // 公共复唱组"
+        },
+        {
+          "rva": 9307407,
+          "text": "    if (group == 66)"
+        },
+        {
+          "rva": 9307599,
+          "text": "        return 65;"
+        },
+        {
+          "rva": 9307416,
+          "text": "    // 部分组还要求角色和技能字段满足额外条件。"
+        },
+        {
+          "rva": 9307474,
+          "text": "    if (group == 0)"
+        },
+        {
+          "rva": 9307625,
+          "text": "        return -1;"
+        },
+        {
+          "rva": 9307482,
+          "text": "    return group - 1;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "GetAdditionalRecastGroup",
+      "title": "查找附加复唱组",
+      "category": "咏唱与复唱",
+      "rva": 9363312,
+      "endRva": 9363569,
+      "evidence": "成员调用点 0xEE8042。普通技能取 Action 第 42 列 UInt8@0x2F。技巧舞步的主组为 20，附加组为 58。",
+      "pseudocode": [
+        {
+          "rva": 9363410,
+          "text": "读取技能的附加组。"
+        },
+        {
+          "rva": 9363443,
+          "text": "若组号为 51、52、71、72 或 73 且最大充能不超过 1，返回 −1。"
+        },
+        {
+          "rva": 9363473,
+          "text": "读取主组活动记录。多充能分支还检查记录中动作的状态，完整条件待核对。"
+        },
+        {
+          "rva": 9363529,
+          "text": "返回附加组号 − 1。"
+        }
+      ],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        15630402
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9363312,
+          "text": "int GetAdditionalRecastGroup(void* manager, int type, uint32_t id) {"
+        },
+        {
+          "rva": 9363348,
+          "text": "    int actionId;"
+        },
+        {
+          "rva": 9363365,
+          "text": "    if (type == 5) {"
+        },
+        {
+          "rva": 9363365,
+          "text": "        const int key = sub_903C10(id);"
+        },
+        {
+          "rva": 9363370,
+          "text": "        if (key < 0)"
+        },
+        {
+          "rva": 9363537,
+          "text": "            return -1;"
+        },
+        {
+          "rva": 9363381,
+          "text": "        actionId = sub_903320(uint8_t(key));"
+        },
+        {
+          "rva": 9363390,
+          "text": "    } else if (type == 1) {"
+        },
+        {
+          "rva": 9363390,
+          "text": "        actionId = id;"
+        },
+        {
+          "rva": 0,
+          "text": "    } else {"
+        },
+        {
+          "rva": 9363537,
+          "text": "        return -1;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9363392,
+          "text": "    if (actionId < 0)"
+        },
+        {
+          "rva": 9363537,
+          "text": "        return -1;"
+        },
+        {
+          "rva": 9363402,
+          "text": "    const auto* action = ReadAction(actionId);"
+        },
+        {
+          "rva": 9363410,
+          "text": "    const uint8_t group = action->AdditionalRecastGroup;"
+        },
+        {
+          "rva": 9363414,
+          "text": "    if (group == 51 || group == 52 || (group >= 71 && group <= 73)) {"
+        },
+        {
+          "rva": 9363443,
+          "text": "        if (GetMaxCharges(actionId, 0) <= 1)"
+        },
+        {
+          "rva": 9363537,
+          "text": "            return -1;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9363463,
+          "text": "    const int mainGroup = GetRecastGroup(manager, uint8_t(type), id);"
+        },
+        {
+          "rva": 9363473,
+          "text": "    const auto* recast = GetRecastGroupDetail(manager, mainGroup);"
+        },
+        {
+          "rva": 9363486,
+          "text": "    if (recast && recast->IsActive) {"
+        },
+        {
+          "rva": 9363495,
+          "text": "        const uint32_t resolvedId = sub_8DE710(type, id);"
+        },
+        {
+          "rva": 9363504,
+          "text": "        if (GetMaxCharges(resolvedId, 0) != 1 &&"
+        },
+        {
+          "rva": 9363520,
+          "text": "            !sub_8E87E0(manager, recast->ActionId))"
+        },
+        {
+          "rva": 9363537,
+          "text": "            return -1;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9363529,
+          "text": "    return group - 1;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "GetRecastTime",
+      "title": "读取复唱组总时长",
+      "category": "咏唱与复唱",
+      "rva": 9363760,
+      "endRva": 9363885,
+      "evidence": "成员调用点 0xEE800A。组记录 +0x04 保存技能 ID，+0x0C 为浮点时长。充能上限查询使用等级参数 0 和 100。",
+      "pseudocode": [
+        {
+          "rva": 9363772,
+          "text": "按动作取得主复唱组，再读取组记录。无记录时返回 0。"
+        },
+        {
+          "rva": 9363813,
+          "text": "若组中有技能且当前等级只允许 1 层，检查 100 级的最大充能。"
+        },
+        {
+          "rva": 9363864,
+          "text": "若 100 级上限超过 1，返回 组总时长 ÷ 100 级上限。"
+        },
+        {
+          "rva": 9363874,
+          "text": "其他情况直接返回组总时长。"
+        }
+      ],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        15630346,
+        9380971
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9363760,
+          "text": "float GetRecastTime(void* manager, uint8_t type, uint32_t actionId) {"
+        },
+        {
+          "rva": 9363772,
+          "text": "    const int group = GetRecastGroup(manager, type, actionId);"
+        },
+        {
+          "rva": 9363782,
+          "text": "    const auto* recast = GetRecastGroupDetail(manager, group);"
+        },
+        {
+          "rva": 9363790,
+          "text": "    if (!recast)"
+        },
+        {
+          "rva": 9363795,
+          "text": "        return 0.0f;"
+        },
+        {
+          "rva": 9363804,
+          "text": "    const uint32_t storedAction = recast->ActionId;"
+        },
+        {
+          "rva": 9363813,
+          "text": "    if (storedAction && GetMaxCharges(storedAction, 0) == 1) {"
+        },
+        {
+          "rva": 9363829,
+          "text": "        const int maxAt100 = GetMaxCharges(storedAction, 100);"
+        },
+        {
+          "rva": 9363834,
+          "text": "        if (maxAt100 > 1)"
+        },
+        {
+          "rva": 9363864,
+          "text": "            return recast->Total / maxAt100;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9363874,
+          "text": "    return recast->Total;  // 组记录 +0x0C"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "GetMaxCharges",
+      "title": "计算最大充能层数",
+      "category": "充能",
+      "rva": 9383792,
+      "endRva": 9385624,
+      "evidence": "成员签名定位到尾跳转 0x8EE2C3，充能查询在 0x8F23C3 和 0x8F23D1 直接调用此入口。神名在 98 级命中特性 625。该特性的 +0x0C 为 2，在本分支直接返回层数。",
+      "pseudocode": [
+        {
+          "rva": 9383827,
+          "text": "Action 行 +0x30 为零时返回 1。"
+        },
+        {
+          "rva": 9383866,
+          "text": "神名 3570 转入特性 625 的判定分支。"
+        },
+        {
+          "rva": 9383927,
+          "text": "无匹配特性时，返回 Action 行 +0x30 的基础层数。"
+        },
+        {
+          "rva": 9384322,
+          "text": "在指定等级满足特性 625 时，返回其有符号数值。"
+        },
+        {
+          "rva": 9384705,
+          "text": "前冲步 16010 优先检查特性 256（3 层），再检查 254（2 层）。"
+        },
+        {
+          "rva": 9385575,
+          "text": "其他技能也有专用特性分支，尚待逐项核对。"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9383866,
+          "kind": "Action",
+          "id": 3570,
+          "evidence": "比较输入技能 ID 与 3570。匹配神名时跳到 0x8F3177，检查特性 625。"
+        },
+        {
+          "rva": 9384322,
+          "kind": "Trait",
+          "id": 625,
+          "evidence": "EDX 将特性 625 传给 0xBE6470。满足条件时，取特性行 +0x0C 的值作为最大层数。"
+        },
+        {
+          "rva": 9384705,
+          "kind": "Action",
+          "id": 16010,
+          "evidence": "比较输入技能 ID 与 16010。匹配前冲步时跳到 0x8F337F，依次检查特性 256 和 254。"
+        },
+        {
+          "rva": 9384842,
+          "kind": "Trait",
+          "id": 256,
+          "evidence": "EDX 将特性 256 传给 0xBE6470。满足条件时，取该行的值作为前冲步上限（3 层）。"
+        },
+        {
+          "rva": 9384878,
+          "kind": "Trait",
+          "id": 254,
+          "evidence": "特性 256 未命中时，EDX 再将特性 254 传给 0xBE6470。满足条件时返回 2 层。"
+        }
+      ],
+      "verifiedCallerRvas": [
+        9380803,
+        9380817
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9383792,
+          "text": "int GetMaxCharges(uint32_t actionId, uint32_t level) {"
+        },
+        {
+          "rva": 9383819,
+          "text": "    const auto* action = ReadAction(actionId);"
+        },
+        {
+          "rva": 9383827,
+          "text": "    if (action->MaxCharges == 0)"
+        },
+        {
+          "rva": 9383833,
+          "text": "        return 1;"
+        },
+        {
+          "rva": 9383866,
+          "text": "    switch (actionId) {"
+        },
+        {
+          "rva": 9383878,
+          "text": "    case 3570: {  // 神名"
+        },
+        {
+          "rva": 9384322,
+          "text": "        if (const auto* trait = GetUnlockedTrait(625, level))"
+        },
+        {
+          "rva": 9384351,
+          "text": "            return ReadI16(trait, 0x0C);"
+        },
+        {
+          "rva": 0,
+          "text": "        break;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9384705,
+          "text": "    case 16010: {  // 前冲步，先检查较高等级特性"
+        },
+        {
+          "rva": 9384842,
+          "text": "        if (const auto* trait = GetUnlockedTrait(256, level))"
+        },
+        {
+          "rva": 9384076,
+          "text": "            return ReadI16(trait, 0x0C);  // 3 层"
+        },
+        {
+          "rva": 9384878,
+          "text": "        if (const auto* trait = GetUnlockedTrait(254, level))"
+        },
+        {
+          "rva": 9384907,
+          "text": "            return ReadI16(trait, 0x0C);  // 2 层"
+        },
+        {
+          "rva": 0,
+          "text": "        break;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 0,
+          "text": "    default:"
+        },
+        {
+          "rva": 9385575,
+          "text": "        // 现有分派还包含其他技能的特性覆盖，待逐项核对。"
+        },
+        {
+          "rva": 0,
+          "text": "        break;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9383927,
+          "text": "    return action->MaxCharges;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "GetCurrentCharges",
+      "title": "计算当前可用充能",
+      "category": "充能",
+      "rva": 9380768,
+      "endRva": 9381062,
+      "evidence": "成员签名命中入口。第一段展开记录止于 0x8F23B2，沿后续分支直到 0x8F24C5 返回。0x8F247F 引用的浮点常量为 1.0。",
+      "pseudocode": [
+        {
+          "rva": 9380803,
+          "text": "分别查询当前有效等级与 100 级的最大层数。"
+        },
+        {
+          "rva": 9380853,
+          "text": "用主复唱组及两个上限判定当前是否需要按计时计算。"
+        },
+        {
+          "rva": 9380876,
+          "text": "无活动复唱时返回 max(1, 当前等级上限)。"
+        },
+        {
+          "rva": 9380958,
+          "text": "取组记录 +0x08 的已过时间，缺记录时取 0。"
+        },
+        {
+          "rva": 9380971,
+          "text": "读取组复唱时长，非正时用 1.0 代替。"
+        },
+        {
+          "rva": 9381051,
+          "text": "返回 截断(max(1, 100 级上限) × 已过时间 ÷ 组复唱时长)。"
+        }
+      ],
+      "annotations": [],
+      "cppPseudocode": [
+        {
+          "rva": 9380768,
+          "text": "int GetCurrentCharges(void* manager, uint32_t actionId) {"
+        },
+        {
+          "rva": 9380803,
+          "text": "    const int maxAtCurrentLevel = GetMaxCharges(actionId, 0);"
+        },
+        {
+          "rva": 9380817,
+          "text": "    const int maxAt100 = GetMaxCharges(actionId, 100);"
+        },
+        {
+          "rva": 9380837,
+          "text": "    const int group = GetRecastGroup(manager, 1, actionId);"
+        },
+        {
+          "rva": 9380853,
+          "text": "    if (!sub_8EDA00(manager, group, maxAtCurrentLevel, maxAt100))"
+        },
+        {
+          "rva": 9380876,
+          "text": "        return std::max(1, GetMaxCharges(actionId, 0));"
+        },
+        {
+          "rva": 9380929,
+          "text": "    const int activeGroup = GetRecastGroup(manager, 1, actionId);"
+        },
+        {
+          "rva": 9380939,
+          "text": "    const auto* recast = GetRecastGroupDetail(manager, activeGroup);"
+        },
+        {
+          "rva": 9380958,
+          "text": "    const float elapsed = recast ? recast->Elapsed : 0.0f;"
+        },
+        {
+          "rva": 9380971,
+          "text": "    float total = GetRecastTime(manager, 1, actionId);"
+        },
+        {
+          "rva": 9380976,
+          "text": "    if (!(total > 0.0f))"
+        },
+        {
+          "rva": 9380991,
+          "text": "        total = 1.0f;"
+        },
+        {
+          "rva": 9381006,
+          "text": "    const int limit = std::max(1, GetMaxCharges(actionId, 100));"
+        },
+        {
+          "rva": 9381051,
+          "text": "    return int(limit * elapsed / total);"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "IsActionHighlighted",
+      "title": "判断技能是否高亮",
+      "category": "技能高亮",
+      "rva": 9349360,
+      "endRva": 9352392,
+      "evidence": "成员调用点 0x7D26D7。Action 的 UInt16@0x18 指向 ActionProcStatus，后者首列为状态 ID。扇舞·急的表链为 16009 → 29 → 1820。",
+      "pseudocode": [
+        {
+          "rva": 9349461,
+          "text": "普通技能先读 Action 行，并检查角色和技能条件。"
+        },
+        {
+          "rva": 9349574,
+          "text": "找不到角色或技能行时返回 false。"
+        },
+        {
+          "rva": 9349595,
+          "text": "若技能有触发条件，读取 ActionProcStatus 行的首个状态 ID。"
+        },
+        {
+          "rva": 9349629,
+          "text": "若角色具有该状态，则转至高亮出口。"
+        },
+        {
+          "rva": 9350128,
+          "text": "部分技能还检查资源或职业量谱。各分支与普通连击窗口的组合待逐项核对。"
+        },
+        {
+          "rva": 9352385,
+          "text": "返回 true。"
+        }
+      ],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        8201943
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9349360,
+          "text": "bool IsActionHighlighted(void* manager, int type, uint32_t id) {"
+        },
+        {
+          "rva": 9349378,
+          "text": "    if (!localPlayer)"
+        },
+        {
+          "rva": 9349574,
+          "text": "        return false;"
+        },
+        {
+          "rva": 9349400,
+          "text": "    if (type != 1) {"
+        },
+        {
+          "rva": 9349446,
+          "text": "        return /* 其他动作类型的独立分支待核对 */;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9349461,
+          "text": "    const auto* action = ReadAction(id);"
+        },
+        {
+          "rva": 9349469,
+          "text": "    if (!action || !sub_8E8330(manager, 1, id, 0, true))"
+        },
+        {
+          "rva": 9349574,
+          "text": "        return false;"
+        },
+        {
+          "rva": 9349501,
+          "text": "    // 部分动作在读取触发状态前先走专用检查。"
+        },
+        {
+          "rva": 9349595,
+          "text": "    const uint16_t procId = action->ActionProcStatus;"
+        },
+        {
+          "rva": 9349599,
+          "text": "    if (procId != 0) {"
+        },
+        {
+          "rva": 9349606,
+          "text": "        const auto* proc = ReadActionProcStatus(procId);"
+        },
+        {
+          "rva": 9349616,
+          "text": "        if (proc && proc->StatusId && HasStatus(localPlayer, proc->StatusId))"
+        },
+        {
+          "rva": 9352385,
+          "text": "            return true;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9349748,
+          "text": "    // 部分技能经跳表检查资源、职业量谱或其他运行时状态。"
+        },
+        {
+          "rva": 9350145,
+          "text": "    // 待核对各分支与普通连击窗口的组合。"
+        },
+        {
+          "rva": 0,
+          "text": "    return /* 其余高亮条件 */;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "BlackMageMaxPolyglot",
+      "title": "黑魔法师通晓上限",
+      "category": "职业量谱",
+      "rva": 9394016,
+      "endRva": 9394112,
+      "evidence": "研究命名。调用点 0x102AA7E。两次调用 0xBE45F0 查询特性。国服 Trait #615、#297 分别要求 98 级、80 级。",
+      "pseudocode": [
+        {
+          "rva": 9394022,
+          "text": "如果满足特性 615，返回 3。"
+        },
+        {
+          "rva": 9394057,
+          "text": "否则如果满足特性 297，返回 2。"
+        },
+        {
+          "rva": 9394089,
+          "text": "否则按当前模式取值，PvP 返回 2，普通模式返回 1。"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9394022,
+          "kind": "Trait",
+          "id": 615,
+          "evidence": "EDX 将特性 615 传给 0xBE45F0。查询返回 1 时，通晓上限取 3。"
+        },
+        {
+          "rva": 9394057,
+          "kind": "Trait",
+          "id": 297,
+          "evidence": "特性 615 未命中时，EDX 再将特性 297 传给 0xBE45F0。查询返回 1 时，通晓上限取 2。"
+        }
+      ],
+      "verifiedCallerRvas": [
+        16951934
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9394016,
+          "text": "int BlackMageMaxPolyglot() {"
+        },
+        {
+          "rva": 9394022,
+          "text": "    if (HasTrait(615))       // 通晓效果提高 II"
+        },
+        {
+          "rva": 9394048,
+          "text": "        return 3;"
+        },
+        {
+          "rva": 9394057,
+          "text": "    if (HasTrait(297))       // 通晓效果提高"
+        },
+        {
+          "rva": 9394078,
+          "text": "        return 2;"
+        },
+        {
+          "rva": 9394089,
+          "text": "    return IsPvP() ? 2 : 1;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "DancerNormalStepGauge",
+      "title": "舞者普通量谱的舞步节点",
+      "category": "职业量谱",
+      "rva": 22845456,
+      "endRva": 22845923,
+      "evidence": "研究命名。由 JobHudDNC0 的普通样式定位。按舞步编号和成功步数选择 ULD 时间线标签，节点状态已与本机 ULD 核对。",
+      "pseudocode": [
+        {
+          "rva": 22845619,
+          "text": "对存在的舞步按编号 + 100 选颜色标签，最多遍历四项。"
+        },
+        {
+          "rva": 22845665,
+          "text": "技巧舞选择容器标签 102，标准舞选择 101。"
+        },
+        {
+          "rva": 22845752,
+          "text": "新完成的步骤选标签 104。"
+        },
+        {
+          "rva": 22845797,
+          "text": "下一项待执行的步骤选标签 102。"
+        }
+      ],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        22845039
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 22845456,
+          "text": "void DancerNormalStepGauge(StepHud& hud, bool active, int mode, int completed, const int steps[4]) {"
+        },
+        {
+          "rva": 22845495,
+          "text": "    if (!active || mode == 0) {"
+        },
+        {
+          "rva": 22845816,
+          "text": "        if (hud.mode != 0) {"
+        },
+        {
+          "rva": 22845824,
+          "text": "            hud.completed = -1;"
+        },
+        {
+          "rva": 22845831,
+          "text": "            hud.mode = 0;"
+        },
+        {
+          "rva": 22845841,
+          "text": "            PlayLabel(hud.container, 103);"
+        },
+        {
+          "rva": 22845850,
+          "text": "            for (auto slot : hud.slots)"
+        },
+        {
+          "rva": 22845879,
+          "text": "                PlayLabel(TimelineNode(slot), 105);"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 22845922,
+          "text": "        return;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22845523,
+          "text": "    for (int i = 0; i < 4; ++i) {"
+        },
+        {
+          "rva": 22845526,
+          "text": "        if (hud.mode == 0)"
+        },
+        {
+          "rva": 22845554,
+          "text": "            PlayLabel(TimelineNode(hud.slots[i]), 101);"
+        },
+        {
+          "rva": 22845559,
+          "text": "        if (steps[i] != 0) {"
+        },
+        {
+          "rva": 22845607,
+          "text": "            PlayLabel(Child(hud.slots[i], 8), 100 + steps[i]);"
+        },
+        {
+          "rva": 22845622,
+          "text": "            PlayLabel(Child(hud.slots[i], 10), 100 + steps[i]);"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22845640,
+          "text": "    if ((mode == 1 || mode == 2) && mode != hud.mode) {"
+        },
+        {
+          "rva": 22845658,
+          "text": "        hud.mode = mode;"
+        },
+        {
+          "rva": 22845693,
+          "text": "        PlayLabel(hud.container, mode == 1 ? 101 : 102);"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22845707,
+          "text": "    if (completed == hud.completed) return;"
+        },
+        {
+          "rva": 22845719,
+          "text": "    for (int i = 0; i < completed; ++i) {"
+        },
+        {
+          "rva": 22845728,
+          "text": "        if (i >= hud.completed)"
+        },
+        {
+          "rva": 22845757,
+          "text": "            PlayLabel(TimelineNode(hud.slots[i]), 104);     // 刚完成的舞步"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22845774,
+          "text": "    if (completed < 4)"
+        },
+        {
+          "rva": 22845805,
+          "text": "        PlayLabel(TimelineNode(hud.slots[completed]), 102); // 下一步"
+        },
+        {
+          "rva": 22845810,
+          "text": "    hud.completed = completed;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "DancerSimpleStepGauge",
+      "title": "舞者简易量谱的舞步节点",
+      "category": "职业量谱",
+      "rva": 22846992,
+      "endRva": 22847406,
+      "evidence": "研究命名。JobHudDNC0 的简易样式用独立的节点层次，步骤颜色在子节点 3 的局部时间线上选取。",
+      "pseudocode": [
+        {
+          "rva": 22847113,
+          "text": "已有舞步的颜色标签 = 舞步编号 + 100。"
+        },
+        {
+          "rva": 22847169,
+          "text": "技巧舞与标准舞的容器分别选标签 102、101。"
+        },
+        {
+          "rva": 22847244,
+          "text": "标记新增的已完成步骤为 104。"
+        },
+        {
+          "rva": 22847289,
+          "text": "若仍有下一项，给该项组件选择标签 102。"
+        },
+        {
+          "rva": 22847316,
+          "text": "舞步结束时复位记录的进度和模式。"
+        }
+      ],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        22846602
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 22846992,
+          "text": "void DancerSimpleStepGauge(StepHud& hud, bool active, int mode, int completed, const int steps[4]) {"
+        },
+        {
+          "rva": 22847023,
+          "text": "    if (!active || mode == 0) {"
+        },
+        {
+          "rva": 22847308,
+          "text": "        if (hud.mode != 0) {"
+        },
+        {
+          "rva": 22847316,
+          "text": "            hud.completed = -1;"
+        },
+        {
+          "rva": 22847323,
+          "text": "            hud.mode = 0;"
+        },
+        {
+          "rva": 22847333,
+          "text": "            PlayLabel(hud.container, 103);"
+        },
+        {
+          "rva": 22847342,
+          "text": "            for (auto slot : hud.slots)"
+        },
+        {
+          "rva": 22847368,
+          "text": "                PlayLabel(TimelineNode(slot), 105);"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 22847405,
+          "text": "        return;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22847056,
+          "text": "    for (int i = 0; i < 4; ++i) {"
+        },
+        {
+          "rva": 22847061,
+          "text": "        if (hud.mode == 0)"
+        },
+        {
+          "rva": 22847089,
+          "text": "            PlayLabel(TimelineNode(hud.slots[i]), 101);"
+        },
+        {
+          "rva": 22847094,
+          "text": "        if (steps[i] != 0) {"
+        },
+        {
+          "rva": 22847123,
+          "text": "            PlayLabel(Child(hud.slots[i], 3), 100 + steps[i]);"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22847146,
+          "text": "    if ((mode == 1 || mode == 2) && mode != hud.mode) {"
+        },
+        {
+          "rva": 22847162,
+          "text": "        hud.mode = mode;"
+        },
+        {
+          "rva": 22847196,
+          "text": "        PlayLabel(hud.container, mode == 1 ? 101 : 102);"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22847201,
+          "text": "    if (completed == hud.completed) return;"
+        },
+        {
+          "rva": 22847213,
+          "text": "    for (int i = 0; i < completed; ++i) {"
+        },
+        {
+          "rva": 22847221,
+          "text": "        if (i >= hud.completed)"
+        },
+        {
+          "rva": 22847249,
+          "text": "            PlayLabel(TimelineNode(hud.slots[i]), 104);     // 刚完成的舞步"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22847266,
+          "text": "    if (completed < 4)"
+        },
+        {
+          "rva": 22847297,
+          "text": "        PlayLabel(TimelineNode(hud.slots[completed]), 102); // 下一步"
+        },
+        {
+          "rva": 22847302,
+          "text": "    hud.completed = completed;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "DancerStandardFinishTimer",
+      "title": "舞者普通量谱的结束效果计时",
+      "category": "职业量谱",
+      "rva": 22845936,
+      "endRva": 22846166,
+      "evidence": "研究命名。JobHudDNC0 普通量谱的文本节点 22 接受秒数。此入口与舞步颜色更新相邻。",
+      "pseudocode": [
+        {
+          "rva": 22845959,
+          "text": "无结束效果时恢复隐藏计时组的标签。"
+        },
+        {
+          "rva": 22846046,
+          "text": "取剩余毫秒 + 500，以 10000 为界选择长短倒计时标签。"
+        },
+        {
+          "rva": 22846140,
+          "text": "显示秒数 = 截断((剩余毫秒 + 500) ÷ 1000)。"
+        },
+        {
+          "rva": 22846142,
+          "text": "把秒数传给数字文本组件。"
+        }
+      ],
+      "annotations": [],
+      "cppPseudocode": [
+        {
+          "rva": 22845936,
+          "text": "void DancerStandardFinishTimer(FinishHud& hud, int effect, int remainingMs) {"
+        },
+        {
+          "rva": 22845959,
+          "text": "    if (effect == 0) {"
+        },
+        {
+          "rva": 22845963,
+          "text": "        if (hud.timerMode != 0) {"
+        },
+        {
+          "rva": 22845968,
+          "text": "            hud.timerMode = 0;"
+        },
+        {
+          "rva": 22845978,
+          "text": "            PlayLabel(hud.timerGroup, 104);               // 隐藏计时组"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 22845983,
+          "text": "        hud.previousEffect = 0;"
+        },
+        {
+          "rva": 22846001,
+          "text": "        return;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22846021,
+          "text": "    if (effect == 1 && hud.previousEffect != 1)"
+        },
+        {
+          "rva": 22846038,
+          "text": "        PlayLabel(hud.effectNode, 101);"
+        },
+        {
+          "rva": 22846046,
+          "text": "    int roundedMs = remainingMs + 500;"
+        },
+        {
+          "rva": 22846052,
+          "text": "    int timerMode = roundedMs > 10000 ? 1 : 2;"
+        },
+        {
+          "rva": 22846060,
+          "text": "    if (timerMode != hud.timerMode) {"
+        },
+        {
+          "rva": 22846065,
+          "text": "        hud.timerMode = timerMode;"
+        },
+        {
+          "rva": 22846100,
+          "text": "        PlayLabel(hud.timerGroup, timerMode == 1 ? 101 : 103);"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 22846142,
+          "text": "    SetNumber(hud.secondsNode, roundedMs / 1000);         // 节点 22"
+        },
+        {
+          "rva": 22846152,
+          "text": "    hud.previousEffect = effect;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "DancerFeatherEspritGauge",
+      "title": "舞者幻扇与伶俐量谱的节点绑定",
+      "category": "职业量谱",
+      "rva": 22849056,
+      "endRva": 22849450,
+      "evidence": "研究命名。JobHudDNC1 普通样式初始化，与 ULD 中的幻扇节点 22 至 25 和伶俐容器 19 对照。",
+      "pseudocode": [
+        {
+          "rva": 22849067,
+          "text": "若布局对象为空则结束。"
+        },
+        {
+          "rva": 22849128,
+          "text": "从节点 22 开始依次查找四个幻扇组件并保存。"
+        },
+        {
+          "rva": 22849236,
+          "text": "取得伶俐容器 19，从中查找子节点 2、4、6，绑定当前、增加、减少图层。"
+        },
+        {
+          "rva": 22849381,
+          "text": "初始化显示数值为 0。量谱实时增减的判定由其他更新函数负责。"
+        }
+      ],
+      "annotations": [],
+      "cppPseudocode": [
+        {
+          "rva": 22849056,
+          "text": "void DancerFeatherEspritGauge(EspritHud& hud) {"
+        },
+        {
+          "rva": 22849074,
+          "text": "    if (!hud.layout) return;"
+        },
+        {
+          "rva": 22849116,
+          "text": "    hud.node11 = FindNode(hud.layout, 11);"
+        },
+        {
+          "rva": 22849133,
+          "text": "    hud.node21 = FindNode(hud.layout, 21);"
+        },
+        {
+          "rva": 22849128,
+          "text": "    for (int i = 0; i < 4; ++i)"
+        },
+        {
+          "rva": 22849172,
+          "text": "        hud.feathers[i] = Component(FindNode(hud.layout, 22 + i));"
+        },
+        {
+          "rva": 22849193,
+          "text": "    hud.field40 = 0;"
+        },
+        {
+          "rva": 22849197,
+          "text": "    hud.field44 = 0;"
+        },
+        {
+          "rva": 22849209,
+          "text": "    hud.node13 = FindNode(hud.layout, 13);"
+        },
+        {
+          "rva": 22849224,
+          "text": "    hud.node14 = FindNode(hud.layout, 14);"
+        },
+        {
+          "rva": 22849239,
+          "text": "    hud.number = FindTextNode(hud.layout, 15);"
+        },
+        {
+          "rva": 22849254,
+          "text": "    auto gauge = Component(FindNode(hud.layout, 19));"
+        },
+        {
+          "rva": 22849276,
+          "text": "    hud.current = Child(gauge, 2);                        // 伶俐当前值"
+        },
+        {
+          "rva": 22849291,
+          "text": "    hud.increase = Child(gauge, 4);"
+        },
+        {
+          "rva": 22849310,
+          "text": "    hud.decrease = Child(gauge, 6);"
+        },
+        {
+          "rva": 22849314,
+          "text": "    PlayLabel(hud.node13, 101);"
+        },
+        {
+          "rva": 22849326,
+          "text": "    hud.field78 = 0;"
+        },
+        {
+          "rva": 22849330,
+          "text": "    sub_65F120(hud.current, 1);                           // 参数 1 的语义待核对"
+        },
+        {
+          "rva": 22849342,
+          "text": "    sub_65F120(hud.increase, 1);"
+        },
+        {
+          "rva": 22849354,
+          "text": "    sub_65F120(hud.decrease, 1);"
+        },
+        {
+          "rva": 22849381,
+          "text": "    SetNumber(hud.number, 0);"
+        },
+        {
+          "rva": 22849393,
+          "text": "    PlayLabel(hud.node14, 101);"
+        },
+        {
+          "rva": 22849408,
+          "text": "    hud.field7C = hud.field84 = 0;                        // 两个 64 位字段"
+        },
+        {
+          "rva": 22849419,
+          "text": "    hud.field8C = 0;"
+        },
+        {
+          "rva": 22849426,
+          "text": "    hud.field90 = 0;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    }
+  ]
+}

@@ -75,6 +75,8 @@ Vorbis 的 `LOOPSTART`、`LOOPEND` 来自 Ogg 注释，单位是每声道的采�
 
 底部播放栏常驻，离开来源页后继续播放。来源页和底栏共用播放状态和进度。音频目录单击预览，双击文件或曲名可立即播放。列表图标在右侧打开队列、曲库和收藏浮窗，按 Esc 或点击浮窗外可关闭。随机播放在一轮内避免重复，上一首沿实际播放顺序返回。自然播放到队列末尾后，列表循环从头继续。单曲循环复用当前音轨。收藏按路径和音轨保存在 `tmp/music/favorites.json`。 [全局播放器](../src/FFXIVPatchParser.Desktop/GlobalMusicPlayer.xaml) · [播放顺序](../src/FFXIVPatchParser.Desktop/MusicPlaybackOrder.cs)
 
+2026-12-01，PCM 播放改为由 Windows 音频完成事件唤醒独立补流线程。队列预排约 1.2 秒，界面线程只读取进度、更新控件。直接读取和 FFmpeg 解码得到的单／双声道 16 位 PCM 共用这条路径。Windows waveOut 验证在两个逻辑核满载并阻塞界面约 1.8 秒时，旧实现的播放位置前进约 0.32 秒，新实现前进约 1.81 秒。另复查了暂停、定位、循环、自然结束和重播。[补流实现](../src/FFXIVPatchParser.Desktop/PcmLoopPlayer.cs)
+
 ### OrchestrionPlugin 的曲名和文件路径
 
 上游 `SongList.LoadMetadataSheet` 先取得游戏表 `BGM`，按 CSV 的 `ID` 找到对应 `BGM.RowId`，从该行 `File` 取 SCD 路径。`xiv_bgm_metadata.csv` 提供编号和时长。`LoadLangSheet` 再按相同 `ID` 从 `xiv_bgm_zh.csv` 等语言表取曲名、别名和场景。上游通常从社区表更新，失败时读取本地 CSV。 [OrchestrionPlugin 关联实现](https://github.com/perchbirdd/OrchestrionPlugin/blob/e1031563f03d0bd7ae833326e0ac9f05aa67a9bb/Orchestrion/Persistence/SongList.cs#L74-L135) · [中文曲名表](https://github.com/perchbirdd/OrchestrionPlugin/blob/e1031563f03d0bd7ae833326e0ac9f05aa67a9bb/Orchestrion/Data/xiv_bgm_zh.csv)

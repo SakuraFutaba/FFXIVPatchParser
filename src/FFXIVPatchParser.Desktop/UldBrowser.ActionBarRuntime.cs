@@ -32,6 +32,21 @@ public partial class UldBrowser
         var key = RuntimeKey(slot);
         var state = runtimeSlots.GetValueOrDefault(key);
         var menu = new ContextMenu();
+        if (slot.Command.Type == 1)
+        {
+            var details = new MenuItem { Header = "查看技能详情" };
+            details.Click += async (_, _) => await ShowActionDetail(GameActionDetailKind.Action, EffectiveActionBarSlotAction(slot));
+            menu.Items.Add(details);
+            var canvas = slot.Visual.Container.Canvas;
+            AttachActionDetailHover(canvas, () => EffectiveActionBarSlotAction(slot),
+                actionBarConfiguration?.KeyLabelForDetails(slot.BarNumber, slot.Visual.Number));
+            canvas.MouseLeftButtonDown += (_, e) =>
+            {
+                if (!CanUseActionBarInput) return;
+                UsePreviewSlot(slot);
+                e.Handled = true;
+            };
+        }
         var dim = new MenuItem { Header = "图标变暗", IsCheckable = true, IsChecked = state.Dim };
         var cross = new MenuItem { Header = "显示不可用标记", IsCheckable = true, IsChecked = state.Cross };
         var reset = new MenuItem { Header = "恢复槽位状态" };
@@ -52,14 +67,18 @@ public partial class UldBrowser
 
     private void ApplyActionBarRuntimeStates()
     {
+        RefreshActionDetailHover();
         var cooldownId = ActionBarCooldownEnabled.IsChecked == true
             ? (ActionBarCooldownCommand.SelectedItem as CooldownChoice)?.Id : null;
         foreach (var slot in renderedActionBarSlots)
         {
             var state = runtimeSlots.GetValueOrDefault(RuntimeKey(slot));
             if (slot.Visual.IconImage.Image is { } image &&
-                actionBarIcons.TryGetValue((slot.Command.Type, slot.Command.Id), out var icon) && icon.Bitmap is { } bitmap)
-                image.Source = state.Dim ? dimmedIcons.GetValue(bitmap, DimIcon) : bitmap;
+                actionBarIcons.TryGetValue((slot.Command.Type, EffectiveActionBarSlotAction(slot)), out var icon) && icon.Bitmap is { } bitmap)
+            {
+                var desired = state.Dim ? dimmedIcons.GetValue(bitmap, DimIcon) : bitmap;
+                if (!ReferenceEquals(image.Source, desired)) image.Source = desired;
+            }
             if (slot.Command.Type == 1 && slot.Command.Id == cooldownId) continue;
             if (!slot.Visual.Nodes.TryGetValue(8, out var number)) continue;
             if (state.Cross && (number.Canvas.Visibility != Visibility.Visible || cooldownTextSeconds.ContainsKey(slot.Visual) || number.Image == null))

@@ -1,0 +1,8 @@
+{
+  "sheet": "ActionParam",
+  "schemaHash": "778094446A2BC38244604EC572CB741A9F3D282BD277A0D50574C7F89B45D38E",
+  "definitions": [
+    { "index": 0, "name": "Value" },
+    { "index": 1, "name": "ValuePvP" }
+  ]
+}

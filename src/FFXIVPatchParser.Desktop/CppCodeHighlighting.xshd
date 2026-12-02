@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SyntaxDefinition name="C++" extensions=".cpp;.hpp" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <!-- Light+ 色板，语法规则针对客户端反编译文本。 -->
+  <Color name="Comment" foreground="#008000"/>
+  <Color name="ControlFlow" foreground="#AF00DB"/>
+  <Color name="Keyword" foreground="#0000FF"/>
+  <Color name="Type" foreground="#267F99"/>
+  <Color name="Function" foreground="#795E26"/>
+  <Color name="Variable" foreground="#001080"/>
+  <Color name="Constant" foreground="#0070C1"/>
+  <Color name="Number" foreground="#098658"/>
+  <Color name="String" foreground="#A31515"/>
+  <Color name="Escape" foreground="#EE0000"/>
+  <Color name="Directive" foreground="#0000FF"/>
+  <RuleSet>
+    <Span color="Comment" begin="//"/>
+    <Span color="Comment" begin="/\*" end="\*/" multiline="true"/>
+    <Span color="String" begin='(?:u8?|U|L)?"' end='"'>
+      <RuleSet><Rule color="Escape">\\(?:x[0-9A-Fa-f]+|[0-7]{1,3}|.)</Rule></RuleSet>
+    </Span>
+    <Span color="String" begin="(?:u8?|U|L)?'" end="'">
+      <RuleSet><Rule color="Escape">\\(?:x[0-9A-Fa-f]+|[0-7]{1,3}|.)</Rule></RuleSet>
+    </Span>
+    <Keywords color="ControlFlow">
+      <Word>break</Word><Word>case</Word><Word>catch</Word><Word>co_await</Word><Word>co_return</Word>
+      <Word>co_yield</Word><Word>continue</Word><Word>default</Word><Word>delete</Word><Word>do</Word>
+      <Word>else</Word><Word>for</Word><Word>goto</Word><Word>if</Word><Word>new</Word><Word>namespace</Word>
+      <Word>return</Word><Word>switch</Word><Word>throw</Word><Word>try</Word><Word>using</Word><Word>while</Word>
+    </Keywords>
+    <Keywords color="Keyword">
+      <Word>alignas</Word><Word>alignof</Word><Word>asm</Word><Word>auto</Word><Word>bool</Word><Word>char</Word>
+      <Word>char8_t</Word><Word>char16_t</Word><Word>char32_t</Word><Word>class</Word><Word>const</Word>
+      <Word>const_cast</Word><Word>consteval</Word><Word>constexpr</Word><Word>constinit</Word>
+      <Word>decltype</Word><Word>double</Word><Word>dynamic_cast</Word><Word>enum</Word><Word>explicit</Word>
+      <Word>export</Word><Word>extern</Word><Word>false</Word><Word>float</Word><Word>friend</Word>
+      <Word>inline</Word><Word>int</Word><Word>long</Word><Word>mutable</Word><Word>noexcept</Word>
+      <Word>nullptr</Word><Word>operator</Word><Word>private</Word><Word>protected</Word><Word>public</Word>
+      <Word>register</Word><Word>reinterpret_cast</Word><Word>requires</Word><Word>short</Word>
+      <Word>signed</Word><Word>sizeof</Word><Word>static</Word><Word>static_assert</Word><Word>static_cast</Word>
+      <Word>struct</Word><Word>template</Word><Word>this</Word><Word>thread_local</Word><Word>true</Word>
+      <Word>typedef</Word><Word>typeid</Word><Word>typename</Word><Word>union</Word><Word>unsigned</Word>
+      <Word>virtual</Word><Word>void</Word><Word>volatile</Word><Word>wchar_t</Word>
+      <Word>__cdecl</Word><Word>__fastcall</Word><Word>__stdcall</Word><Word>__thiscall</Word>
+      <Word>__vectorcall</Word><Word>__restrict</Word><Word>__ptr32</Word><Word>__ptr64</Word>
+      <Word>__int8</Word><Word>__int16</Word><Word>__int32</Word><Word>__int64</Word>
+    </Keywords>
+    <Keywords color="Type">
+      <Word>size_t</Word><Word>ssize_t</Word><Word>ptrdiff_t</Word><Word>intptr_t</Word><Word>uintptr_t</Word>
+      <Word>bool8</Word><Word>byte</Word><Word>word</Word><Word>dword</Word><Word>qword</Word>
+      <Word>uint</Word><Word>ushort</Word><Word>ulong</Word><Word>ulonglong</Word><Word>longlong</Word><Word>code</Word>
+      <Word>undefined</Word><Word>undefined1</Word><Word>undefined2</Word><Word>undefined4</Word>
+      <Word>undefined6</Word><Word>undefined8</Word><Word>undefined16</Word>
+    </Keywords>
+    <Rule color="Directive">^\s*[#]\s*[a-zA-Z_]\w*</Rule>
+    <Rule color="Number">\b0[xX][0-9a-fA-F]+(?:'[0-9a-fA-F]+)*(?:[uUlL]*)\b</Rule>
+    <Rule color="Number">\b0[bB][01]+(?:'[01]+)*(?:[uUlL]*)\b</Rule>
+    <Rule color="Number">(?&lt;!\w)(?:[0-9]+(?:'[0-9]+)*(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?(?:[uUlLfF]*)(?!\w)</Rule>
+    <Rule color="Type">\b(?:u?int(?:8|16|32|64|128)_t|__m(?:64|128|256|512)[id]?|[A-Za-z_]\w*(?=\s*::))\b</Rule>
+    <Rule color="Function">\b[A-Za-z_]\w*\b(?=\s*\()</Rule>
+    <Rule color="Constant">\b(?:PTR|DAT|LAB|UNK)_[a-zA-Z0-9_]+\b</Rule>
+    <Rule color="Variable">\b(?:(?:param|local|in_stack|unaff|extraout|in_FS_OFFSET|auStack|uStack|dStack|lStack|puStack)_\w+|[bfilpucd][A-Za-z]*Var\d+|[a-z]v\d+|[A-Z]Var\d+)\b</Rule>
+  </RuleSet>
+</SyntaxDefinition>
