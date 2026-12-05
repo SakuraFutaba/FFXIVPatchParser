@@ -55,7 +55,7 @@
     { "index": 15, "name": "Range" },
     { "index": 29, "name": "EffectRange" },
     {
-      "index": 32,
+      "index": 50,
       "name": "ClassJobCategory",
       "converter": { "type": "link", "target": "ClassJobCategory" }
     },

@@ -5,6 +5,17 @@
              FontFamily="{DynamicResource WorkbenchFont}" xml:lang="zh-Hans"
              IsVisibleChanged="ViewVisibilityChanged">
   <UserControl.Resources>
+    <Style x:Key="InstructionCardToolTip" TargetType="ToolTip">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="FontFamily" Value="{DynamicResource WorkbenchFont}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToolTip">
+            <ContentPresenter/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="FunctionTable" TargetType="DataGrid" BasedOn="{StaticResource WorkspaceTableGrid}">
       <Setter Property="CellStyle" Value="{StaticResource WorkspaceTableCell}"/>
       <Setter Property="ColumnHeaderStyle" Value="{StaticResource WorkspaceTableHeader}"/>
@@ -41,55 +52,59 @@
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
     <Style x:Key="AssemblyAddressCell" TargetType="TextBlock" BasedOn="{StaticResource AssemblyCellText}">
-      <Setter Property="Margin" Value="34,0,0,0"/>
+      <Setter Property="Margin" Value="54,0,0,0"/>
     </Style>
     <Style x:Key="AssemblyAddressHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource WorkspaceTableHeader}">
-      <Setter Property="Padding" Value="39,0,5,0"/>
+      <Setter Property="Padding" Value="59,0,5,0"/>
     </Style>
   </UserControl.Resources>
   <Grid x:Name="FunctionLayout">
-    <Grid x:Name="FunctionDirectoryPane" IsVisibleChanged="ViewVisibilityChanged">
+    <Grid x:Name="FunctionDirectoryPane" IsVisibleChanged="ViewVisibilityChanged" SizeChanged="SignatureDirectorySizeChanged">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
-        <RowDefinition Height="*"/>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*" MinHeight="80"/>
+        <RowDefinition Height="4"/>
+        <RowDefinition x:Name="SignatureSectionRow" Height="Auto"/>
       </Grid.RowDefinitions>
       <TextBox x:Name="FunctionSearch" Style="{StaticResource SearchTextBox}" Margin="{StaticResource BrowserToolbarGap}"
                Tag="筛选函数或输入 RVA…" AutomationProperties.Name="筛选函数或输入 RVA"
                ToolTip="输入函数名或分类筛选。输入十六进制 RVA 后按 Enter 跳转到汇编。"
                TextChanged="FilterFunctions" KeyDown="SearchKeyDown" IsEnabled="False" Visibility="Collapsed"/>
-      <ListBox x:Name="FunctionList" Grid.Row="1" Style="{StaticResource WorkspaceDirectoryList}"
-               ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
-               VirtualizingPanel.VirtualizationMode="Recycling"
-               AutomationProperties.Name="函数列表" SelectionChanged="FunctionSelected"
-               PreviewMouseLeftButtonDown="SelectedFunctionClicked" PreviewKeyDown="CodePageKeyDown">
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding DirectoryLabel}" ToolTip="{Binding DirectoryToolTip}" TextTrimming="CharacterEllipsis"/>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <TextBlock x:Name="NavigationStatus" Grid.Row="2" Margin="4,4,0,0" Foreground="{StaticResource Muted}"
-                 TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock">
-            <Style.Triggers>
-              <Trigger Property="Text" Value="">
-                <Setter Property="Visibility" Value="Collapsed"/>
-              </Trigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
-      <Grid Grid.Row="3">
-        <Border Height="1" VerticalAlignment="Top" Margin="4,0" Background="{DynamicResource Border}" IsHitTestVisible="False"/>
-        <Expander x:Name="SignatureSection" Header="签名" Style="{StaticResource WorkspaceDirectorySection}" Margin="0,1,0,0"
-                  Expanded="SignatureSectionExpanded">
-          <ContentControl x:Name="SignatureDirectoryHost" Height="172" HorizontalContentAlignment="Stretch"
-                          VerticalContentAlignment="Stretch" IsTabStop="False"/>
-        </Expander>
-      </Grid>
+      <DockPanel Grid.Row="1">
+        <TextBlock x:Name="NavigationStatus" DockPanel.Dock="Bottom" Margin="4,4,0,0" Foreground="{StaticResource Muted}"
+                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                  <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <ListBox x:Name="FunctionList" Style="{StaticResource WorkspaceDirectoryList}"
+                 ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling"
+                 AutomationProperties.Name="函数列表" SelectionChanged="FunctionSelected"
+                 PreviewMouseLeftButtonDown="SelectedFunctionClicked" PreviewKeyDown="CodePageKeyDown"
+                 PreviewMouseRightButtonUp="FunctionDirectoryCopyMenu">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding DirectoryLabel}" ToolTip="{Binding DirectoryToolTip}" TextTrimming="CharacterEllipsis"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+      <Border Grid.Row="2" Height="1" VerticalAlignment="Center" Margin="10,0" Background="{DynamicResource Border}" IsHitTestVisible="False"/>
+      <GridSplitter x:Name="SignatureSectionSplitter" Grid.Row="2" Height="4" Visibility="Collapsed"
+                    Style="{StaticResource WorkspaceSplitter}" ResizeDirection="Rows" Cursor="SizeNS"
+                    AutomationProperties.Name="调整签名列表高度"/>
+      <Expander x:Name="SignatureSection" Grid.Row="3" Header="签名" Style="{StaticResource WorkspaceDirectorySection}"
+                Expanded="SignatureSectionExpanded" Collapsed="SignatureSectionCollapsed">
+        <ContentControl x:Name="SignatureDirectoryHost" HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch" IsTabStop="False"/>
+      </Expander>
     </Grid>
     <Grid>
       <Grid.RowDefinitions>
@@ -103,8 +118,7 @@
           <StackPanel>
             <TextBlock x:Name="FunctionTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                        ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-            <TextBlock TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}"
-                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"><Run x:Name="FunctionCodeRange" FontFamily="{DynamicResource DisassemblyFont}"/><Run Text=" · 文件偏移 "/><Run x:Name="FunctionFileOffset" FontFamily="{DynamicResource DisassemblyFont}"/></TextBlock>
+            <TextBlock TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}"><Run x:Name="FunctionCodeRange" FontFamily="{DynamicResource DisassemblyFont}"/><Run Text=" · 文件偏移 "/><Run x:Name="FunctionFileOffset" FontFamily="{DynamicResource DisassemblyFont}"/><Run x:Name="FunctionNameSource"/></TextBlock>
           </StackPanel>
         </DockPanel>
         <WrapPanel x:Name="FunctionTabs" Margin="{StaticResource BrowserToolbarGap}" Visibility="Collapsed">
@@ -112,10 +126,7 @@
                        Content="汇编" IsChecked="True" Click="PageClicked" PreviewKeyDown="CodePageKeyDown"/>
           <RadioButton x:Name="CppTab" Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="cpp"
                        Content="C++" Click="PageClicked" PreviewKeyDown="CodePageKeyDown"
-                       ToolTip="自动反编译伪代码（Tab 切换汇编）"/>
-          <RadioButton x:Name="ReviewedCppTab" Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="reviewedCpp"
-                       Content="人工整理" Visibility="Collapsed" Click="PageClicked" PreviewKeyDown="CodePageKeyDown"
-                       ToolTip="匹配客户端构建时显示人工核对的代码"/>
+                       ToolTip="C++ 伪代码（Tab 切换汇编）"/>
           <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="calls" Content="调用" Click="PageClicked"/>
           <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="evidence" Content="定位证据" Click="PageClicked"/>
           <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="flow" Content="分支图" Click="PageClicked"/>
@@ -145,6 +156,13 @@
               </ComboBox>
             </WrapPanel>
             <Grid ClipToBounds="True">
+              <TextBlock x:Name="AssemblyAddressMeasure" Text="0xFFFFFFFF" Style="{StaticResource AssemblyAddressCell}"
+                         Padding="5,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                         Visibility="Hidden" SizeChanged="AssemblyAddressMeasureChanged"/>
+              <Canvas Height="0" IsHitTestVisible="False">
+                <TextBlock x:Name="AssemblyMachineCodeMeasure" Style="{StaticResource AssemblyCellText}"
+                           Visibility="Hidden" LayoutUpdated="AssemblyMachineCodeLayoutUpdated"/>
+              </Canvas>
               <DataGrid x:Name="AssemblyRows" Style="{StaticResource FunctionTable}"
                         IsVisibleChanged="AssemblyVisibilityChanged"
                         AutomationProperties.Name="函数汇编" SelectionChanged="InstructionSelected"
@@ -153,7 +171,7 @@
                         CopyingRowClipboardContent="CopyAssemblyRow" ContextMenuOpening="AssemblyContextMenuOpening">
                 <DataGrid.ContextMenu>
                   <ContextMenu>
-                    <MenuItem Header="查看引用…" InputGestureText="X" Click="OpenSelectedReferences"/>
+                    <MenuItem Header="查看引用…" InputGestureText="X / F12" Click="OpenSelectedReferences"/>
                     <MenuItem Header="重命名符号…" InputGestureText="N" Click="RenameSelectedSymbol"/>
                     <MenuItem Header="编辑注释…" InputGestureText=":" Click="EditAssemblyCommentClicked"/>
                     <MenuItem x:Name="AssemblyGameDataMenu" Header="打开 ULD 详情" Visibility="Collapsed"/>
@@ -165,13 +183,12 @@
                     <Setter Property="ToolTipService.InitialShowDelay" Value="350"/>
                     <Setter Property="ToolTipService.ShowDuration" Value="15000"/>
                     <EventSetter Event="ToolTipOpening" Handler="AssemblyInstructionToolTipOpening"/>
-                    <EventSetter Event="ToolTipClosing" Handler="AssemblyInstructionToolTipClosing"/>
                   </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="RVA" Binding="{Binding Address}" Width="112" MinWidth="112"
+                  <DataGridTextColumn x:Name="AssemblyRvaColumn" Header="RVA" Binding="{Binding Address}" Width="SizeToCells" MinWidth="130"
                                       HeaderStyle="{StaticResource AssemblyAddressHeader}" ElementStyle="{StaticResource AssemblyAddressCell}"/>
-                  <DataGridTemplateColumn Header="机器码" Width="190" ClipboardContentBinding="{Binding MachineCode}">
+                  <DataGridTemplateColumn x:Name="AssemblyMachineCodeColumn" Header="机器码" ClipboardContentBinding="{Binding MachineCode}">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>
                         <local:AssemblySyntaxText Style="{StaticResource AssemblyCellText}" Segments="{Binding MachineTokens}"/>
@@ -204,13 +221,10 @@
           </DockPanel>
           <Grid x:Name="CppPage" Visibility="Collapsed" PreviewKeyDown="CodePageKeyDown">
             <local:CppCodeEditor x:Name="CppEditor" IsVisibleChanged="CppVisibilityChanged"
-                                 AutomationProperties.Name="自动反编译 C++ 伪代码"/>
+                                 AutomationProperties.Name="C++ 伪代码"/>
             <TextBlock x:Name="CppStatus" Style="{StaticResource WorkspaceEmptyNotice}" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite"/>
           </Grid>
-          <local:CppCodeEditor x:Name="ReviewedCppEditor" Visibility="Collapsed"
-                               PreviewKeyDown="CodePageKeyDown" IsVisibleChanged="CppVisibilityChanged"
-                               AutomationProperties.Name="人工整理 C++ 伪代码"/>
           <DockPanel x:Name="CallsPage" Visibility="Collapsed">
             <WrapPanel DockPanel.Dock="Top" Margin="4,4,0,4">
               <Button x:Name="CallSiteButton" Style="{StaticResource PreviewToolbarButton}" Content="跳转到调用点"
@@ -222,10 +236,10 @@
             <DataGrid x:Name="CallRows" Style="{StaticResource FunctionTable}" AutomationProperties.Name="函数调用点"
                       SelectionChanged="CallSelected" MouseDoubleClick="CallDoubleClick" PreviewKeyDown="CallKeyDown">
               <DataGrid.Columns>
-                <DataGridTextColumn Header="方向" Binding="{Binding Direction}" Width="72"/>
+                <DataGridTextColumn Header="方向" Binding="{Binding Direction}" Width="72" ElementStyle="{StaticResource FunctionCodeCellText}"/>
                 <DataGridTextColumn Header="调用点 RVA" Binding="{Binding SiteAddress}" Width="100" ElementStyle="{StaticResource FunctionCodeCellText}"/>
-                <DataGridTextColumn Header="目标 RVA" Binding="{Binding TargetAddress}" Width="110"/>
-                <DataGridTextColumn Header="另一端函数" Binding="{Binding OtherName}" Width="*"/>
+                <DataGridTextColumn Header="目标 RVA" Binding="{Binding TargetAddress}" Width="110" ElementStyle="{StaticResource FunctionCodeCellText}"/>
+                <DataGridTextColumn Header="另一端函数" Binding="{Binding OtherName}" Width="*" ElementStyle="{StaticResource FunctionCodeCellText}"/>
               </DataGrid.Columns>
             </DataGrid>
           </DockPanel>

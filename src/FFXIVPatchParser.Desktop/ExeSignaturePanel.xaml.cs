@@ -35,6 +35,7 @@ public partial class ExeSignaturePanel : UserControl
 
     private ClientFunctionIndex? index;
     private SignatureRow[] rows = [];
+    private ClientSignatureResult? selectedResult;
     private bool updatingFilters;
     private bool updatingRows;
 
@@ -60,6 +61,7 @@ public partial class ExeSignaturePanel : UserControl
         if (ReferenceEquals(index, next)) return;
         index = next;
         rows = next?.Signatures.Select(result => new SignatureRow(result)).ToArray() ?? [];
+        selectedResult = null;
         updatingFilters = true;
         try
         {
@@ -72,6 +74,7 @@ public partial class ExeSignaturePanel : UserControl
 
     internal void SelectResult(ClientSignatureResult result)
     {
+        selectedResult = result;
         updatingFilters = true;
         try
         {
@@ -82,8 +85,8 @@ public partial class ExeSignaturePanel : UserControl
         ApplyFilter(result);
     }
 
-    private void FilterChanged(object sender, TextChangedEventArgs e) => ApplyFilter(Selected);
-    private void CategoryChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter(Selected);
+    private void FilterChanged(object sender, TextChangedEventArgs e) => ApplyFilter(selectedResult);
+    private void CategoryChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter(selectedResult);
     private ClientSignatureResult? Selected => (SignatureRows?.SelectedItem as SignatureRow)?.Result;
 
     private void ApplyFilter(ClientSignatureResult? selected)
@@ -157,7 +160,11 @@ public partial class ExeSignaturePanel : UserControl
             result.Status == "Resolved" ? "" : FormatRvas("候选目标 RVA", result.CandidateTargetRvas),
             aliases.Length > 0 ? "同址名称 " + string.Join("、", aliases) : ""
         }.Where(line => !string.IsNullOrWhiteSpace(line)));
-        if (!updatingRows) ResultChosen?.Invoke();
+        if (!updatingRows)
+        {
+            selectedResult = result;
+            ResultChosen?.Invoke();
+        }
     }
 
     private void OpenTarget(object sender, RoutedEventArgs e) => OpenSelectedTarget();

@@ -195,7 +195,12 @@ public partial class MapPreview : UserControl
         try
         {
             MapList.ItemsSource = rows;
-            if (selectedMap != null) MapList.SelectedItem = rows.FirstOrDefault(map => CameraMapKey(map) == CameraMapKey(selectedMap));
+            if (selectedMap != null)
+            {
+                var selected = rows.FirstOrDefault(map => CameraMapKey(map) == CameraMapKey(selectedMap));
+                MapList.SelectedItem = selected;
+                if (selected != null && MapList.IsVisible) MapList.ScrollIntoView(selected);
+            }
         }
         finally { updatingList = false; }
         MapCount.Text = rows.Count == 0 ? "没有匹配的地图。" : "";

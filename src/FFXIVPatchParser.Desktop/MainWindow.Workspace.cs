@@ -29,7 +29,8 @@ public partial class MainWindow
     {
         var page when page == LocalFilesNav => LocalFunctionsTab.IsChecked == true ? LocalFunctionsTab :
             LocalGameFilesTab.IsChecked == true ? LocalGameFilesTab : LocalAssetFilesTab,
-        var page when page == PatchNav => PatchAssetsTab.IsChecked == true ? PatchAssetsTab : PatchGameFilesTab,
+        var page when page == PatchNav => PatchFunctionsTab.IsChecked == true ? PatchFunctionsTab :
+            PatchAssetsTab.IsChecked == true ? PatchAssetsTab : PatchGameFilesTab,
         var page when page == SqPackNav => ResearchTablePageTab.IsChecked == true ? ResearchTablePageTab : NativeTablePageTab,
         var page when page == LocalImagesNav => UldPageTab.IsChecked == true ? UldPageTab : IconPageTab.IsChecked == true ? IconPageTab : TexturePageTab,
         var page when page == LocalModelsNav && CharacterPageTab.IsChecked == true => CharacterPageTab,
@@ -82,7 +83,7 @@ public partial class MainWindow
     private void ClearWorkspaceRecent(bool patchSource)
     {
         ForgetClosedEditors(patchSource);
-        var patchCategories = new[] { PatchGameFilesTab, PatchAssetsTab, DiffNav, PatchImagesNav, PatchModelsNav, PatchAudioNav };
+        var patchCategories = new[] { PatchGameFilesTab, PatchAssetsTab, PatchFunctionsTab, DiffNav, PatchImagesNav, PatchModelsNav, PatchAudioNav };
         foreach (var category in recentWorkspaceFiles.Keys.Where(category => patchCategories.Contains(category) == patchSource).ToArray())
             recentWorkspaceFiles.Remove(category);
         WorkspaceInput.Dismiss();
@@ -123,7 +124,8 @@ public partial class MainWindow
         FitWorkspaceActions();
         LocalTableHeader.Visibility = activeNavigation == SqPackNav ? Visibility.Visible : Visibility.Collapsed;
         DiffTableHeader.Visibility = diff ? Visibility.Visible : Visibility.Collapsed;
-        MediaEditorHeader.Visibility = !diff && !onlyNativeTabs && activeNavigation != CatalogNav && activeNavigation != SettingsNav
+        MediaEditorHeader.Visibility = !diff && !onlyNativeTabs && activeNavigation != CatalogNav && activeNavigation != SettingsNav &&
+            WorkspaceCategory != PatchFunctionsTab
             ? Visibility.Visible : Visibility.Collapsed;
         if (MediaEditorHeader.Visibility == Visibility.Visible)
         {
@@ -144,6 +146,10 @@ public partial class MainWindow
     private (FrameworkElement? Pane, FrameworkElement?[] Actions) GetWorkspacePane()
     {
         var view = SqPackView;
+        if (activeNavigation == CatalogNav)
+            return (CatalogTree, [RefreshButton, OpenPatchButton, DownloadButton, ViewCatalogPatchButton]);
+        if (activeNavigation == PatchNav && PatchFunctionsTab.IsChecked == true)
+            return (PatchFunctions.DirectoryPane, [PatchFunctions.Actions, PatchFunctions.CancelButton]);
         if (activeNavigation == PatchNav)
             return PatchAssetsTab.IsChecked == true ? (PatchAssets.AssetsTree, [Part(PatchAssets)])
                 : (ResourcesTree, [Part(ResourceHexView), Part(ResourceHexView, "WorkspaceOffsets")]);
@@ -190,7 +196,7 @@ public partial class MainWindow
 
     private void ApplyWorkspaceInsets()
     {
-        var flushPreview = activeNavigation == DiffNav || activeNavigation == SqPackNav || activeNavigation == PatchImagesNav ||
+        var flushPreview = WorkspaceCategory == PatchFunctionsTab || activeNavigation == CatalogNav || activeNavigation == DiffNav || activeNavigation == SqPackNav || activeNavigation == PatchImagesNav ||
                            activeNavigation == LocalImagesNav || activeNavigation == LocalModelsNav || activeNavigation == LocalMapsNav ||
                            activeNavigation == PatchModelsNav || activeNavigation == LocalAudioNav || activeNavigation == PatchAudioNav ||
                            activeNavigation == LocalFilesNav && (SqPackView.FileModelPreview.IsVisible || SqPackView.FileMapPreview.IsVisible);
@@ -372,7 +378,8 @@ public partial class MainWindow
     private Task CloseWorkspaceEditorAsync()
     {
         if (activeNavigation == PatchNav)
-            return PatchAssetsTab.IsChecked == true ? PatchAssets.CloseCurrentEditorAsync() : patchGameEditors.CloseCurrentAsync();
+            return PatchFunctionsTab.IsChecked == true ? Task.CompletedTask :
+                PatchAssetsTab.IsChecked == true ? PatchAssets.CloseCurrentEditorAsync() : patchGameEditors.CloseCurrentAsync();
         if (activeNavigation == DiffNav) return CurrentDiffTableName is { } name ? CloseDiffTableTab(name) : Task.CompletedTask;
         return SqPackView.IsVisible ? SqPackView.CloseCurrentEditorAsync() : Task.CompletedTask;
     }

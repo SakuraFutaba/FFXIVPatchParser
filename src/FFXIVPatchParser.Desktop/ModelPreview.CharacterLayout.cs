@@ -17,6 +17,8 @@ public partial class ModelPreview
     private bool syncingCharacterRace;
     private CancellationTokenSource? npcListRequest;
     private NpcChoice[]? npcChoices;
+    private NpcChoice? selectedNpcChoice;
+    private bool filteringNpcChoices;
     private bool CharacterMode => ShowBrowser && catalogueMode == ModelCatalogueMode.Character;
 
     private void InitializeCharacterLayout()
@@ -96,6 +98,7 @@ public partial class ModelPreview
     {
         npcListRequest?.Cancel();
         npcChoices = null;
+        selectedNpcChoice = null;
         NpcAppearanceChoice.ItemsSource = null;
         NpcAppearanceSearch.Clear();
         NpcAppearanceStatus.Text = "";
@@ -153,14 +156,22 @@ public partial class ModelPreview
     {
         if (npcChoices == null) return;
         var query = NpcAppearanceSearch.Text.Trim();
-        NpcAppearanceChoice.ItemsSource = query.Length == 0 ? npcChoices : npcChoices.Where(choice =>
+        var matches = query.Length == 0 ? npcChoices : npcChoices.Where(choice =>
             choice.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             choice.Preset.Code.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        filteringNpcChoices = true;
+        try
+        {
+            NpcAppearanceChoice.ItemsSource = matches;
+            if (selectedNpcChoice != null) NpcAppearanceChoice.SelectedItem = matches.FirstOrDefault(choice => choice == selectedNpcChoice);
+        }
+        finally { filteringNpcChoices = false; }
     }
 
     private async void NpcAppearanceChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!CharacterMode || source == null || NpcAppearanceChoice.SelectedItem is not NpcChoice choice) return;
+        if (filteringNpcChoices || !CharacterMode || source == null || NpcAppearanceChoice.SelectedItem is not NpcChoice choice) return;
+        selectedNpcChoice = choice;
         if (Editors == null) await ReadNpc(choice);
         else await Editors.OpenAsync($"npc:{choice.Preset.RowId}", choice.Label, () => ReadNpc(choice));
     }

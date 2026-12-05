@@ -43,20 +43,8 @@ public partial class SqPackBrowser
         CellTargetIconButton.Visibility = bitmap == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static TableRow[] BuildTableRows(RelatedSheetPage page)
-    {
-        var relatedRows = page.Cells.ToLookup(pair => pair.Key.Row);
-        return page.Data.Rows.Select(pair =>
-        {
-            var cells = new TableRelatedCell?[pair.Value.Length];
-            foreach (var relation in relatedRows[pair.Key])
-                cells[relation.Key.Column] = new(relation.Value);
-            return new TableRow(pair.Key, pair.Value, cells);
-        }).ToArray();
-    }
-
     private bool IconOnlyColumn(TablePage page, int index) => showRelations &&
-        (page.Columns[index].Name == "Icon" || page.Rows.Any(row => row.Related[index]?.Relation.IconPath != null));
+        (page.Columns[index].Name == "Icon" || page.IconColumns.Contains(index));
 
     private void ResetTableColumnSizing(object sender, RoutedEventArgs e)
     {
@@ -78,14 +66,14 @@ public partial class SqPackBrowser
             SelectTableCell(row, column, focus: false);
     }
 
-    private void ApplyTableColumnSizing(TablePage page, bool viewportOnly = false)
+    private void ApplyTableColumnSizing(TablePage page, bool viewportOnly = true)
     {
         var iconOnly = Enumerable.Range(0, TableGrid.Columns.Count - 1).Select(index => IconOnlyColumn(page, index)).ToArray();
         TableColumnSizing.Apply(TableGrid, page.Rows, (row, displayIndex) =>
         {
             if (displayIndex == 0) return (row.Key, 0, false);
             var index = displayIndex - 1;
-            var related = row.Related[index];
+            var related = row.Related?[index];
             var showText = !iconOnly[displayIndex - 1];
             var iconWidth = related?.PreviewIconPath == null ? 0 : TableIconSize + (showText ? TableIconSpacing : 0);
             return (showText ? row.GridValues[index] : "", iconWidth, related?.IsLink == true);
@@ -148,7 +136,7 @@ public partial class SqPackBrowser
     {
         tableIconCancellation?.Cancel();
         if (!showRelations || !TableGrid.IsVisible || closing || tablePage is not { } page || game is not { } source) return;
-        var groups = page.Rows.SelectMany(row => row.Related)
+        var groups = TableColumnSizing.ViewportRows(TableGrid, page.Rows).SelectMany(row => row.Related ?? [])
             .OfType<TableRelatedCell>().Where(cell => cell.PreviewIconPath != null)
             .GroupBy(cell => cell.PreviewIconPath!, StringComparer.Ordinal).ToArray();
         if (groups.Length == 0) return;

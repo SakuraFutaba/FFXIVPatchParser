@@ -34,6 +34,7 @@ public sealed partial class ClientFunctionIndex
     private static readonly object SignatureCacheLock = new();
     private static readonly Queue<(string Hash, IReadOnlyList<ClientSignatureResult> Rows)> SignatureCache = new();
     private readonly Dictionary<uint, string[]> signatureNames = [];
+    private readonly Dictionary<uint, ClientInstructionTokenKind> signatureSymbolKinds = [];
     private readonly Dictionary<uint, ClientFunctionEntry> signatureFunctions = [];
     private ClientFunctionEntry[] signatureLeaves = [];
     public IReadOnlyList<ClientSignatureResult> Signatures { get; }
@@ -274,6 +275,16 @@ public sealed partial class ClientFunctionIndex
             uint rva = group.Key;
             var names = group.Select(row => row.Name).Distinct().Order(StringComparer.Ordinal).ToArray();
             signatureNames.Add(rva, names);
+            var primary = group.First(row => row.Name == names[0]);
+            signatureSymbolKinds.Add(rva, primary.Kind switch
+            {
+                "Function" => ClientInstructionTokenKind.FunctionSymbol,
+                "VirtualTable" => ClientInstructionTokenKind.VirtualTableSymbol,
+                "StaticAddress" when primary.Name.EndsWith(".Instance", StringComparison.Ordinal) ||
+                    primary.Name.EndsWith(".Instances", StringComparison.Ordinal) => ClientInstructionTokenKind.InstanceSymbol,
+                "StaticAddress" => ClientInstructionTokenKind.StaticSymbol,
+                _ => ClientInstructionTokenKind.Address
+            });
             if (group.First().Kind != "Function") continue;
             var range = FindUnwind(rva);
             Map(rva, true, out int offset, out int available);

@@ -152,7 +152,7 @@ public partial class ExeFunctionResearchView : UserControl
         {
             ["assembly"] = AssemblyPage, ["calls"] = CallsPage, ["evidence"] = EvidencePage,
             ["flow"] = FlowPage,
-            ["compare"] = ComparePage, ["cpp"] = CppPage, ["reviewedCpp"] = ReviewedCppEditor, ["signatures"] = SignaturePanel
+            ["compare"] = ComparePage, ["cpp"] = CppPage, ["signatures"] = SignaturePanel
         };
         ClearFunction();
         ReadStatus.Text = "连接游戏目录后可读取客户端函数。";
@@ -351,7 +351,10 @@ public partial class ExeFunctionResearchView : UserControl
         {
             FunctionList.ItemsSource = matches;
             if (selection != null && FindChoiceIndex(matches, selection) is int position)
+            {
                 FunctionList.SelectedIndex = position;
+                if (FunctionList.IsVisible) FunctionList.ScrollIntoView(matches[position]);
+            }
         }
         finally { changingList = false; }
     }
@@ -489,7 +492,17 @@ public partial class ExeFunctionResearchView : UserControl
         FunctionTitle.Text = entry.Category == "手工地址" ? name : entry.Title;
         FunctionCodeRange.Text = $"{name} · RVA {Hex(entry.Rva)}–{Hex(entry.EndRva)}";
         FunctionFileOffset.Text = Hex(entry.FileOffset);
+        var choice = FindDirectoryEntry(entry.Rva);
+        var nameSource = LocalSymbolName(entry.Rva) != null ? "本地命名" :
+            choice is { } found && found.Rva == entry.Rva ? found.Directory.NameSource : null;
+        FunctionNameSource.Text = nameSource == null ? "" : $" · 来源 {nameSource}";
         FunctionHeading.Visibility = Visibility.Visible;
+    }
+
+    private void AssemblyAddressMeasureChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is FrameworkElement sample && AssemblyRvaColumn != null)
+            AssemblyRvaColumn.MinWidth = Math.Max(130, Math.Ceiling(e.NewSize.Width + sample.Margin.Left + sample.Margin.Right) + 2);
     }
 
     private void ClearFunction()
@@ -529,6 +542,7 @@ public partial class ExeFunctionResearchView : UserControl
             $"文件偏移  {Hex(result.Entry.FileOffset)}",
             "",
             result.Entry.Evidence,
+            result.Entry.EntrySignature.Length == 0 ? "" : $"入口签名  {result.Entry.EntrySignature}",
             BuildSignatureEvidence(current, result.Entry.Rva)
         ]);
         ShowPage();

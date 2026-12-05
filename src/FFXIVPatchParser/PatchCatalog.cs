@@ -40,7 +40,7 @@ public static class PatchCatalog
     private static string Root => Path.Combine(Workspace.Temp, "patches");
     public static CatalogDocument? Cached() => File.Exists(Path.Combine(Root, "catalog.json"))
         ? JsonSerializer.Deserialize<CatalogDocument>(File.ReadAllText(Path.Combine(Root, "catalog.json")), Workspace.Json) : null;
-    private static Uri Sign(string url)
+    internal static Uri Sign(string url)
     {
         var uri = new Uri(url);
         if (uri.Scheme != "https" || !uri.Host.EndsWith(".jijiagames.com", StringComparison.OrdinalIgnoreCase))

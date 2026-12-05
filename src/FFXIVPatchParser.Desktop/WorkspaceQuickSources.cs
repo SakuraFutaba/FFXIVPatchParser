@@ -95,7 +95,9 @@ public partial class SqPackBrowser
         return OpenGameFileEditor(file);
     }
 
-    private FileInfo? FindGameFile(string input, out List<int> positions)
+    private FileInfo? FindGameFile(string input, out List<int> positions) => FindGameEntry(input, out positions) as FileInfo;
+
+    private FileSystemInfo? FindGameEntry(string input, out List<int> positions)
     {
         positions = [];
         if (game == null) throw new InvalidOperationException("请先连接游戏目录。");
@@ -111,7 +113,8 @@ public partial class SqPackBrowser
             for (var index = 0; index < nodes.Count; index++)
             {
                 var node = nodes[index];
-                if (node.Payload is FileInfo file && path.Equals(file.FullName, StringComparison.OrdinalIgnoreCase))
+                if (node.Payload is FileSystemInfo file && (path.Equals(file.FullName, StringComparison.OrdinalIgnoreCase) ||
+                    node.CompactParents.Contains(path, StringComparer.OrdinalIgnoreCase)))
                 {
                     positions.Add(index);
                     return file;

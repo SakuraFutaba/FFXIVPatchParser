@@ -109,7 +109,7 @@
               <RowDefinition Height="*"/>
               <RowDefinition Height="Auto" SharedSizeGroup="BrowserFooter"/>
             </Grid.RowDefinitions>
-            <TextBox x:Name="FileHexText" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" FontSize="12"
+            <TextBox x:Name="FileHexText" IsReadOnly="True" FontFamily="{DynamicResource DisassemblyFont}" local:FontPreferences.UseDisassemblyTypography="True" FontSize="12"
                      Padding="10,8" TextWrapping="NoWrap" VerticalContentAlignment="Top"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                      AutomationProperties.Name="文件十六进制内容"/>
@@ -117,7 +117,7 @@
                     Margin="0" Padding="0" BorderThickness="0" Background="Transparent" Visibility="Collapsed">
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="PreviousFileHexButton" Style="{StaticResource PreviousItemButton}" Margin="0,0,6,0" ToolTip="上一个字节区间" AutomationProperties.Name="上一个字节区间" Click="PreviousFileHex"/>
-                <TextBox x:Name="FileOffsetInput" Style="{StaticResource PreviewToolbarTextBox}" Width="116" FontFamily="Consolas" Tag="十六进制偏移" KeyDown="FileOffsetKeyDown"
+                <TextBox x:Name="FileOffsetInput" Style="{StaticResource PreviewToolbarTextBox}" Width="116" FontFamily="{DynamicResource DisassemblyFont}" local:FontPreferences.UseDisassemblyTypography="True" Tag="十六进制偏移" KeyDown="FileOffsetKeyDown"
                          AutomationProperties.Name="十六进制偏移"/>
                 <Button Style="{StaticResource PreviewToolbarButton}" Content="跳转" Click="GoToFileOffset" Margin="6,0,0,0"/>
                 <Button x:Name="NextFileHexButton" Style="{StaticResource NextItemButton}" ToolTip="下一个字节区间" AutomationProperties.Name="下一个字节区间"
@@ -378,7 +378,7 @@
                 Click="SwitchGameFunctions" Visibility="Collapsed" HorizontalAlignment="Left"/>
         <StackPanel x:Name="GameHexToolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="{StaticResource BrowserToolbarGap}">
           <Button x:Name="GameFilePrevious" Style="{StaticResource PreviousItemButton}" Click="PreviousGameBytes" ToolTip="上一页"/>
-          <TextBox x:Name="GameFileOffset" Style="{StaticResource PreviewToolbarTextBox}" Width="140" FontFamily="Consolas" Margin="6,0" KeyDown="GameOffsetEntered" ToolTip="输入十六进制文件偏移后按回车"/>
+          <TextBox x:Name="GameFileOffset" Style="{StaticResource PreviewToolbarTextBox}" Width="140" FontFamily="{DynamicResource DisassemblyFont}" local:FontPreferences.UseDisassemblyTypography="True" Margin="6,0" KeyDown="GameOffsetEntered" ToolTip="输入十六进制文件偏移后按回车"/>
           <Button x:Name="GameFileNext" Style="{StaticResource NextItemButton}" Click="NextGameBytes" ToolTip="下一页"/>
           <Button Style="{StaticResource PreviewToolbarButton}" Content="跳转" Click="JumpToGameOffset" Margin="6,0,0,0"/>
         </StackPanel>
@@ -386,7 +386,7 @@
           <TextBlock x:Name="GameFilePath" Visibility="Collapsed"/>
           <TextBlock x:Name="GameFileStatus" Visibility="Collapsed"/>
           <Border Style="{StaticResource RoundedPreviewFrame}" Padding="0" Visibility="{Binding Visibility, ElementName=GameFileBytes}">
-            <TextBox x:Name="GameFileBytes" IsReadOnly="True" Visibility="Collapsed" FontFamily="Consolas" Background="Transparent" BorderThickness="0"
+            <TextBox x:Name="GameFileBytes" IsReadOnly="True" Visibility="Collapsed" FontFamily="{DynamicResource DisassemblyFont}" local:FontPreferences.UseDisassemblyTypography="True" Background="Transparent" BorderThickness="0"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                      ToolTip="{Binding Text, ElementName=GameFilePath}"/>
           </Border>

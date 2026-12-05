@@ -42,6 +42,7 @@ public sealed partial class ClientFunctionIndex
         }
         foreach (var note in entry.Pseudocode) pending.Push(note.Rva);
         foreach (var note in entry.Annotations) pending.Push(note.Rva);
+        foreach (var branch in entry.RecoveredBranchRvas) pending.Push(branch);
         pending.Push(entry.Rva);
         var decoded = new Dictionary<uint, Instruction>();
         while (pending.TryPop(out var start))

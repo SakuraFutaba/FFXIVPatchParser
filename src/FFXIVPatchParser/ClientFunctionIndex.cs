@@ -5,14 +5,27 @@ using System.Text.Json;
 
 namespace FFXIVPatchParser;
 
-public sealed record ClientFunctionNote(uint Rva, string Text);
-public readonly record struct ClientFunctionDirectoryEntry(uint Rva, uint EndRva, string Name);
+public sealed record ClientFunctionNote(uint Rva, string Text)
+{
+    public IReadOnlyList<uint> GameIdRvas { get; init; } = [];
+    public string Comment { get; init; } = "";
+}
+public sealed record ClientFunctionParameterDoc(string Name, string Description);
+public sealed record ClientFunctionDocumentation(string Summary, IReadOnlyList<ClientFunctionParameterDoc> Parameters, string Returns);
+public readonly record struct ClientFunctionDirectoryEntry(uint Rva, uint EndRva, string Name)
+{
+    public string? NameSource { get; init; }
+}
 public sealed record ClientFunctionAnnotation(uint Rva, string Kind, uint Id, string Evidence = "");
 public sealed record ClientFunctionEntry(string Name, string Title, string Category, uint Rva, uint EndRva,
     long FileOffset, string Evidence, IReadOnlyList<ClientFunctionNote> Pseudocode,
     IReadOnlyList<ClientFunctionAnnotation> Annotations)
 {
     public IReadOnlyList<uint> VerifiedCallerRvas { get; init; } = [];
+    public string EntrySignature { get; init; } = "";
+    public IReadOnlyList<uint> RecoveredBranchRvas { get; init; } = [];
+    public IReadOnlyDictionary<string, string> CppLocalNames { get; init; } = new Dictionary<string, string>();
+    public ClientFunctionDocumentation? FunctionDocumentation { get; init; }
     // 非零 RVA 指向相应语句的代表指令。仅用于结构排版的行使用 0。
     public IReadOnlyList<ClientFunctionNote> CppPseudocode { get; init; } = [];
 }
@@ -47,6 +60,7 @@ public sealed partial class ClientFunctionIndex
     {
         public SignatureCorrection[] SignatureCorrections { get; init; } = [];
         public GameIdParameter[] GameIdParameters { get; init; } = [];
+        public uint? ClassJobFieldRva { get; init; }
     }
 
     public string Build { get; }
@@ -85,7 +99,8 @@ public sealed partial class ClientFunctionIndex
         Sha256 = Convert.ToHexString(SHA256.HashData(image));
         unwind = ReadUnwindRanges(header.ExceptionTableDirectory, token);
         IndexChains(token);
-        Build = "未收录构建";
+        Build = Sha256 == "15A24E8E26491B0CD0CB210897B8CC3540B786CF9D982E4102F6681FEFDB3FB4"
+            ? "2026.11.25.0000.0000" : "未收录构建";
         Functions = [];
         SignatureCorrection[] corrections = [];
         var asm = typeof(ClientFunctionIndex).Assembly;
@@ -108,10 +123,12 @@ public sealed partial class ClientFunctionIndex
                     VerifyCallSite(site, function);
             corrections = catalog.SignatureCorrections;
             gameIdParameters = catalog.GameIdParameters.ToDictionary(parameter => parameter.Rva);
+            classJobFieldRva = catalog.ClassJobFieldRva;
             break;
         }
         Signatures = ScanSignatures(corrections, token);
         IndexSignatureNames(token);
+        IndexGameIdParameters();
         DirectoryFunctions = BuildDirectory();
     }
 
@@ -124,9 +141,13 @@ public sealed partial class ClientFunctionIndex
             entries.TryAdd(range.Start, new(range.Start, PrimaryRangeEnd(range), $"sub_{range.Start:X}"));
         }
         foreach (var (rva, entry) in signatureFunctions)
-            entries[rva] = new(entry.Rva, entry.EndRva, entry.Name);
+            entries[rva] = new(entry.Rva, entry.EndRva, entry.Name) { NameSource = "FFCS 签名" };
         foreach (var entry in Functions)
-            entries[entry.Rva] = new(entry.Rva, entry.EndRva, entry.Name);
+            entries[entry.Rva] = new(entry.Rva, entry.EndRva, entry.Name)
+            {
+                NameSource = signatureNames.TryGetValue(entry.Rva, out var names) && names.Contains(entry.Name, StringComparer.Ordinal)
+                    ? "FFCS 签名 · 人工复核" : "项目人工核对"
+            };
         return entries.Values.OrderBy(entry => entry.Rva).ToArray();
     }
 
@@ -167,7 +188,8 @@ public sealed partial class ClientFunctionIndex
         ? ranges.First(part => part.Start <= range.Start && range.Start < part.End).End : range.End;
 
     private CodeRange[] FunctionRanges(ClientFunctionEntry entry) =>
-        entry.Category == ".pdata" && unwindGroups.TryGetValue(entry.Rva, out var ranges)
+        unwindGroups.TryGetValue(entry.Rva, out var ranges) &&
+        (entry.Category == ".pdata" || ranges.Any(range => range.Start <= entry.Rva && entry.Rva < range.End && range.End == entry.EndRva))
             ? ranges : [new(entry.Rva, entry.EndRva)];
 
     private CodeRange[] ReadUnwindRanges(DirectoryEntry directory, CancellationToken token)

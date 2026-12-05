@@ -48,13 +48,13 @@ public partial class ExeFunctionResearchView
         analysis is { } current && EditFunctionComment(FunctionCommentAnchor.Cpp(reviewed, current.Entry.Rva, lineIndex, line),
             $"{(reviewed ? "人工整理" : "C++")} · {current.Entry.Name} · 第 {lineIndex + 1} 行");
 
-    private bool EditFunctionComment(FunctionCommentAnchor anchor, string location, bool rename = false)
+    private bool EditFunctionComment(FunctionCommentAnchor anchor, string location, bool rename = false, string? symbolName = null)
     {
         if (GetFunctionComments(retry: true) is not { } store) return false;
         string? original = store.Get(anchor);
         var editor = new TextBox
         {
-            Text = original ?? "", AcceptsReturn = !rename, TextWrapping = rename ? TextWrapping.NoWrap : TextWrapping.Wrap,
+            Text = original ?? symbolName ?? "", AcceptsReturn = !rename, TextWrapping = rename ? TextWrapping.NoWrap : TextWrapping.Wrap,
             VerticalContentAlignment = rename ? VerticalAlignment.Center : VerticalAlignment.Top,
             VerticalScrollBarVisibility = rename ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto,
             MaxLength = rename ? 128 : 0
@@ -105,6 +105,11 @@ public partial class ExeFunctionResearchView
             try
             {
                 string value = rename ? editor.Text.Trim() : editor.Text;
+                if (rename && string.Equals(value, symbolName, StringComparison.Ordinal))
+                {
+                    dialog.DialogResult = true;
+                    return;
+                }
                 if (rename && value.Length > 0 && (!char.IsAsciiLetter(value[0]) && value[0] != '_' ||
                     value.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_')))
                     throw new IOException("名称只能包含英文字母、数字和下划线，开头不能是数字。");

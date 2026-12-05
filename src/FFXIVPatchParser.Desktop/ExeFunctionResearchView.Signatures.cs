@@ -4,6 +4,9 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
+    private const double MinimumSignatureHeight = 112;
+    private GridLength expandedSignatureHeight = new(199);
+
     private void InitializeSignaturePanel()
     {
         SignatureDirectoryHost.Content = SignaturePanel.Directory;
@@ -12,7 +15,31 @@ public partial class ExeFunctionResearchView
         SignaturePanel.OpenBytesRequested += (address, offset) => RequestBytes(address, offset);
     }
 
-    private void SignatureSectionExpanded(object sender, RoutedEventArgs e) => UpdateSignaturePage();
+    private void SignatureSectionExpanded(object sender, RoutedEventArgs e)
+    {
+        SignatureSectionSplitter.Visibility = Visibility.Visible;
+        SignatureSectionRow.MinHeight = MinimumSignatureHeight;
+        SignatureSectionRow.Height = expandedSignatureHeight;
+        LimitSignatureHeight();
+        UpdateSignaturePage();
+    }
+
+    private void SignatureSectionCollapsed(object sender, RoutedEventArgs e)
+    {
+        expandedSignatureHeight = SignatureSectionRow.Height;
+        SignatureSectionRow.MinHeight = 0;
+        SignatureSectionRow.Height = GridLength.Auto;
+        SignatureSectionSplitter.Visibility = Visibility.Collapsed;
+    }
+
+    private void SignatureDirectorySizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.HeightChanged && SignatureSection?.IsExpanded == true) LimitSignatureHeight();
+    }
+
+    private void LimitSignatureHeight() => SignatureSectionRow.MaxHeight = Math.Max(MinimumSignatureHeight,
+        FunctionDirectoryPane.ActualHeight - FunctionDirectoryPane.RowDefinitions[0].ActualHeight -
+        FunctionDirectoryPane.RowDefinitions[1].MinHeight - SignatureSectionSplitter.Height);
 
     private void UpdateSignaturePage()
     {

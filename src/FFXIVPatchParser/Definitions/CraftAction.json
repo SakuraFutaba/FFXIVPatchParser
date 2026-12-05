@@ -4,6 +4,7 @@
   "defaultColumn": "Name",
   "definitions": [
     { "index": 0, "name": "Name" },
+    { "index": 1, "name": "Description" },
     { "index": 4, "name": "Icon", "converter": { "type": "icon" } }
   ]
 }

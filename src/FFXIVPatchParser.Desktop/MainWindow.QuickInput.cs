@@ -108,6 +108,9 @@ public partial class MainWindow
     private QuickScope? GetQuickScope()
     {
         var view = SqPackView;
+        if (activeNavigation == PatchNav && PatchFunctionsTab.IsChecked == true)
+            return new(PatchFunctions.DirectoryPane, "函数", PatchFunctions.SearchBox, () => WorkspaceQuickSources.Rows(
+                PatchFunctions.Pairs.ToArray(), pair => pair.Name, pair => pair.Source, PatchFunctions.SelectPair));
         if (activeNavigation == PatchNav)
             return PatchAssetsTab.IsChecked == true
                 ? Tree(PatchAssets.AssetsTree, "变更资源", PatchAssets.AssetSearch)
@@ -178,9 +181,8 @@ public partial class MainWindow
                 map => map.ScenePath, map => { maps.MapList.SelectedItem = map; maps.MapList.ScrollIntoView(map); }));
         }
         if (activeNavigation == CatalogNav)
-            return new(CatalogGrid, "补丁版本", CatalogSearch, () => WorkspaceQuickSources.Rows(
-                CatalogGrid.Items.OfType<CatalogRow>().ToArray(), row => row.Package.Name, row => row.Package.VersionView ?? "",
-                row => { CatalogGrid.SelectedItem = row; CatalogGrid.ScrollIntoView(row); }));
+            return new(CatalogTree, "补丁版本", CatalogSearch, () => WorkspaceQuickSources.Rows(
+                catalogRows, row => row.Package.Name, row => row.Package.VersionView, RevealCatalogRow));
         return null;
 
         static QuickScope Tree(TreeView tree, string name, TextBox? filter) =>

@@ -1,0 +1,8 @@
+{
+  "sheet": "LogMessage",
+  "schemaHash": "6EA7248D137570B5006DBFD18AEB6333C06208E2D1B95E5B5EA890B931ED3ED2",
+  "defaultColumn": "Text",
+  "definitions": [
+    { "index": 5, "name": "Text" }
+  ]
+}

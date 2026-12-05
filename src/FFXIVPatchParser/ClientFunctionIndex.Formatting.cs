@@ -4,7 +4,11 @@ using Iced.Intel;
 
 namespace FFXIVPatchParser;
 
-public enum ClientInstructionTokenKind { Text, Keyword, Mnemonic, Register, Number, Address, Punctuation, OperandEncoding }
+public enum ClientInstructionTokenKind
+{
+    Text, Keyword, Mnemonic, Register, Number, Address, Punctuation, OperandEncoding,
+    FunctionSymbol, VirtualTableSymbol, InstanceSymbol, StaticSymbol
+}
 
 public readonly record struct ClientInstructionToken(string Text, ClientInstructionTokenKind Kind, uint? AddressRva = null);
 
@@ -70,6 +74,11 @@ public sealed partial class ClientFunctionIndex
             ulong value, NumberKind numberKind, FormatterTextKind kind)
         {
             var opKind = instructionOperand >= 0 ? instruction.GetOpKind(instructionOperand) : (OpKind?)null;
+            if (value == 0xE0000000 && opKind is OpKind.Immediate32 or OpKind.Immediate32to64 or OpKind.Immediate64)
+            {
+                Write("0xE0000000", kind);
+                return;
+            }
             uint? address = opKind is { } operandKind ? index.OperandAddress(row, operandKind, value) : null;
             if (address == null && kind is not (FormatterTextKind.FunctionAddress or FormatterTextKind.LabelAddress or FormatterTextKind.SelectorValue) &&
                 !(opKind == OpKind.Memory && IsAbsoluteMemory(instruction)))
@@ -78,14 +87,23 @@ public sealed partial class ClientFunctionIndex
                 return;
             }
             string? name = null;
+            var tokenKind = ClientInstructionTokenKind.Address;
             if (useSymbols && address is { } rva)
             {
                 name = resolveName?.Invoke(rva);
-                if (!row.HasLocalBranchTarget) name ??= index.ExactSymbol(rva);
-                if (name == null && instruction.FlowControl == FlowControl.Call && index.Map(rva, true, out _, out _))
-                    name = $"sub_{rva:X}";
+                if (!row.HasLocalBranchTarget)
+                {
+                    var symbol = index.ExactSymbol(rva, out tokenKind);
+                    name ??= symbol;
+                }
+                if (tokenKind == ClientInstructionTokenKind.Address && instruction.FlowControl == FlowControl.Call &&
+                    index.Map(rva, true, out _, out _))
+                {
+                    name ??= $"sub_{rva:X}";
+                    tokenKind = ClientInstructionTokenKind.FunctionSymbol;
+                }
             }
-            Tokens.Add(new(name ?? $"0x{value:X}", ClientInstructionTokenKind.Address, address));
+            Tokens.Add(new(name ?? $"0x{value:X}", tokenKind, address));
         }
     }
 
@@ -123,8 +141,15 @@ public sealed partial class ClientFunctionIndex
         return null;
     }
 
-    private string? ExactSymbol(uint rva)
+    public string? FindVerifiedSymbolName(uint rva)
     {
+        var name = ExactSymbol(rva, out _);
+        return name == null || name.StartsWith("sub_", StringComparison.Ordinal) ? null : name;
+    }
+
+    private string? ExactSymbol(uint rva, out ClientInstructionTokenKind kind)
+    {
+        kind = ClientInstructionTokenKind.FunctionSymbol;
         if (gameIdParameters.TryGetValue(rva, out var helper)) return helper.Name;
         // 目录按 RVA 有序，局部跳转只认确切的入口地址，不会被命名为所在函数。
         int low = 0, high = DirectoryFunctions.Count;
@@ -136,7 +161,10 @@ public sealed partial class ClientFunctionIndex
             if (entry.Rva < rva) low = mid + 1;
             else high = mid;
         }
-        return signatureNames.TryGetValue(rva, out var names) ? names[0] : null;
+        kind = ClientInstructionTokenKind.Address;
+        if (!signatureNames.TryGetValue(rva, out var names)) return null;
+        kind = signatureSymbolKinds[rva];
+        return names[0];
     }
 
     private HashSet<uint> ReadCodeRelocations(DirectoryEntry directory)

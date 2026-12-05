@@ -95,14 +95,8 @@ public sealed partial class LocalGameSource
         public Task<SheetData?> Read(string name, CancellationToken token) => Task.Run<SheetData?>(() =>
         {
             if (!Sheets.ContainsKey(name)) return null;
-            var rows = new Dictionary<RowKey, SheetCell[]>();
-            // Scan once. Repeated page requests would re-enumerate all preceding rows.
-            var page = owner.ReadSheetPage(name, 0, 1, (key, cells) =>
-            {
-                rows.Add(key, cells);
-                return false;
-            }, token);
-            return new SheetData(page.Columns, rows);
+            var data = owner.ReadWholeSheet(name, token);
+            return new SheetData(data.Columns, data.Rows);
         }, token);
     }
 }

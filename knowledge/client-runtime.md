@@ -2,7 +2,15 @@
 
 本文记录对国服 `ffxiv_dx11.exe` 的离线静态核对。函数名和结构先取自上游声明，再对照本机构建的调用点、字段读写和资源。下表可用于复查同一构建；换构建后重新定位。操作步骤见[离线研究技能](../skills/ffxiv-offline-research/SKILL.md)。
 
-## 样本身份与地址来源
+## 当前研究基线与 8.0 benchmark 对照
+
+自 2026-12-03 起，后续反编译以国服简中 7.59 的 `game/ffxiv_dx11.exe` 为基线。本机 `ffxivgame.ver` 为 `2026.11.25.0000.0000`，EXE 为 x64，大小 51,916,032 字节，COFF 时间戳 `0x6B05C74F`，首选映像基址 `0x140000000`，入口 RVA `0x1D9D924`。本机文件的 MD5 `90AD4619E7D4BF7F7338EDC2CB11D381` 与当日官方清单相符。留存样本时按 SHA-256 `15a24e8e26491b0cd0cb210897b8cc3540b786cf9d982e4102f6681fefdb3fb4` 复核。 [官方完整性清单](https://v3launcher.jijiagames.com/v3launcher/build/100001900/8847/client-all-files-list/client_all_files_list.dat) · [国服补丁与全量文件](cn-patches.md)
+
+取得 8.0 benchmark 后，另存其 EXE 指纹与配套数据，以 7.59 为比较侧。在各自样本内定位技能替换、复唱、充能和职业量谱入口，记录两侧 RVA、调用关系与条件分支。遇到 Action、Status、Trait 常量先核对参数来源，再用对应构建的表解释。本文后续列出的地址和人工结论均保留原构建归属。 [技能研究记录](action-runtime.md)
+
+在该 EXE 上实测函数目录列出 100,740 个入口。2,659 条签名中，2,410 条函数、136 条静态地址和 112 条虚表签名解析成功，另有 1 条虚表签名的候选目标未通过校验。抽查 `ActionManager.GetCurrentCharges`，在 RVA `0x8F12F0` 得到 83 条汇编指令，Ghidra 生成 45 行伪代码，其中地址映射覆盖 27 条不同指令。7.59 的自动结果和 7.58 的人工目录各自按 EXE 指纹匹配。
+
+## 7.58 样本身份与地址来源
 
 - 客户端：国服简中 7.58，`ffxivgame.ver` 为 `2026.11.03.0000.0000`。EXE 为 x64 PE32+，首选映像基址 `0x140000000`，COFF 时间戳 `0x6AE8C849`，大小 51,961,600 字节。SHA-256：`52042b60631cf2c48851b3aaee36e9ec4fedd6d7f2c68f0e9a8c3befb0af9f98`。
 - 地址表：核对日期 2026-11-18。[国际服 7.58 地址表](https://github.com/aers/FFXIVClientStructs/blob/1aaea81f65dd7fbd2e8302fdf947aa077fbf4ff6/ida/data.yml)与当时[国服分支的同一文件](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/blob/1aaea81f65dd7fbd2e8302fdf947aa077fbf4ff6/ida/data.yml)的 Git blob 均为 `4b347341068ebb25476566579c634c27fee53f25`。该文件在国服仓库中并未给出另外一套国服地址。

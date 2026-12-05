@@ -4,7 +4,7 @@
 
 国服 V3 补丁以 ZIP 分发。ZIP 中的 `patch_delta_direct.dat` 将游戏文件路径映射到 VCDIFF 差分。安装器把差分应用到对应旧文件，生成目标 SqPack 容器和索引。EXD、TEX 和模型可从生成的容器中读取。
 
-本文使用 2026-11-12 查询的目录和国服 7.58 样本。样本构建为 `2026.11.03.0000.0000`，补丁数据版本为 `0.0.0.31`。
+早期补丁实验使用 2026-11-12 查询的目录和国服简中 7.58 样本。样本构建为 `2026.11.03.0000.0000`，补丁数据版本为 `0.0.0.31`。后续客户端分析以国服简中 7.59 为基线。 [客户端基线](client-runtime.md#当前研究基线与-80-benchmark-对照)
 
 ## 追踪入口与版本身份
 
@@ -29,6 +29,32 @@ flowchart LR
   F --> G["内部资源读取与比较"]
 ```
 
+## 增量目录与全量文件的发布时间
+
+2026-12-02 约 13:08（北京时间），国服正式分支 8847 的增量目录有 24 条更新，区域 0 的 `must` 和 `max` 均为 `0.0.0.31`（7.58），`back` 为 `0.0.0.0`。官方全量清单当时也仍指向 CDN 构建目录 `apppc/1179` 和数据版本 `0.0.0.31`。官方公告预告的国服 7.59 构建为 `2026.11.25.0000.0000`。 [官方增量目录](https://v3launcher.jijiagames.com/v3launcher/build/ver2data/100001900/8847/-1/ver2.dat) · [官方全量清单](https://v3launcher.jijiagames.com/v3launcher/build/100001900/8847/client-all-files-list/client_all_files_list.dat) · [维护公告](https://ff.web.sdo.com/web8/index.html#/newstab/newscont/396041)
+
+同次检查按论坛截图提供的 `apppc/1225` 和 `0.0.0.32`，使用全量清单中已知的游戏相对路径和上游的文件下载方式访问 CDN。完整读取的 `game/LocalVersion3.xml` 明确标注国服区 `zone100001900_8847_v3`、数据版本 `0.0.0.32` 和 `2026.11.25.0000.0000_7.59`，`game/ffxivgame.ver` 的构建号与之相符。完整读取 `game/sqpack/ffxiv/0a0000.win32.index` 和 `.index2`，均有 `SqPack` 文件头，MD5 和 7.58 清单中的对应文件不同。另对 7.59 的 `ffxiv_dx11.exe` 和 `0a0000.win32.dat0` 各读取起始 64 字节，均返回 HTTP 206 和正确文件头。 [论坛原帖](https://bbs.nga.cn/read.php?tid=48019468) · [上游全量文件下载](https://github.com/AtmoOmen/FFXIVQuickLauncher/blob/65972f758b47615f321d4f3da509e3ade3b14489/src/XIVLauncher.GamePatchV3/GameFileDownloader.cs)
+
+这次实测确认，增量目录和全量清单仍指向旧版时，新版的部分完整文件已经可以读取。截图中的 CDN 构建目录编号与游戏构建号、补丁数据版本各自独立。7.58 清单可以提供候选文件路径，但 7.59 的新增、删除和全部文件校验仍需要对应版本的完整清单。软件的增量目录刷新依然以 `ver2.dat` 为准。 [补丁目录实现](../src/FFXIVPatchParser/PatchCatalog.cs)
+
+2026-12-03，官方增量目录已经列出 `0.0.0.31 → 0.0.0.32`，全量清单也已切换到 `apppc/1225`。用三个已知目录编号读取各自的 `ffxivgame.ver`，再分段读取 EXE 文件头，都得到对应的游戏构建号和有效的 `MZ`。下表的长度取自 HTTP Range 响应，MD5 取自两次官方增量更新中该 EXE 的旧文件和结果文件校验字段。7.59 也与官方全量清单及本机完整 EXE 校验一致。 [官方增量目录](https://v3launcher.jijiagames.com/v3launcher/build/ver2data/100001900/8847/-1/ver2.dat) · [官方全量文件清单](https://v3launcher.jijiagames.com/v3launcher/build/100001900/8847/client-all-files-list/client_all_files_list.dat)
+
+| 游戏版本 | 数据版本 | CDN 目录 | 游戏构建号 | EXE 字节数 | EXE MD5 |
+| --- | --- | ---: | --- | ---: | --- |
+| 7.57 | `0.0.0.30` | 1151 | `2026.10.06.0000.0000` | 51,910,400 | `9925056C9489C9CE59A7A35F7BDC3785` |
+| 7.58 | `0.0.0.31` | 1179 | `2026.11.03.0000.0000` | 51,961,600 | `B5D62F5C56F87CDCE03B875469C0144B` |
+| 7.59 | `0.0.0.32` | 1225 | `2026.11.25.0000.0000` | 51,916,032 | `90AD4619E7D4BF7F7338EDC2CB11D381` |
+
+三个 CDN 目录的编号差依次为 28 和 46。检查的历史增量条目和分卷清单只公开补丁数据版本、游戏构建号与差分下载地址，未发现全量目录编号。现有证据支持按已知编号下载对应版本，尚无法从历史版本自动推算全量地址。
+
+## 在 Patch 对比两个客户端的汇编
+
+在「Patch → 文件系统 → 函数列表」选择旧版和新版的 `ffxiv_dx11.exe`，点击「对比」。旧版可直接从国服归档选择。程序按 Git 对象 SHA 校验归档下载，新版可从本机游戏目录或官方全量 CDN 读取。下载和缓存都存进 `tmp/client-exes`。 [国服 EXE 归档](https://github.com/decorwdyun/FFXIV-EntryPoint-Archive/tree/master/CN) · [EXE 来源实现](../src/FFXIVPatchParser/PatchExeSources.cs)
+
+「全量 EXE」两项都留空时读取官方清单。有明确的提前发布线索时，可以提供数据版本与 CDN 目录编号，程序只核对这组输入。它交叉检查两个版本文件与 EXE 分段响应，再下载并校验格式和大小。该目录出现在官方全量清单后，下载也校验清单的 MD5。见上节的 `0.0.0.32 / 1225` 实测。 [官方全量文件清单](https://v3launcher.jijiagames.com/v3launcher/build/100001900/8847/client-all-files-list/client_all_files_list.dat)
+
+函数按两个构建中独立定位的 FFCS 名称或项目核对名称配对。在列表里选中函数后，按指令查看两个 RVA 和汇编。能对齐的具名操作数或局部跳转目标用来识别地址重定位，未识别的目标变化仍保留在对照里。仅一侧定位到名称时，该侧指令标为「仅旧版」或「仅新版」，需要结合定位证据判断另一侧的实现。 [指令比较](../src/FFXIVPatchParser/ClientFunctionDiff.cs)
+
 ## 分卷与校验
 
 一次更新可能对应多个 ZIP。读取 `DeltaPathSubItem` 后要在所有分卷中定位条目，才能判断更新包是否齐全。 [补丁读取](../src/FFXIVPatchParser/PatchArchive.cs) · [补丁目录](../src/FFXIVPatchParser/PatchCatalog.cs)
@@ -45,6 +71,8 @@ flowchart LR
 2026-11-12 的目录包含 24 条更新、33 个包文件。全部通过可访问性和 Range 长度探测，清单大小合计 26,072,453,676 字节。本次完整下载的是 `.30 → .31`，大小 58,179,787 字节，MD5 为 `A4C947EAABA40778B23AEE08BDE6EED5`，校验通过。三个 Excel 差分通过 DeltaMD5，当前对应 Excel 文件均匹配 ResultMD5。
 
 补丁目录缓存稳定的资源路径，每次下载时再生成签名 URL。下载先写 `.partial`，校验大小和 MD5 后改为正式文件名。已有完整文件通过校验时直接复用。 [下载实现](../src/FFXIVPatchParser/PatchCatalog.cs) · [上游 CDN 签名](https://github.com/AtmoOmen/FFXIVQuickLauncher/blob/65972f758b47615f321d4f3da509e3ade3b14489/src/XIVLauncher.GamePatchV3/CDNLinkSigner.cs)
+
+国服 7.59 的本机目录缓存含 25 条增量记录。早期条目的 `versionView` 有纯游戏版本（如 `7.25`）和游戏版本区间（如 `7.2_7.21`），之后采用五段构建号与游戏版本的组合（如 `2026.11.25.0000.0000_7.59`）。左侧目录统一放在默认展开的 `7.X` 下，以目标补丁数据版本的数值降序排列。右侧分别显示目标游戏版本和五段构建版本，清单没有提供构建号时显示空值。 [目录展示实现](../src/FFXIVPatchParser.Desktop/MainWindow.Catalog.cs)
 
 ## 历史补丁需要匹配的旧文件
 

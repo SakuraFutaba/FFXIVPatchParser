@@ -7,7 +7,7 @@ using Lumina.Text.ReadOnly;
 
 namespace FFXIVPatchParser;
 
-public enum GameActionDetailKind { Action, Status, Trait }
+public enum GameActionDetailKind { Action, Status, Trait, ClassJob }
 
 public sealed record GameActionDetailText(string Text, uint? Rgba);
 
@@ -33,10 +33,16 @@ public sealed partial class LocalGameSource
                 GameActionDetailKind.Action => ("Action", "c5217018"),
                 GameActionDetailKind.Status => ("Status", "d66a51d6"),
                 GameActionDetailKind.Trait => ("Trait", "e8360975"),
+                GameActionDetailKind.ClassJob => ("ClassJob", "a540f082"),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind))
             };
             if (GetVerifiedRawSheet(sheet, signature) is not { } rows || !rows.TryGetRow(id, out var row) ||
-                ReadAnimationText(row, 0) is not { Length: > 0 } name) return null;
+                ReadAnimationText(row, 0) is not { Length: > 0 } name)
+                return kind == GameActionDetailKind.Action ? ReadCraftActionDetail(id, theme, previewJob) : null;
+
+            if (kind == GameActionDetailKind.ClassJob)
+                return new(kind, id, name, id is > 0 and < 100 ? 62000 + id : 0, "职业", 0, null,
+                    null, null, null, null, [], false);
 
             var colors = GetVerifiedRawSheet("UIColor", "182f49e3");
             if (kind == GameActionDetailKind.Status)
@@ -54,7 +60,7 @@ public sealed partial class LocalGameSource
             string? job = NameOf("ClassJob", "a540f082", jobId);
             if (job == null && kind == GameActionDetailKind.Action)
             {
-                job = NameOf("ClassJobCategory", "6733e334", (byte)row.ReadColumn(32));
+                job = NameOf("ClassJobCategory", "6733e334", (byte)row.ReadColumn(50));
                 if (job is { Length: > 0 } && GetVerifiedRawSheet("ClassJob", "a540f082") is { } jobs)
                     jobId = jobs.FirstOrDefault(candidate => ReadAnimationText(candidate, 0) == job).RowId;
             }
@@ -80,6 +86,17 @@ public sealed partial class LocalGameSource
                         GetVerifiedRawSheet("Status", "d66a51d6")),
             };
         }
+    }
+
+    private GameActionDetail? ReadCraftActionDetail(uint id, int theme, uint previewJob)
+    {
+        if (GetVerifiedRawSheet("CraftAction", "6057073b") is not { } rows || !rows.TryGetRow(id, out var row) ||
+            ReadAnimationText(row, 0) is not { Length: > 0 } name) return null;
+
+        // 制作技能说明直接存于本表，而普通技能的说明位于 ActionTransient。
+        var description = ReadActionDetailText(row.ReadColumn(1), GetVerifiedRawSheet("UIColor", "182f49e3"), theme, previewJob);
+        return new(GameActionDetailKind.Action, id, name, ReadActionBarIcon(row, 4), "制作技能", 0,
+            null, null, null, null, null, description.Text ?? [], description.Unresolved);
     }
 
     private static GameActionDetailReference? ReadActionDetailReference(GameActionDetailKind kind, uint id,

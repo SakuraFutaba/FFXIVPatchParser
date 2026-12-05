@@ -17,7 +17,11 @@ public sealed class AssemblySyntaxText : TextBlock
     private static readonly Brush MnemonicBrush = CreateBrush(34, 77, 152);
     private static readonly Brush RegisterBrush = CreateBrush(107, 61, 150);
     private static readonly Brush NumberBrush = CreateBrush(142, 71, 24);
-    private static readonly Brush AddressBrush = CreateBrush(6, 104, 96);
+    private static readonly Brush AddressBrush = CreateBrush(67, 87, 109);
+    private static readonly Brush FunctionBrush = CreateBrush(22, 92, 143);
+    private static readonly Brush VirtualTableBrush = CreateBrush(132, 46, 104);
+    private static readonly Brush InstanceBrush = CreateBrush(0, 105, 108);
+    private static readonly Brush StaticBrush = CreateBrush(121, 85, 13);
     private static readonly Brush KeywordBrush = CreateBrush(80, 103, 123);
     private static readonly Brush CommentBrush = CreateBrush(0, 115, 0);
 
@@ -47,13 +51,17 @@ public sealed class AssemblySyntaxText : TextBlock
         if (target.Segments is not { } segments) return;
         foreach (var segment in segments)
         {
-            var run = new Run(segment.Text);
+            var run = new Run(segment.Text) { Tag = segment.Kind };
             var color = segment.Kind switch
             {
                 ClientInstructionTokenKind.Mnemonic => MnemonicBrush,
                 ClientInstructionTokenKind.Register or ClientInstructionTokenKind.OperandEncoding => RegisterBrush,
                 ClientInstructionTokenKind.Number => NumberBrush,
                 ClientInstructionTokenKind.Address => AddressBrush,
+                ClientInstructionTokenKind.FunctionSymbol => FunctionBrush,
+                ClientInstructionTokenKind.VirtualTableSymbol => VirtualTableBrush,
+                ClientInstructionTokenKind.InstanceSymbol => InstanceBrush,
+                ClientInstructionTokenKind.StaticSymbol => StaticBrush,
                 ClientInstructionTokenKind.Keyword => KeywordBrush,
                 _ => null
             };

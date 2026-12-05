@@ -60,7 +60,7 @@ public partial class SqPackBrowser
 
     private void ResetGameTree()
     {
-        filterStartFile = physicalFile;
+        PathTreeView.ClearSelection(GameFileResults);
         GameDirectorySearch.Clear();
         PathTreeView.Reset(GameFileTree);
         physicalFile = null;
@@ -95,6 +95,7 @@ public partial class SqPackBrowser
 
     private static PathTreeNode CreateGameDirectoryNode(string root, DirectoryInfo directory)
     {
+        var parents = new List<string>();
         var firstLabel = directory.Name;
         var label = firstLabel;
         var children = new ObservableCollection<PathTreeNode>();
@@ -104,6 +105,7 @@ public partial class SqPackBrowser
             var entries = VisibleGameEntries(root, directory).Take(2).ToArray();
             while (entries is [DirectoryInfo only])
             {
+                parents.Add(directory.FullName);
                 directory = only;
                 label += "/" + only.Name;
                 entries = VisibleGameEntries(root, directory).Take(2).ToArray();
@@ -116,6 +118,7 @@ public partial class SqPackBrowser
         }
         return new PathTreeNode(directory.FullName, label, directory, children, true, false)
         {
+            CompactParents = parents.ToArray(),
             CollapsedLabel = label != firstLabel ? firstLabel : null
         };
     }
@@ -229,8 +232,35 @@ public partial class SqPackBrowser
     {
         if (!IsCurrentGameExecutable() || !Enum.TryParse<GameActionDetailKind>(sheet, out var kind) ||
             !Enum.IsDefined(kind)) return;
+        if (kind == GameActionDetailKind.ClassJob)
+        {
+            PageRequested?.Invoke(SqPackPage.Tables);
+            await RestoreTableLocationAsync("ClassJob", new RowKey(rowId, null), 0);
+            return;
+        }
         UldDetailsRequested?.Invoke();
         await LocalUldBrowser.OpenResearchActionDetailAsync(kind, rowId);
+    }
+
+    private async Task OpenFunctionTableAsync(ExeTableReference reference)
+    {
+        if (!IsCurrentGameExecutable() || game is not { } current) return;
+        var sheet = reference.Sheet;
+        if (!current.SheetNames.Contains(sheet)) return;
+        if (sheet == "Action" && reference.RowId is { } actionId && actionId >= 100000 &&
+            current.SheetNames.Contains("CraftAction") &&
+            current.ReadActionDetail(GameActionDetailKind.Action, actionId)?.Category == "制作技能")
+            sheet = "CraftAction";
+        PageRequested?.Invoke(SqPackPage.Tables);
+        if (reference.RowId is { } id)
+            await RestoreTableLocationAsync(sheet, new RowKey(id, null), reference.Column ?? 0);
+        else
+        {
+            await OpenLocalTableAsync(sheet);
+            if (CurrentTableName == sheet && reference.Column is { } column &&
+                column >= 0 && column + 1 < TableGrid.Columns.Count && tablePage?.Rows.FirstOrDefault() is { } first)
+                TableGrid.ScrollIntoView(TableGrid.CurrentCell.Item is TableRow selected ? selected : first, TableGrid.Columns[column + 1]);
+        }
     }
 
     private void ClearGameFilePreview()

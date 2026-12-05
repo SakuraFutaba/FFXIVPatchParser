@@ -16,7 +16,7 @@ public partial class SqPackBrowser
     private bool showRelations = true;
     private CancellationTokenSource? tablePresentationCancellation;
     private Task tablePresentationTask = Task.CompletedTask;
-    private (SheetData Raw, RelatedSheetPage View)? pendingTableView;
+    private (SheetData Raw, RelatedSheetPage View, TableRow[] Rows)? pendingTableView;
     private CancellationTokenSource? cellRelationRequest;
     private RelatedCell? cellRelation;
 
@@ -75,6 +75,24 @@ public partial class SqPackBrowser
         }
     }
 
+    private DispatcherTimer? visibleTableTimer;
+    private void ScheduleVisibleTableRelations()
+    {
+        if (!TableGrid.IsVisible || !showRelations || tablePage == null) return;
+        if (visibleTableTimer == null)
+        {
+            visibleTableTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            visibleTableTimer.Tick += (_, _) =>
+            {
+                visibleTableTimer.Stop();
+                QueueTablePresentation();
+                QueueTableIconPreviews();
+            };
+        }
+        visibleTableTimer.Stop();
+        visibleTableTimer.Start();
+    }
+
     private void QueueTablePresentation()
     {
         tablePresentationCancellation?.Cancel();
@@ -83,20 +101,23 @@ public partial class SqPackBrowser
         if (!showRelations && tableColumns.ContainsKey(sheet)) return;
         var cancellation = new CancellationTokenSource();
         tablePresentationCancellation = cancellation;
-        tablePresentationTask = LoadTablePresentation(sheet, page.Raw, showRelations, cancellation);
+        var rows = TableColumnSizing.ViewportRows(TableGrid, page.Rows).Where(row => !row.Resolved).ToArray();
+        tablePresentationTask = LoadTablePresentation(sheet, page.Raw, rows, showRelations, cancellation);
     }
 
-    private async Task LoadTablePresentation(string sheet, SheetData raw, bool related, CancellationTokenSource cancellation)
+    private async Task LoadTablePresentation(string sheet, SheetData raw, TableRow[] rows, bool related, CancellationTokenSource cancellation)
     {
         try
         {
-            var (view, status) = await GetTableView(sheet, raw, related, cancellation.Token);
+            if (rows.Length == 0 && tableColumns.ContainsKey(sheet)) return;
+            var visible = raw with { Rows = rows.ToDictionary(row => row.Id, row => raw.Rows[row.Id]) };
+            var (view, status) = await GetTableView(sheet, visible, related, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (tablePage?.Raw != raw || !string.Equals(selectedTable, sheet, StringComparison.Ordinal)) return;
             if (!view.Data.Columns.SequenceEqual(raw.Columns)) tableColumns[sheet] = view.Data.Columns;
             else if (tableColumns.TryGetValue(sheet, out var names)) view = view with { Data = view.Data with { Columns = names } };
             if (status != null && operation == null && TablesPanel.IsVisible) SetStatus(status);
-            pendingTableView = (raw, view);
+            pendingTableView = (raw, view, rows);
             ApplyTablePresentation();
         }
         catch (OperationCanceledException) { }
@@ -111,7 +132,7 @@ public partial class SqPackBrowser
     {
         if (closing || CellPopup.IsOpen || TableGrid.IsMouseCaptureWithin || pendingTableView is not { } pending) return;
         pendingTableView = null;
-        if (tablePage is { } page && ReferenceEquals(page.Raw, pending.Raw)) UpdateTableView(page, pending.View);
+        if (tablePage is { } page && ReferenceEquals(page.Raw, pending.Raw)) ApplyVisibleRelations(page, pending.View, pending.Rows);
     }
 
     private async Task StopTablePresentation()
@@ -172,14 +193,41 @@ public partial class SqPackBrowser
 
     private void UpdateTableView(TablePage page, RelatedSheetPage view)
     {
+        tablePage = new TablePage(view.Data.Columns, page.Rows, page.Language, page.Full, page.Raw);
+        foreach (var row in page.Rows)
+            if (row.Resolved) row.SetPresentation(page.Raw.Rows[row.Id], null, false);
+        RefreshRelationColumns();
+    }
+
+    private void ApplyVisibleRelations(TablePage page, RelatedSheetPage view, TableRow[] rows)
+    {
+        var columnsChanged = !page.Columns.SequenceEqual(view.Data.Columns);
+        tablePage = page with { Columns = view.Data.Columns };
+        var byRow = view.Cells.ToLookup(pair => pair.Key.Row);
+        foreach (var row in rows)
+        {
+            if (!view.Data.Rows.TryGetValue(row.Id, out var values)) continue;
+            TableRelatedCell?[]? details = null;
+            foreach (var (key, relation) in byRow[row.Id])
+            {
+                details ??= new TableRelatedCell?[values.Length];
+                var cell = details[key.Column] = new(relation);
+                if (cell.IsLink) columnsChanged |= page.LinkColumns.Add(key.Column);
+                if (relation.IconPath != null) columnsChanged |= page.IconColumns.Add(key.Column);
+                if (cell.PreviewIconPath != null) columnsChanged |= page.PreviewColumns.Add(key.Column);
+            }
+            row.SetPresentation(values, details, true);
+        }
+        if (columnsChanged) RefreshRelationColumns();
+        else QueueTableIconPreviews();
+    }
+
+    private void RefreshRelationColumns()
+    {
+        if (tablePage == null) return;
         var current = TableGrid.CurrentCell;
         var index = current.Column?.DisplayIndex ?? -1;
         var focusGrid = TableGrid.IsKeyboardFocusWithin;
-        tablePage = page with
-        {
-            Columns = view.Data.Columns,
-            Rows = BuildTableRows(view)
-        };
         RenderTable(scrollToFirst: false, resetWidths: true);
         if (current.Item is TableRow previous && index >= 0 && index < TableGrid.Columns.Count &&
             tablePage.Rows.FirstOrDefault(row => row.Id == previous.Id) is { } row)
@@ -321,10 +369,7 @@ public partial class SqPackBrowser
         {
             tablePresentationCancellation?.Cancel();
             pendingTableView = null;
-            var rowOffset = await Task.Run(() => source.FindSheetRowOffset(name, key, token), token)
-                ?? throw new KeyNotFoundException($"本地 {name} 中找不到行 {key}。");
-            var pageIndex = rowOffset / RowsPerPage;
-            var page = await ReadTablePage(source, name, pageIndex * RowsPerPage, [], token);
+            var page = await ReadTablePage(source, name, [], token);
             token.ThrowIfCancellationRequested();
             if (session != TableSession) return "";
             if (columnPosition < -1 || columnPosition >= page.Columns.Count)
@@ -336,7 +381,6 @@ public partial class SqPackBrowser
             localTableTabs.Open(name);
             selectedTable = name;
             columnFilters.Clear();
-            firstTableOffset = pageIndex * RowsPerPage;
             tablePage = page;
             RenderTable();
             RenderLocalTableTabs();

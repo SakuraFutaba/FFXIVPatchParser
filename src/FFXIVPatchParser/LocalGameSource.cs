@@ -36,6 +36,14 @@ public sealed partial class LocalGameSource : IDisposable
     public LocalSheetPage ReadSheetPage(string name, int offset, int pageSize, Func<RowKey, SheetCell[], bool>? filter, CancellationToken token = default)
     {
         if (offset < 0 || pageSize is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(pageSize));
+        return ReadSheetRows(name, offset, pageSize, filter, token);
+    }
+
+    public LocalSheetPage ReadWholeSheet(string name, CancellationToken token = default) =>
+        ReadSheetRows(name, 0, int.MaxValue, null, token);
+
+    private LocalSheetPage ReadSheetRows(string name, int offset, int pageSize, Func<RowKey, SheetCell[], bool>? filter, CancellationToken token)
+    {
         lock (gate)
         {
             token.ThrowIfCancellationRequested();
@@ -48,7 +56,8 @@ public sealed partial class LocalGameSource : IDisposable
                 token.ThrowIfCancellationRequested();
                 if (visited++ < offset) return true;
                 var key = new RowKey(id, subId);
-                var cells = Enumerable.Range(0, columns.Length).Select(i => Cell(read(i))).ToArray();
+                var cells = new SheetCell[columns.Length];
+                for (var i = 0; i < cells.Length; i++) cells[i] = Cell(read(i));
                 if (filter != null && !filter(key, cells)) return true;
                 if (rows.Count == pageSize) return false;
                 rows.Add(key, cells);
@@ -91,11 +100,25 @@ public sealed partial class LocalGameSource : IDisposable
         }
         return (header, language);
     }
+    private static readonly SheetCell[] SmallIntegers = Enumerable.Range(0, 1024)
+        .Select(i => NumericCell(i.ToString(CultureInfo.InvariantCulture))).ToArray();
+    private static readonly SheetCell TrueCell = NumericCell("True"), FalseCell = NumericCell("False");
+    private static readonly SheetCell EmptyStringCell = new("", "raw:");
+    private static SheetCell NumericCell(string text) => new(text, text);
+
     private static SheetCell Cell(object value) => value switch
     {
+        bool flag => flag ? TrueCell : FalseCell,
+        byte n => SmallIntegers[n],
+        sbyte n when n >= 0 => SmallIntegers[n],
+        ushort n when n < SmallIntegers.Length => SmallIntegers[n],
+        short n when (uint)n < SmallIntegers.Length => SmallIntegers[n],
+        int n when (uint)n < SmallIntegers.Length => SmallIntegers[n],
+        uint n when n < SmallIntegers.Length => SmallIntegers[n],
+        ReadOnlySeString text when text.Data.IsEmpty => EmptyStringCell,
         ReadOnlySeString text => new(text.ExtractText(), "raw:" + Convert.ToBase64String(text.Data.Span)),
         float number => new(number.ToString("R", CultureInfo.InvariantCulture), "bits:" + BitConverter.SingleToUInt32Bits(number).ToString("X8", CultureInfo.InvariantCulture)),
-        _ => new(Convert.ToString(value, CultureInfo.InvariantCulture) ?? "", Convert.ToString(value, CultureInfo.InvariantCulture) ?? "")
+        _ => NumericCell(Convert.ToString(value, CultureInfo.InvariantCulture) ?? "")
     };
     public GameTexture ReadTexture(string path)
     {

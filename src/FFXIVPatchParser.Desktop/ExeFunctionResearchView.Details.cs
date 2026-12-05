@@ -72,9 +72,9 @@ public partial class ExeFunctionResearchView
             foreach (var entry in entries)
             {
                 if (!Enum.TryParse<GameActionDetailKind>(entry.Kind, out var kind) || !Enum.IsDefined(kind)) continue;
-                var card = instructionCardCache.GetValueOrDefault(new InstructionCardKey(kind, entry.Id));
+                var card = instructionCardCache.GetValueOrDefault(new InstructionCardKey(entry.Kind, entry.Id));
                 var caption = $"{kind} #{entry.Id}";
-                var item = new System.Windows.Controls.MenuItem { Header = card == null ? caption : $"{card.Detail.Name} · {caption}" };
+                var item = new System.Windows.Controls.MenuItem { Header = card?.Detail is not { } detail ? caption : $"{detail.Name} · {caption}" };
                 item.Click += (_, _) => GameDataNavigateRequested?.Invoke(this, new(entry.Kind, entry.Id));
                 menu.Items.Add(item);
             }

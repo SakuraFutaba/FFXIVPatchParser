@@ -22,7 +22,7 @@
       </WrapPanel>
       <DockPanel x:Name="WorkspaceOffsets" MinWidth="260" Margin="0,6,0,0">
         <WrapPanel DockPanel.Dock="Right">
-          <TextBox x:Name="OffsetInput" Style="{StaticResource PreviewToolbarTextBox}" Width="114" FontFamily="Consolas" Tag="Hex 偏移" KeyDown="OffsetKeyDown"
+          <TextBox x:Name="OffsetInput" Style="{StaticResource PreviewToolbarTextBox}" Width="114" FontFamily="{DynamicResource DisassemblyFont}" local:FontPreferences.UseDisassemblyTypography="True" Tag="Hex 偏移" KeyDown="OffsetKeyDown"
                    AutomationProperties.Name="Hex 偏移"/>
           <Button Style="{StaticResource PreviewToolbarButton}" x:Name="JumpToHexOffset" Content="跳转" Click="JumpToOffset" IsEnabled="False" Margin="6,0,0,0"/>
         </WrapPanel>
@@ -44,7 +44,7 @@
       </DockPanel>
     </StackPanel>
     <Border Grid.Row="1" x:Name="HexFrame" Style="{StaticResource RoundedPreviewFrame}">
-      <RichTextBox x:Name="HexBytes" IsReadOnly="True" FontFamily="Consolas" FontSize="13"
+      <RichTextBox x:Name="HexBytes" IsReadOnly="True" FontFamily="{DynamicResource DisassemblyFont}" local:FontPreferences.UseDisassemblyTypography="True" FontSize="13"
                    HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="Transparent"
                    BorderThickness="0" Padding="10,8" AutomationProperties.Name="十六进制字节">
         <FlowDocument PagePadding="0" ColumnWidth="900"/>

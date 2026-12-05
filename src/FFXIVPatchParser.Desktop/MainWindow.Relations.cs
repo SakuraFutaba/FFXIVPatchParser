@@ -79,7 +79,7 @@ public partial class MainWindow
         var capturedDiff = diff;
         var sheet = relationSheet;
         var related = DiffLinked.IsChecked == true;
-        var keys = filteredRows.Take(loadedDiffRows).Select(row => row.Key).ToArray();
+        var keys = filteredRows.Select(row => row.Key).ToArray();
         var oldResolver = beforeRelations; var newResolver = afterRelations;
         SheetData? Page(SheetData? source)
         {

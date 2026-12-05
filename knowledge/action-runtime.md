@@ -81,7 +81,7 @@ ULD 的详情预览使用项目内的卡片样式。快捷栏悬停按当前动�
 
 进入「SqPack → 文件系统 → 函数列表」可打开本机 `ffxiv_dx11.exe`，也可从 game 目录里打开 EXE 后点击「函数列表」。目录显示英文名称，无已知名称的入口使用 `sub_地址`。选择函数可查看入口 RVA、对应文件偏移及定位证据。汇编可以跳到分支目标或 Hex 字节，「调用」可查看直接调用者及函数发出的调用。分支图从指令流划分基本块，保留条件跳转的两条边，以及无法静态确定的间接目标。
 
-「C++」标签按需反编译当前入口。选中汇编指令后按 Tab 切换到对应代码行，再按 Tab 可返回汇编。自动结果使用 Ghidra 的指令地址映射，未能对应到代码行的指令保留在汇编中。结果按 EXE 指纹、反编译器版本和函数入口缓存。更新 EXE 后根据新文件生成，已核对函数的人工稿仍可在匹配构建内单独查看。以「按职业载入替换规则」为例，国服 7.58 的人工稿记录了读取 `ReplaceAction` 子行、选取条件和提交规则的指令。未知分支、字段和函数签名仍待核对。[国服 7.58 人工稿](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn758.json)
+「C++」标签优先显示当前构建的人工稿，无人工稿时按需使用 Ghidra。选中汇编指令后按 Tab 切换到对应代码行，再按 Tab 可返回汇编。自动结果使用 Ghidra 的指令地址映射，未能对应到代码行的指令保留在汇编中。自动结果按 EXE 指纹、反编译器版本和函数入口缓存。以「按职业载入替换规则」为例，国服 7.58 的人工稿记录了读取 `ReplaceAction` 子行、选取条件和提交规则的指令。未知分支、字段和函数签名仍待核对。[国服 7.58 人工稿](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn758.json)
 
 默认目录从 x64 PE 展开记录和已核目录取候选入口。缺少展开记录的叶函数可在函数列表按 Ctrl+P，输入带 `0x` 前缀的 RVA 打开。新工作区可运行 [反编译工具安装脚本](../scripts/Install-ClientDecompiler.ps1)，将 Ghidra 12.2 与 JDK 25 放在 `tmp/decompiler-tools`。也支持通过 `GHIDRA_INSTALL_DIR` 和 `JAVA_HOME` 指向本机工具。反编译读取本地 EXE，函数、符号和类型以编译产物中可恢复的信息为准。[Ghidra 发布](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build) · [指令地址接口](https://ghidra.re/ghidra_docs/api/ghidra/app/decompiler/ClangToken.html)
 
@@ -103,7 +103,7 @@ ULD 的详情预览使用项目内的卡片样式。快捷栏悬停按当前动�
 
 游戏数据卡片使用该构建人工核对的引用，也能从已确认的直接调用回溯参数赋值。自动回溯限于同一基本块内能证明的寄存器写入。间接跳转目标未解析或参数来源不明确时，保留已有的人工记录。卡片从对应构建的本地简中 SqPack 读取名称、说明和可用图标。右键关联指令或 C++ 行可打开相应的 ULD 详情。[参数回溯](../src/FFXIVPatchParser/ClientFunctionIndex.InstructionReferences.cs)
 
-`C++` 和「人工整理」使用 VS Code 浅色主题的 C++ 色板。已核对的伪代码说明合入「人工整理」的注释。按 Tab 在汇编与 C++ 之间跳转，按 X 查看目标引用，按 N 为函数或可解析的地址设置本地名称，按 `:` 编辑当前行注释。注释和名称按 EXE 指纹写入 `tmp/ui/function-comments`，清空后保存可删除注释或恢复原名。C++ 注释还核对原始代码行及汇编对应关系。自动生成结果会隐藏开头的 Ghidra 全局符号重叠提示。[注释与名称保存](../src/FFXIVPatchParser.Desktop/FunctionCommentStore.cs) · [IDA 快捷键](https://docs.hex-rays.com/8.5/user-guide/configuration/shortcuts)
+`C++` 页面使用 VS Code 浅色主题的 C++ 色板。匹配构建且已有人工稿时直接显示人工稿和核对注释，其余函数按需使用 Ghidra。合并页面后，已有的人工稿行注释仍按原标识读取。按 Tab 在汇编与 C++ 之间跳转，按 X 查看目标引用，按 N 为函数或可解析的地址设置本地名称，按 `:` 编辑当前行注释。注释和名称按 EXE 指纹写入 `tmp/ui/function-comments`，清空后保存可删除注释或恢复原名。C++ 注释还核对原始代码行及汇编对应关系。自动生成结果会隐藏开头的 Ghidra 全局符号重叠提示。[注释与名称保存](../src/FFXIVPatchParser.Desktop/FunctionCommentStore.cs) · [IDA 快捷键](https://docs.hex-rays.com/8.5/user-guide/configuration/shortcuts)
 
 Alt+B 在整个 EXE 中查找字节，匹配项可按文件偏移打开 Hex。Alt+Shift+B 在可执行节中查找签名，支持 `?`、`??` 和半字节通配符。X 会核对直接调用、跳转、RIP 相对数据引用及可确认的重定位指针。目标为 `0x217D9E8` 时可找到组件工厂内 `0x66BF01` 的虚表引用，定位由指令解码和该构建的签名位移共同核验。[查找与引用](../src/FFXIVPatchParser/ClientFunctionIndex.Lookup.cs)
 
@@ -124,3 +124,26 @@ Alt+B 在整个 EXE 中查找字节，匹配项可按文件偏移打开 Hex。Al
 用同一签名清单扫描国服 7.15 备份，1,958 条定位成功、630 条未命中、63 条有多个不同候选目标、8 条目标未通过校验。7.58 专用位移修正未应用。这个差异可用来筛选值得对照的声明。更新签名清单时，从固定且干净的上游 Git 工作区运行 `dotnet run --project scripts/ClientStructsSignatureCatalog -- <上游工作区> <输出 JSON>`，然后用本机构建复扫。
 
 函数目录保留 WPF 虚拟化，快速连续选中时只分析停留项。整份 EXE 的调用者扫描在请求后后台运行，游戏数据卡片在悬停时读取。用国服 7.58 的十万项目录在同一机器离屏测试，60 次连续选择的主线程布局耗时 p95 从 7.1 毫秒降到 3.4 毫秒。进入 `GetRecastGroup` 的「调用」页可读取 24 个直接调用点。
+
+## 国服 7.59 的人工函数目录
+
+国服构建 `2026.11.25.0000.0000` 的人工目录收录 208 个入口。原目录覆盖固定版本 FFCS 的 38 个 ActionManager 函数签名、7.58 人工目录的对应功能，以及技能替换与量谱辅助函数。本轮再增加 93 个职业量谱相关入口，核对了 22 张职业虚表的初始化、同步、计时、技能替换条件刷新及管理器分派。目录按 EXE 指纹加载，函数调用悬停可看参数与返回值说明。 [7.59 人工目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json) · [职业量谱分派](job-gauge-dispatch.md)
+
+整理稿保留每个函数的主体和可恢复分支。短函数和已确认的规则按汇编重写，较长函数以完整反编译结果为底稿，按原型、寄存器、数据字段和具体分支逐处校订。还无法确认含义的调用、字段和间接目标仍带地址或原偏移。代码行记录代表指令的 RVA，恢复出的基本块可直接在汇编页查看。
+
+技能替换的条件分发在 RVA `0xBE5F90`。职业替换路径沿 RVA `0x8FC710` 的职业分发表及虚表的 `+0x58` 槽定位，补齐了 18 个唯一回调，包括召唤师、忍者、武士、舞者、蝰蛇剑士和绘灵法师的替换入口。黑魔量谱的数据写入入口为 `0x1029B60`，相邻量谱函数可追踪元素层数、天语、通晓、悖论和星极魂。舞者的普通和简易舞步量谱分别记录节点初始化、更新和结束计时。
+
+`ActionManager::GetMaxCharges` 的入口为 RVA `0x8F1EC0`，是返回 `uint16_t` 的静态成员。入口从 ECX 取得 `actionId`，从 EDX 取得 `level`，等级传 0 时使用当前等级。首次调用将 ECX 交给 Action 行读取器。后续分派混用了直接比较和连续减法，恢复出 38 个特殊技能和 29 处特性检查调用点。检查成功时读取 Trait 行 `+0x0C` 的有符号 16 位字段。若同一技能对应两项特性，按原顺序检查，例如前冲步先查 256，再查 254。黑魔通晓上限入口 `0x8F46B0` 使用另一条特性查询路径，依次检查 615 和 297。 [FFCS ActionManager 声明](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/blob/6ca4097df6c3934749ff6f143f780a4ca23eb545/FFXIVClientStructs/FFXIV/Client/Game/ActionManager.cs#L234)
+在同一构建，FFCS 的 JobGaugeManager.Instance 静态签名唯一命中，解析到 RVA `0x2A9D428`。其字节字段 `ClassJobId` 位于 +0x58，即 RVA `0x2A9D480`。技能高亮函数内的 `0x8E9D5F`、`0x8E9DB7`、`0x8E9E52` 均以 RIP 相对寻址直接比较该字段，对应机工士 31、舞者 38、暗黑骑士 32。[JobGaugeManager 字段声明](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/blob/6ca4097df6c3934749ff6f143f780a4ca23eb545/FFXIVClientStructs/FFXIV/Client/Game/JobGaugeManager.cs)
+
+人工排查可先按量级筛选。Action 常见于 1 到约 50,000，Status 为 1 到约 5,000，Trait 为 1 到约 700。三段区间有重叠，最终类型以参数或字段来源为准。7.59 的反汇编悬浮卡片根据经过验证的 `ClassJobId` 字段比较读取对应 ClassJob 行和职业图标。舞者 38 的卡片已用同构建的 `062038` 图标核对。
+
+国服 7.59 的 `Action` 第 50 列是 `ClassJobCategory`，在 EXH 中为 `UInt8@0x33`。第 10 列未指定职业时，技能卡片用第 50 列查所属职业分类。回返五剑（16485）对应分类 111「武士」，爆裂脚（25882）对应分类 21。 [Action 兼容定义](../src/FFXIVPatchParser/Definitions/Action.json)
+
+人工代码中的 `ReadU8(action, 51)` 读取 Action 行起点后的一个字节，51 等于 `0x33`。读出的值可交给 `ReadClassJobCategory` 查职业分类。函数列表中可 Ctrl+单击或右键打开表。静态引用包含行 ID 时一并定位到行，运行时才算出的 ID 只定位表或已知字段。职业编号上界 46 在同版 `ClassJob` 没有对应行，44 和 45 的名称为空。该位置显示边界说明，确认实际职业编号时才显示职业图标。
+
+战斗日志参数按 FFCS 函数签名和原指令核对。`BattleLog::AddActionLogMessage` 的首参数是 `LogMessage` 行 ID，国服 EXH 短签名为 `8a9fe863`，第 5 列为消息文本，例如 9306「技能复唱中，无法替换。」。`GetAgentByInternalId` 的编号使用同一固定提交的 `AgentId` 枚举，例如 4 为 `Hud`。状态来源参数 `0xE0000000` 以原始掩码形式显示。 [BattleLog 参数说明](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/blob/6ca4097df6c3934749ff6f143f780a4ca23eb545/FFXIVClientStructs/FFXIV/Client/Game/BattleLog.cs) · [AgentId 枚举](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/blob/6ca4097df6c3934749ff6f143f780a4ca23eb545/FFXIVClientStructs/FFXIV/Client/UI/Agent/AgentModule.cs)
+
+C++ 与汇编沿用该构建已验证的符号。以国服 7.59 的 `GetMaxCharges` 为例，RVA `0xBE5770` 显示为 `CheckTraitRequirements`，其状态参数指向经 FFCS 签名确认的 `PlayerState::Instance`。人工稿将 ECX 和 EDX 对应到 `actionId` 和 `level`，保留特性行和基础充能行的读取关系。指令映射可用于 C++ 与汇编之间跳转。
+
+汇编和 C++ 的卡片按光标下的数字触发。代码行有明确的机器指令映射时，按匹配的 Action、Status、Trait 或 ClassJob 引用取卡片。同一条 C++ 语句可关联多条指令。国服 7.59 的 `GetAdjustedActionId` 在 `0x8EA633` 判断技能 23267，在 `0x8EA7B5` 查询状态 2494，并在 `0x8EA7CC` 载入替换技能 23268。三项各自触发对应卡片。制作技能 100355–100362 均在 `CraftAction` 表，名称为「仓促」，图标为 1989，说明来自第 1 列。 [CraftAction 兼容定义](../src/FFXIVPatchParser/Definitions/CraftAction.json)

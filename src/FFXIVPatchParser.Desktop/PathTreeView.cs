@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -9,6 +11,41 @@ namespace FFXIVPatchParser.Desktop;
 internal static class PathTreeView
 {
     private static readonly ConditionalWeakTable<TreeView, ViewState> States = new();
+
+    internal static MenuItem CopyMenuItem(string label, string value)
+    {
+        var item = new MenuItem { Header = label };
+        item.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(value); }
+            catch (System.Runtime.InteropServices.ExternalException) { System.Media.SystemSounds.Beep.Play(); }
+        };
+        return item;
+    }
+
+    private static void OpenDirectoryCopyMenu(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not TreeView { ContextMenu: null } tree || e.OriginalSource is not DependencyObject hit) return;
+        for (DependencyObject? current = hit; current != null && current != tree;
+             current = current is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
+        {
+            if (current is FrameworkElement { ContextMenu: not null }) return;
+            if (current is not TreeViewItem { DataContext: PathTreeNode node } item) continue;
+            var menu = new ContextMenu { PlacementTarget = item, Placement = PlacementMode.MousePoint };
+            menu.Items.Add(CopyMenuItem("复制名称", node.Label));
+            menu.Items.Add(CopyMenuItem("复制路径", node.FullPath));
+            if (node.IsDirectory && item.HasItems)
+            {
+                menu.Items.Add(new Separator());
+                var toggle = new MenuItem { Header = item.IsExpanded ? "折叠目录" : "展开目录" };
+                toggle.Click += (_, _) => item.IsExpanded = !item.IsExpanded;
+                menu.Items.Add(toggle);
+            }
+            menu.IsOpen = true;
+            e.Handled = true;
+            return;
+        }
+    }
 
     public static void SetItems(TreeView view, IReadOnlyList<PathTreeNode> items, string? filter = null,
         Func<string, bool>? expandByDefault = null, bool compactDirectories = true)
@@ -102,7 +139,8 @@ internal static class PathTreeView
             if (level == path.Count - 1)
             {
                 item.SetCurrentValue(TreeViewItem.IsSelectedProperty, true);
-                item.BringIntoView();
+                if (item.Template?.FindName("PART_Header", item) is FrameworkElement header) header.BringIntoView();
+                else item.BringIntoView();
                 return true;
             }
 
@@ -166,6 +204,7 @@ internal static class PathTreeView
         {
             this.view = view;
             view.SelectedItemChanged += SelectionChanged;
+            view.PreviewMouseRightButtonUp += OpenDirectoryCopyMenu;
             view.IsVisibleChanged += (_, _) => ScheduleSelection();
             if (view.SelectedItem is PathTreeNode node) Selected = SelectionKey.From(node);
         }
@@ -301,7 +340,7 @@ internal static class PathTreeView
                 if (!SelectItem(view, path)) return false;
                 if (view.SelectedItem is PathTreeNode node) Selected = SelectionKey.From(node);
                 RestoreNode = null;
-            restorePath = null;
+                restorePath = null;
                 return true;
             }
             finally { Restoring = false; }

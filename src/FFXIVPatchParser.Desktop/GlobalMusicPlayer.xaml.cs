@@ -29,6 +29,7 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
     private readonly HashSet<string> favorites = new(StringComparer.OrdinalIgnoreCase);
     private LocalGameSource? source;
     private int currentIndex = -1;
+    private string? selectedQueueEntryKey;
     private int selectionVersion;
     private IReadOnlyList<MusicEntry>? library;
     private bool loadingLibrary;
@@ -190,7 +191,7 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
     private void Refresh()
     {
         if (QueueList == null || Search == null) return;
-        var selected = QueueList.SelectedItem;
+        if (QueueList.SelectedItem is MusicEntry item) selectedQueueEntryKey = item.Key;
         var entries = ShowingLibrary ? library ?? [] : queue;
         var query = Search.Text.Trim();
         var visible = entries.Where(x => (LibraryMode.SelectedIndex != 2 || favorites.Contains(x.Key)) &&
@@ -199,7 +200,12 @@ public partial class GlobalMusicPlayer : UserControl, IDisposable
              x.SearchText?.Contains(query, StringComparison.OrdinalIgnoreCase) == true ||
              x.Path.Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray();
         QueueList.ItemsSource = visible;
-        if (selected is MusicEntry item && visible.Contains(item)) QueueList.SelectedItem = item;
+        if (selectedQueueEntryKey != null &&
+            visible.FirstOrDefault(entry => entry.Key.Equals(selectedQueueEntryKey, StringComparison.OrdinalIgnoreCase)) is { } selected)
+        {
+            QueueList.SelectedItem = selected;
+            if (QueueList.IsVisible) QueueList.ScrollIntoView(selected);
+        }
         AddToQueueButton.Visibility = ShowingLibrary ? Visibility.Visible : Visibility.Collapsed;
         QueueStatus.Text = ShowingLibrary
             ? loadingLibrary ? "正在读取本地曲库…" : $"本地曲库 {visible.Length}/{entries.Count} 首 · 双击播放"

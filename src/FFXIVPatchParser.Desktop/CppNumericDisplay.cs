@@ -106,7 +106,8 @@ internal static partial class CppNumericDisplay
         if (!ulong.TryParse(digits, hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out ulong value))
             return null;
 
-        if (isImageAddress?.Invoke(value) == true || PointerCast().IsMatch(before))
+        if (value == 0xE0000000 && flags is "" or "U") return "0xE0000000";
+        if (value == 0xE0000000 || isImageAddress?.Invoke(value) == true || PointerCast().IsMatch(before))
             return $"0x{value:X}{suffix}";
         if (!hex) return null;
 

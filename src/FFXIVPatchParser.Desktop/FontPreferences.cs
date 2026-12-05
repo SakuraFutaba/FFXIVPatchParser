@@ -14,7 +14,7 @@ namespace FFXIVPatchParser.Desktop;
 
 public static partial class FontPreferences
 {
-    internal sealed record Preferences(bool UseEditorSettings = false, bool UseEditorForWorkbench = false, string? SettingsPath = null);
+    internal sealed record Preferences(bool UseEditorSettings = true, bool UseEditorForWorkbench = false, string? SettingsPath = null);
 
     internal sealed record EditorFont(string Family, double Size, FontWeight Weight, FontFeatures Features);
 

@@ -47,6 +47,20 @@ public sealed class CppCodeEditor : TextEditor
         return line < code.Count ? line : -1;
     }
 
+    internal bool TryCodeLocation(Point point, out int line, out int column, out string text)
+    {
+        line = column = -1;
+        text = "";
+        var view = TextArea.TextView;
+        if (!view.VisualLinesValid || !new Rect(view.RenderSize).Contains(point) ||
+            view.GetPositionFloor(point + view.ScrollOffset) is not { } position) return false;
+        line = position.Line - 1;
+        if ((uint)line >= (uint)code.Count) return false;
+        text = code[line];
+        column = position.Column - 1;
+        return (uint)column < (uint)text.Length;
+    }
+
     internal void SetCodeLines(IReadOnlyList<string> lines, Func<ulong, bool>? isImageAddress = null)
     {
         code = CppNumericDisplay.Format(lines, isImageAddress);

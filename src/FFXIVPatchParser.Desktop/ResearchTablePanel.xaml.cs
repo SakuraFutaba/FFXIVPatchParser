@@ -442,9 +442,11 @@ public partial class ResearchTablePanel : UserControl
         var query = RowSearch.Text.Trim();
         var filters = state.Filters;
         var filtering = query.Length > 0 || filters.Count > 0;
+        var restoreCell = TableTabs.CaptureFilteredCell(ResearchGrid, (ResearchRow row) => row);
         rows.Filter = filtering ? item => item is ResearchRow row &&
             filters.All(filter => row.Cells[filter.Key].Contains(filter.Value, StringComparison.OrdinalIgnoreCase)) &&
             (query.Length == 0 || row.Cells.Any(value => value.Contains(query, StringComparison.OrdinalIgnoreCase))) : null;
+        restoreCell();
         ClearColumnFiltersButton.IsEnabled = filters.Count > 0;
         ResearchLinesButton.IsEnabled = rows.Count > 0;
         for (var index = 0; index < ResearchGrid.Columns.Count; index++)

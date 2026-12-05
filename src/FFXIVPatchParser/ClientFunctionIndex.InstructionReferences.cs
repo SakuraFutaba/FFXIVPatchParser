@@ -6,7 +6,21 @@ public sealed partial class ClientFunctionIndex
 {
     private sealed record GameIdParameter(uint Rva, string Name, string Kind, int Argument, string Evidence);
     private readonly Dictionary<uint, GameIdParameter> gameIdParameters = [];
+    private readonly uint? classJobFieldRva;
     private static readonly Register[] ArgumentRegisters = [Register.RCX, Register.RDX, Register.R8, Register.R9];
+
+    private void IndexGameIdParameters()
+    {
+        if (!CatalogMatched) return;
+        foreach (var signature in Signatures)
+        {
+            if (signature.Kind != "Function" || signature.TargetRva is not { } rva) continue;
+            foreach (var reference in ClientCallArgument.Verified)
+                if (reference.Matches(signature.Name))
+                    gameIdParameters.TryAdd(rva, new(rva, signature.Name, reference.Kind, reference.Position,
+                        "按当前客户端命中的 FFCS 函数签名和参数声明识别。"));
+        }
+    }
 
     public IReadOnlyList<ClientFunctionAnnotation> ReadInstructionReferences(ClientFunctionAnalysis analysis,
         CancellationToken token = default)
@@ -14,10 +28,27 @@ public sealed partial class ClientFunctionIndex
         token.ThrowIfCancellationRequested();
         var curated = analysis.Entry.Annotations;
         var rows = analysis.Instructions;
-        if (gameIdParameters.Count == 0 || rows.Count == 0) return curated;
+        if (rows.Count == 0 || gameIdParameters.Count == 0 && classJobFieldRva == null) return curated;
+        var result = new Dictionary<(uint Rva, string Kind, uint Id), ClientFunctionAnnotation>();
+        foreach (var note in curated) result.TryAdd((note.Rva, note.Kind, note.Id), note);
+        if (classJobFieldRva is uint field)
+        {
+            foreach (var row in rows)
+            {
+                token.ThrowIfCancellationRequested();
+                var instruction = row.Encoding;
+                if (instruction.Mnemonic != Mnemonic.Cmp || instruction.Op0Kind != OpKind.Memory ||
+                    !instruction.IsIPRelativeMemoryOperand || instruction.IPRelativeMemoryAddress != field ||
+                    instruction.Op1Kind != OpKind.Immediate8 || instruction.GetImmediate(1) is not (> 0 and < 128)) continue;
+                uint id = (uint)instruction.GetImmediate(1);
+                result.TryAdd((row.Rva, "ClassJob", id), new(row.Rva, "ClassJob", id,
+                    $"指令直接比较 JobGaugeManager.Instance.ClassJobId（RVA 0x{field:X}）与此职业 ID。"));
+            }
+        }
 
         // 未解出的间接跳转可能在立即数赋值之后汇入同一调用点。
-        if (rows.Any(row => row.Flow == nameof(FlowControl.IndirectBranch))) return curated;
+        if (gameIdParameters.Count == 0 || rows.Any(row => row.Flow == nameof(FlowControl.IndirectBranch)))
+            return result.Values.OrderBy(note => note.Rva).ToArray();
         var calls = new List<(int Index, GameIdParameter Parameter)>();
         var starts = new HashSet<uint> { analysis.Entry.Rva };
         for (int i = 0; i < rows.Count; i++)
@@ -29,9 +60,6 @@ public sealed partial class ClientFunctionIndex
             if (row.Flow == nameof(FlowControl.Call) && gameIdParameters.TryGetValue(target, out var parameter))
                 calls.Add((i, parameter));
         }
-        if (calls.Count == 0) return curated;
-
-        var result = curated.ToDictionary(note => (note.Rva, note.Kind, note.Id));
         var info = new InstructionInfoFactory();
         foreach (var (call, parameter) in calls)
         {

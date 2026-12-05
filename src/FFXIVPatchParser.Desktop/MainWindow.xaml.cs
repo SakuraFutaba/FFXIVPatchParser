@@ -15,17 +15,12 @@ public partial class MainWindow : Window
     private bool ready;
     private CancellationTokenSource? operation;
     private LoadedPatch? patch;
-    private CatalogDocument? catalog;
-    private string? selectedCatalogPackage;
     private ITableSource? before, after;
     private IReadOnlyList<SheetChange> sheets = [];
     private DiffResult? diff;
     private ChangedRow[] filteredRows = [];
-    private int loadedDiffRows = 100;
-    private bool loadingDiffRows;
     private readonly Dictionary<int, string> columnFilters = new();
     private int editingFilterColumn;
-    private const int RowsPerPage = 100;
 
     public MainWindow()
     {
@@ -96,6 +91,7 @@ public partial class MainWindow : Window
             MusicPlayer.Dispose();
             ResourceHexView.Dispose();
             PatchAssets.Dispose();
+            PatchFunctions.CancelWork();
             operation?.Cancel();
             relationOperation?.Cancel();
             relationNavigation?.Cancel();
@@ -281,7 +277,7 @@ public partial class MainWindow : Window
         PatchFileSearch.Clear();
         UpdatePatchFileTree();
         PatchNav.IsChecked = true;
-        UpdateCatalogSelection();
+        ApplyCatalogFilter();
         ResetComparison();
         await MatchPatch(token);
     }
@@ -318,9 +314,12 @@ public partial class MainWindow : Window
     {
         var open = PatchNav.IsChecked == true;
         var assets = open && PatchAssetsTab.IsChecked == true;
+        var functions = open && PatchFunctionsTab.IsChecked == true;
         PatchFileSystemTabs.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         PatchAssets.Visibility = assets ? Visibility.Visible : Visibility.Collapsed;
-        PatchWorkspace.Visibility = open && !assets ? Visibility.Visible : Visibility.Collapsed;
+        PatchFunctions.Visibility = functions ? Visibility.Visible : Visibility.Collapsed;
+        PatchWorkspace.Visibility = open && !assets && !functions ? Visibility.Visible : Visibility.Collapsed;
+        if (functions) PatchFunctions.SuggestInputs(ResourceHexView.OriginDirectory, SqPackView.ConnectedGamePath);
     }
 
     private void UpdatePatchFileTree()
@@ -430,11 +429,12 @@ public partial class MainWindow : Window
 
     private void ApplyRowFilter()
     {
-        loadedDiffRows = RowsPerPage;
+        var restoreCell = TableTabs.CaptureFilteredCell(DiffGrid, (DiffLine line) => line.Label);
         filteredRows = diff?.Rows.Where(r => CellPresentation.Matches(r, columnFilters)).ToArray() ?? [];
         ClearFiltersButton.Content = $"清除筛选 ({columnFilters.Count})";
         ClearFiltersButton.Visibility = columnFilters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RenderDiff();
+        restoreCell();
     }
     private void ClearFilters(object sender, RoutedEventArgs e)
     {
@@ -560,7 +560,7 @@ public partial class MainWindow : Window
             });
         }
         var lines = new List<DiffLine>();
-        foreach (var row in filteredRows.Take(loadedDiffRows))
+        foreach (var row in filteredRows)
         {
             if (row.Before != null) lines.Add(MakeLine(row, false, visibleColumns));
             if (row.After != null) lines.Add(MakeLine(row, true, visibleColumns));
@@ -568,7 +568,7 @@ public partial class MainWindow : Window
         DiffGrid.ItemsSource = lines;
         FitDiffColumnsButton.IsEnabled = true;
         DiffShowAllLines.IsEnabled = true;
-        ApplyDiffColumnSizing(lines);
+        ApplyDiffColumnSizing(lines, viewportOnly: true);
         restore();
         DiffEmptyMessage.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (lines.Count == 0)
@@ -584,7 +584,7 @@ public partial class MainWindow : Window
     {
         var background = added ? "#F0FFF4" : "#FFF5F5";
         return new DiffLine(row, (added ? "+  " : "−  ") + row.Key, Brush(added ? "#116329" : "#82071E"), Brush(background),
-            columns.Select(i => PreviewDiffCell(PresentCell(row, diff!.Columns[i], i, added))).ToArray());
+            new Lazy<DisplayCell[]>(() => columns.Select(i => PreviewDiffCell(PresentCell(row, diff!.Columns[i], i, added))).ToArray()));
     }
 
     private DisplayCell PreviewDiffCell(DisplayCell cell)
@@ -701,27 +701,6 @@ public partial class MainWindow : Window
     private void DiffGridScrolled(object sender, ScrollChangedEventArgs e)
     {
         if (e.HorizontalChange != 0 || e.VerticalChange != 0) CloseCellDetails();
-        if (!loadingDiffRows && e.VerticalChange > 0 && e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 10
-            && loadedDiffRows < filteredRows.Length)
-        {
-            loadingDiffRows = true;
-            var rows = filteredRows;
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-            {
-                try
-                {
-                    if (!ReferenceEquals(rows, filteredRows)) return;
-                    loadedDiffRows += RowsPerPage;
-                    RenderDiff(updateRelations: false);
-                    if (DiffLinked.IsChecked == true)
-                    {
-                        relationOperation?.Cancel();
-                        diffRelationPresentationTask = LoadDiffRelationPresentation();
-                    }
-                }
-                finally { loadingDiffRows = false; }
-            }));
-        }
     }
 
     private void DiffGridLostMouseCapture(object sender, MouseEventArgs e)
@@ -739,110 +718,16 @@ public partial class MainWindow : Window
         if (diffPresentationPending) Dispatcher.BeginInvoke(DispatcherPriority.Background, ApplyDiffRelationPresentation);
     }
 
-    private void UpdateCatalog()
-    {
-        CatalogTitle.Text = catalog == null ? "官方国服 V3 补丁" : "最新目标 · " + catalog.Target;
-        CatalogInfo.Text = catalog == null ? "点击刷新，获取官方可下载列表。" : $"{catalog.Packages.Count} 条更新 · {catalog.Packages.Sum(p => p.Files.Count)} 个 ZIP · 查询于 {catalog.CheckedAt:yyyy-MM-dd HH:mm}";
-        ApplyCatalogFilter();
-        UpdateDiffVersion();
-    }
-    private void FilterCatalog(object sender, TextChangedEventArgs e) { if (ready) ApplyCatalogFilter(); }
-    private void ApplyCatalogFilter()
-    {
-        var search = CatalogSearch.Text.Trim();
-        var rows = catalog?.Packages.Where(p => (p.From + " " + p.To + " " + p.VersionView).Contains(search, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(p => Version.TryParse(p.To, out var version) ? version : new Version())
-            .Select(p => new CatalogRow(p, FindLocalPatch(p, PatchDirectory))).ToArray();
-        CatalogGrid.ItemsSource = rows;
-        if (selectedCatalogPackage != null)
-            CatalogGrid.SelectedItem = rows?.FirstOrDefault(row => row.Package.Name == selectedCatalogPackage);
-        UpdateCatalogSelection();
-    }
-    private static string[]? FindLocalPatch(CatalogPackage package, string preferredRoot)
-    {
-        if (package.Error != null || package.Files.Count == 0 || !Regex.IsMatch(package.Name, @"^patch-[0-9.]+-[0-9.]+$"))
-            return null;
-        foreach (var root in new[] { preferredRoot, Path.Combine(preferredRoot, "v3"), DefaultPatchDirectory }.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var folder = Workspace.Within(root, package.Name);
-            var paths = new List<string>(package.Files.Count);
-            foreach (var file in package.Files)
-            {
-                if (string.IsNullOrEmpty(file.Name) || Path.GetFileName(file.Name) != file.Name
-                    || !file.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
-                var info = new FileInfo(Workspace.Within(folder, file.Name));
-                if (!info.Exists || info.Length != file.Size) break;
-                paths.Add(info.FullName);
-            }
-            if (paths.Count == package.Files.Count) return paths.ToArray();
-        }
-        return null;
-    }
-    private bool IsCurrentPatch(CatalogPackage package) => patch != null && patch.From == package.From && patch.To == package.To;
-
-    private void CatalogSelected(object sender, SelectionChangedEventArgs e)
-    {
-        if (!ready) return;
-        if (CatalogGrid.SelectedItem is CatalogRow row) selectedCatalogPackage = row.Package.Name;
-        UpdateCatalogSelection();
-    }
-    private void UpdateCatalogSelection()
-    {
-        var row = CatalogGrid.SelectedItem as CatalogRow;
-        var canUseSelection = operation == null && row != null;
-        var isCurrent = row != null && IsCurrentPatch(row.Package);
-        ViewCatalogPatchButton.IsEnabled = canUseSelection && (row?.Paths != null || isCurrent);
-        DownloadButton.IsEnabled = canUseSelection && row?.Package is { Error: null, Files.Count: > 0 };
-        if (row == null)
-        {
-            CatalogDetail.Text = "选择一条更新查看 ZIP 分卷。";
-            return;
-        }
-        var package = row.Package;
-        var details = package.Files.Select(f => $"{f.Name} · {Workspace.Size(f.Size)} · MD5 {f.Md5}").ToList();
-        if (isCurrent) details.Insert(0, "当前补丁");
-        if (package.Error != null) details.Insert(0, "查询错误：" + package.Error);
-        CatalogDetail.Text = string.Join("\n", details);
-    }
-    private async void RefreshCatalog(object sender, RoutedEventArgs e) => await Work("正在查询官方补丁目录…", async token =>
-    {
-        catalog = await PatchCatalog.Refresh(Reporter(), token); UpdateCatalog();
-    });
-    private async void DownloadPatch(object sender, RoutedEventArgs e)
-    {
-        if (CatalogGrid.SelectedItem is not CatalogRow { Package: var package }) return;
-        await Work("正在检查已下载的文件…", async token =>
-        {
-            var paths = await PatchCatalog.Download(package, Reporter(), token);
-            ApplyCatalogFilter();
-            await LoadPatchFiles(paths, token);
-        });
-    }
-    private async void OpenCatalogPatch(object sender, RoutedEventArgs e)
-    {
-        if (CatalogGrid.SelectedItem is not CatalogRow row) return;
-        if (row.Paths == null)
-        {
-            if (IsCurrentPatch(row.Package)) PatchNav.IsChecked = true;
-            return;
-        }
-
-        var paths = row.Paths;
-        await Work("正在校验已下载的 ZIP 分卷…", async token =>
-        {
-            foreach (var (path, file) in paths.Zip(row.Package.Files))
-                if (!await Workspace.Matches(path, file.Size, file.Md5, token))
-                    throw new InvalidDataException($"本地分卷 {file.Name} 校验失败，请重新下载。");
-            await LoadPatchFiles(paths, token);
-        });
-    }
+    private static readonly Dictionary<string, SolidColorBrush> tableBrushes = new(StringComparer.Ordinal);
     private static SolidColorBrush Brush(string color)
     {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); brush.Freeze(); return brush;
+        if (tableBrushes.TryGetValue(color, out var brush)) return brush;
+        brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        brush.Freeze();
+        return tableBrushes[color] = brush;
     }
-    private sealed record DiffLine(ChangedRow Row, string Label, SolidColorBrush Color, SolidColorBrush Background, DisplayCell[] Cells);
-    private sealed record CatalogRow(CatalogPackage Package, string[]? Paths)
+    private sealed record DiffLine(ChangedRow Row, string Label, SolidColorBrush Color, SolidColorBrush Background, Lazy<DisplayCell[]> Details)
     {
-        public string LocalStatus => Paths != null ? "已下载" : "—";
+        public DisplayCell[] Cells => Details.Value;
     }
 }

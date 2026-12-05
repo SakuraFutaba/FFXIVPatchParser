@@ -6,7 +6,7 @@ namespace FFXIVPatchParser.Desktop;
 public partial class MainWindow
 {
     private sealed record DiffTableState(DiffResult Result, SheetData? Before, SheetData? After,
-        KeyValuePair<int, string>[] Filters, int LoadedRows, bool Linked, bool ChangedOnly, bool ShowAllLines, Action Restore);
+        KeyValuePair<int, string>[] Filters, bool Linked, bool ChangedOnly, bool ShowAllLines, Action Restore);
     private readonly TableTabCollection<DiffTableState> diffTableTabs = new();
     private int diffTableSourceVersion;
     internal string? CurrentDiffTableName => relationSheet;
@@ -14,7 +14,7 @@ public partial class MainWindow
     private void SaveDiffTableTab()
     {
         if (relationSheet is { } name && diff != null && diffTableTabs.Contains(name))
-            diffTableTabs[name] = new(diff, rawBefore, rawAfter, columnFilters.ToArray(), loadedDiffRows,
+            diffTableTabs[name] = new(diff, rawBefore, rawAfter, columnFilters.ToArray(),
                 DiffLinked.IsChecked == true, ChangedColumnsOnly.IsChecked == true, showAllDiffLines,
                 TableTabs.Capture(DiffGrid));
     }
@@ -59,7 +59,6 @@ public partial class MainWindow
             DiffLinked.IsChecked = state.Linked;
             ChangedColumnsOnly.IsChecked = state.ChangedOnly;
             SetDiffLineMode(state.ShowAllLines);
-            loadedDiffRows = state.LoadedRows;
             filteredRows = diff.Rows.Where(row => CellPresentation.Matches(row, columnFilters)).ToArray();
             ClearFiltersButton.Content = $"清除筛选 ({columnFilters.Count})";
             ClearFiltersButton.Visibility = columnFilters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

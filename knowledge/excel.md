@@ -4,7 +4,9 @@
 
 本项目用 Lumina 7.7.2 从客户端 SqPack 读取 Excel 资源。读取一张陌生表时，先确定构建号、语言和表类型，再按 EXH 的列编号和偏移解码 EXD。字段名和引用关系可以随后叠加。 [项目依赖锁定](../src/FFXIVPatchParser/packages.lock.json) · [Lumina Excel 读取接口](https://lumina.xiv.dev/api/Lumina.Excel.ExcelModule.html)
 
-桌面版「重置列宽」会取每列的标题与当前可见单元格所需宽度中的较大值。标题的筛选图标、文字样式和单元格图标都参与计算。表头所需宽度也是每列的最小宽度，分页、恢复视图和手动调整列宽都会保留完整标题。较宽的列可用横向滚动查看。
+桌面版「重置列宽」会取每列的标题与当前可见单元格所需宽度中的较大值。标题的筛选图标、文字样式和单元格图标都参与计算。自动列宽会容纳完整标题，手动可以把列宽拖到零。较宽的列可用横向滚动查看。
+
+国服 7.59 简体中文客户端（构建 `2026.11.25.0000.0000`）的 `Action` 有 51,501 行、71 个数据列。桌面版在后台依次读取全部 EXD 行，再一次绑定给虚拟化表格。原始行保存在当前表标签页，列筛选在内存中执行，滚动时只解析视口内的关联与图标。本机 Release 实测，新建数据源后首次解码全表约 0.46 秒，再读约 0.36 秒；从打开表到离屏 WPF 窗口完成首屏布局约 2.1 秒。可以直接定位到末行（索引 51,500），首行的可视容器已回收。Godbert 的普通表在默认状态下也直接暴露整张 sheet 作为数据源。 [Godbert 行集合](https://github.com/xivapi/SaintCoinach/blob/0b22b78f97951bb66bfa78fb561aa4c7bf7af7cd/Godbert/Controls/RawDataItemsSource.cs) · [本地表读取](../src/FFXIVPatchParser/LocalGameSource.cs) · [可见行关联](../src/FFXIVPatchParser.Desktop/SqPackBrowser.Relations.cs)
 
 ## 从 EXL 到 EXD
 

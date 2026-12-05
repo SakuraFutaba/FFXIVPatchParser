@@ -35,8 +35,8 @@ public partial class ExeFunctionResearchView
         if (index is not { } current || address is not { } target) return;
         var active = analysis;
         var name = LocalSymbolName(target) ?? current.FindSymbolNames(target).FirstOrDefault();
-        ShowLookup(name == null ? $"引用 · {Hex(target)}" : $"引用 · {name} · {Hex(target)}", null,
-            (_, token) => current.ReadAddressReferences(target, active, token)
+        ShowReferencePeek(name == null ? $"引用 · {Hex(target)}" : $"引用 · {name} · {Hex(target)}", current,
+            token => current.ReadAddressReferences(target, active, token)
                 .Select(row => new LookupRow(row.Rva, null, true, row.Kind,
                     LocalSymbolName(row.FunctionRva) ?? row.Function, row.Instruction)).ToArray());
     }
@@ -205,14 +205,14 @@ public partial class ExeFunctionResearchView
         if (e.Handled || index == null || e.OriginalSource is TextBox or ComboBoxItem) return false;
         var modifiers = e.KeyboardDevice.Modifiers;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        var editor = currentPage == "cpp" ? CppEditor : currentPage == "reviewedCpp" ? ReviewedCppEditor : null;
+        var editor = currentPage == "cpp" ? CppEditor : null;
         bool useDirectory = sender == FunctionList;
         if (key == Key.B && (modifiers == ModifierKeys.Alt || modifiers == (ModifierKeys.Alt | ModifierKeys.Shift)))
         {
             e.Handled = true;
             SearchBinary(signatures: modifiers.HasFlag(ModifierKeys.Shift));
         }
-        else if (modifiers == ModifierKeys.None && key is Key.N or Key.X)
+        else if (modifiers == ModifierKeys.None && key is Key.N or Key.X or Key.F12)
         {
             e.Handled = true;
             uint? address = AddressForCodeOperation(editor, useDirectory, rename: key == Key.N);

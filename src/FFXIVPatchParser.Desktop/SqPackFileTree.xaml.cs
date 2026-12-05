@@ -202,10 +202,12 @@ public partial class SqPackFileTree : UserControl
             pending.Token.ThrowIfCancellationRequested();
             var expandMatches = query.Length != 0 && folder.FileCount <= 150;
             var items = folder.Folders.Select(child => new Node(this, child, expandMatches)).ToArray();
+            var directoryAnchor = (DirectoryTree.SelectedItem as Node)?.DirectoryPath;
             displayedFolder = folder;
             DirectoryTree.ItemsSource = items;
             FileCount.Text = folder.FileCount == 0 ? "没有匹配的文件。" : "";
-            if (query.Length == 0 && selected is { } file) RevealFile(folder, items, file);
+            if (directoryAnchor != null) RevealNode(folder, items, directoryAnchor, null);
+            else if (query.Length == 0 && selected is { } file) RevealFile(folder, items, file);
         }
         catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
         finally { if (filtering == pending) filtering = null; }
@@ -226,25 +228,31 @@ public partial class SqPackFileTree : UserControl
             expanded.Add(folder);
     }
 
-    private void RevealFile(SqPackFileTreeIndex.Folder folder, Node[] items, SqPackFileSystemEntry file)
+    private void RevealFile(SqPackFileTreeIndex.Folder folder, Node[] items, SqPackFileSystemEntry file) =>
+        RevealNode(folder, items, selectedFolder, file);
+
+    private void RevealNode(SqPackFileTreeIndex.Folder folder, Node[] items, string directory, SqPackFileSystemEntry? file)
     {
         var positions = new List<int>();
-        while (!string.Equals(folder.Path, selectedFolder, StringComparison.OrdinalIgnoreCase))
+        while (!string.Equals(folder.Path, directory, StringComparison.OrdinalIgnoreCase))
         {
             var position = folder.Folders.FindIndex(child =>
-                string.Equals(child.Path, selectedFolder, StringComparison.OrdinalIgnoreCase) ||
-                selectedFolder.StartsWith(child.Path + "/", StringComparison.OrdinalIgnoreCase));
+                string.Equals(child.Path, directory, StringComparison.OrdinalIgnoreCase) ||
+                directory.StartsWith(child.Path + "/", StringComparison.OrdinalIgnoreCase));
             if (position < 0) return;
             folder = CompactFolder(folder.Folders[position]);
-            if (!expanded.Contains(folder.Path)) return;
             positions.Add(position);
+            if (file == null && folder.Path.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase)) break;
         }
-        var index = folder.Files.FindIndex(item => item.Entry == file);
-        if (index < 0) return;
-        positions.Add(folder.Folders.Count + index);
+        if (file is { } entry)
+        {
+            var index = folder.Files.FindIndex(item => item.Entry == entry);
+            if (index < 0) return;
+            positions.Add(folder.Folders.Count + index);
+        }
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if (IsVisible && DirectoryTree.ItemsSource == items && file == selected)
+            if (IsVisible && DirectoryTree.ItemsSource == items && (file == null || file == selected))
                 PathTreeView.SelectItem(DirectoryTree, positions);
         });
     }
@@ -288,6 +296,7 @@ public partial class SqPackFileTree : UserControl
             IsSelected = entry == owner.selected;
         }
 
+        public string? DirectoryPath => folder?.Path;
         public bool IsDirectory => folder != null;
         public string Label { get; }
         public string DisplayLabel => expanded ? Label : collapsedLabel ?? Label;

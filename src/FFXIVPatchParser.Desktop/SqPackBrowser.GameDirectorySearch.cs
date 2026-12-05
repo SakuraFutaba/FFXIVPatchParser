@@ -6,7 +6,6 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class SqPackBrowser
 {
-    private string? filterStartFile;
     private CancellationTokenSource? gameSearchRequest, gameListingRequest;
     private Task<FileInfo[]>? gameSearchListing;
 
@@ -20,7 +19,7 @@ public partial class SqPackBrowser
         var query = GameDirectorySearch.Text.Trim().Replace('\\', '/');
         var searching = query.Length > 0 && game != null;
         var wasSearching = GameFileResults.Visibility == Visibility.Visible;
-        if (searching && !wasSearching) filterStartFile = physicalFile;
+        var anchor = wasSearching && !searching ? PathTreeView.SelectedNode(GameFileResults)?.FullPath : null;
         // 原树留在当前布局中，保留实际选中项、展开状态和滚动位置。
         GameFileTree.Visibility = searching ? Visibility.Hidden : Visibility.Visible;
         GameFileResults.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
@@ -31,10 +30,8 @@ public partial class SqPackBrowser
             gameSearchListing = null;
             PathTreeView.Reset(GameFileResults);
             GameFilterMessage.Visibility = Visibility.Collapsed;
-            if (wasSearching && physicalFile != null && physicalFile != filterStartFile && game != null &&
-                FindGameFile(physicalFile, out var positions) != null)
+            if (anchor != null && game != null && FindGameEntry(anchor, out var positions) != null)
                 PathTreeView.SelectItem(GameFileTree, positions, notify: false);
-            filterStartFile = null;
             return;
         }
 

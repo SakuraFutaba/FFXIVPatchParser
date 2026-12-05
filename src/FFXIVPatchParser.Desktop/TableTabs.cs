@@ -126,6 +126,29 @@ internal static class TableTabs
         }
     }
 
+    public static Action CaptureFilteredCell<TRow, TKey>(DataGrid grid, Func<TRow, TKey> key) where TRow : class
+    {
+        var current = grid.CurrentCell;
+        if (grid.SelectedCells.Count == 0) return () => { };
+        if (!current.IsValid || !grid.SelectedCells.Contains(current)) current = grid.SelectedCells[0];
+        if (current.Item is not TRow selected || current.Column is not { } column) return () => { };
+        var rowKey = key(selected);
+        var index = grid.Columns.IndexOf(column);
+        var path = column.SortMemberPath;
+        return () =>
+        {
+            var targetColumn = string.IsNullOrEmpty(path) ? grid.Columns.ElementAtOrDefault(index)
+                : grid.Columns.FirstOrDefault(candidate => candidate.SortMemberPath == path);
+            if (targetColumn == null) return;
+            var row = grid.Items.OfType<TRow>().FirstOrDefault(item => EqualityComparer<TKey>.Default.Equals(key(item), rowKey));
+            if (row == null) return;
+            var cell = new DataGridCellInfo(row, targetColumn);
+            grid.CurrentCell = cell;
+            if (!grid.SelectedCells.Contains(cell)) grid.SelectedCells.Add(cell);
+            grid.ScrollIntoView(row, targetColumn);
+        };
+    }
+
     public static Action Capture(DataGrid grid)
     {
         var restore = TableColumnSizing.Capture(grid, true);

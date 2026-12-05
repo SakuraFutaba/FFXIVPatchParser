@@ -2,15 +2,18 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Input;
+using System.Windows.Documents;
+using System.Globalization;
 using System.Windows.Media.Imaging;
 
 namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private sealed record InstructionHover(DataGridRow Owner, AssemblyRow Row, ToolTip ToolTip, StackPanel Cards);
-    private sealed record InstructionCard(GameActionDetail Detail, BitmapSource? Icon);
-    private readonly record struct InstructionCardKey(GameActionDetailKind Kind, uint Id);
+    private sealed record InstructionHover(FrameworkElement Owner, uint Rva, InstructionCardKey Key, ToolTip ToolTip);
+    private sealed record InstructionCard(GameActionDetail? Detail, BitmapSource? Icon, string? Label = null);
+    private readonly record struct InstructionCardKey(string Kind, uint Id);
 
     private readonly Dictionary<InstructionCardKey, InstructionCard?> instructionCardCache = [];
     private LocalGameSource? instructionCardSource;
@@ -22,6 +25,18 @@ public partial class ExeFunctionResearchView
     private void PrepareInstructionTooltips(ClientFunctionIndex current, ClientFunctionAnalysis active)
     {
         ResetInstructionTooltips();
+        if (!hoverEventsAttached)
+        {
+            hoverEventsAttached = true;
+            foreach (FrameworkElement element in new FrameworkElement[] { AssemblyRows, CppEditor })
+            {
+                element.MouseMove += CodeHoverMoved;
+                element.MouseLeave += (_, _) => CloseInstructionTooltip();
+                element.IsVisibleChanged += (_, e) => { if (e.NewValue is false) CloseInstructionTooltip(); };
+                element.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => CloseInstructionTooltip()));
+            }
+            CppEditor.PreviewMouseLeftButtonDown += CppTableLinkClicked;
+        }
         if (!current.CatalogMatched || source is not { } game || stopped) return;
         instructionReferenceRequest = new CancellationTokenSource();
         Track(LoadInstructionReferencesAsync(current, active, game, instructionReferenceRequest));
@@ -44,7 +59,8 @@ public partial class ExeFunctionResearchView
             if (!token.IsCancellationRequested && ReferenceEquals(index, current) && ReferenceEquals(game, source))
             {
                 instructionReferences = references;
-                if (instructionHover is { } hover) StartInstructionCards(hover);
+                foreach (var view in new FrameworkElement[] { AssemblyRows, CppEditor })
+                    if (view.IsMouseOver && !ShowCodeHelpUnderPointer(view, Mouse.DirectlyOver)) UpdateCodeHover(view, Mouse.DirectlyOver);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -74,6 +90,7 @@ public partial class ExeFunctionResearchView
 
     private void CloseInstructionTooltip()
     {
+        CloseCodeHelp();
         var tip = instructionHover?.ToolTip;
         EndInstructionHover();
         if (tip != null) tip.IsOpen = false;
@@ -82,7 +99,7 @@ public partial class ExeFunctionResearchView
     private void AssemblyInstructionToolTipOpening(object sender, ToolTipEventArgs e)
     {
         if (sender is not DataGridRow { DataContext: AssemblyRow row } owner) return;
-        EndInstructionHover();
+        if (instructionHover != null || codeHelpHover != null || AssemblyBranches.IsPointerOverBranch) { e.Handled = true; return; }
         var tooltip = owner.ToolTip as ToolTip ?? new ToolTip { Placement = PlacementMode.MousePoint };
         owner.ToolTip = tooltip;
         var body = new StackPanel { MaxWidth = 466 };
@@ -99,16 +116,76 @@ public partial class ExeFunctionResearchView
         if (row.Comment is { Length: > 0 } comment)
             body.Children.Add(InstructionTipText(comment, new Thickness(0, 8, 0, 0)));
 
-        var cards = new StackPanel();
-        body.Children.Add(cards);
         tooltip.Content = body;
-        instructionHover = new(owner, row, tooltip, cards);
-        StartInstructionCards(instructionHover);
     }
 
-    private void AssemblyInstructionToolTipClosing(object sender, ToolTipEventArgs e)
+    private bool hoverEventsAttached;
+    private void CodeHoverMoved(object sender, MouseEventArgs e)
     {
-        if (ReferenceEquals(sender, instructionHover?.Owner)) EndInstructionHover();
+        if (ReferenceEquals(sender, AssemblyRows) && AssemblyBranches.IsPointerOverBranch &&
+            e.OriginalSource is DependencyObject target &&
+            ItemsControl.ContainerFromElement(AssemblyRows, target) is DataGridRow { ToolTip: ToolTip tip })
+            tip.IsOpen = false;
+        var view = (FrameworkElement)sender;
+        if (!ShowCodeHelpUnderPointer(view, e.OriginalSource)) UpdateCodeHover(view, e.OriginalSource);
+    }
+
+    private void UpdateCodeHover(FrameworkElement view, object? target)
+    {
+        if (instructionReferences is not { } lookup) return;
+        IEnumerable<uint> addresses;
+        uint id;
+        ClientFunctionAnnotation? match = null, fallback = null;
+        if (view is CppCodeEditor editor && TokenAt(editor, Mouse.GetPosition(editor.TextArea.TextView)) is { } token &&
+            token.TryReadId(out id) && cppDocument is { } doc && token.Line < doc.Lines.Count)
+        {
+            int line = token.Line;
+            addresses = doc.GameIdRvasByLine.TryGetValue(line, out var references)
+                ? doc.Lines[line].Rvas.Concat(references)
+                : doc.Lines[line].Rvas;
+            if (FindCppReference(token, doc.IsReviewed && HasActionOnlyParameter) is { } typed)
+                fallback = new(doc.Lines[line].Rvas.FirstOrDefault(), typed.Kind, typed.Id);
+            if (!addresses.Any(rva => lookup.TryGetValue(rva, out var refs) && refs.Any(r => r.Id == id)))
+                addresses = lookup.Keys.Where(rva => doc.LinkedLines.TryGetValue(rva, out int linked) && linked == line);
+        }
+        else if (target is Run { Tag: ClientInstructionTokenKind.Number, Parent: AssemblySyntaxText { DataContext: AssemblyRow row } asmCell } run &&
+            asmCell.GetBindingExpression(AssemblySyntaxText.SegmentsProperty)?.ParentBinding.Path.Path != nameof(AssemblyRow.MachineTokens) &&
+            TryLiteral(run.Text, out id))
+        {
+            addresses = [row.Instruction.Rva];
+        }
+        else { CloseInstructionTooltip(); return; }
+
+        foreach (uint address in addresses)
+            if (lookup.TryGetValue(address, out var refs))
+                foreach (var reference in refs.Where(r => r.Id == id))
+                {
+                    if (match != null && match.Kind != reference.Kind) { CloseInstructionTooltip(); return; }
+                    match = reference;
+                }
+        match ??= fallback;
+        if (match == null || !IsNavigableReference(match.Kind) && match.Kind != "AgentId") { CloseInstructionTooltip(); return; }
+        var key = new InstructionCardKey(match.Kind, id);
+        if (instructionHover is { } current && current.Key == key && current.Owner == view && current.Rva == match.Rva) return;
+        CloseInstructionTooltip();
+        if (target is Run { Parent: AssemblySyntaxText cell } && ItemsControl.ContainerFromElement(AssemblyRows, cell) is DataGridRow {ToolTip: ToolTip rowTip})
+            rowTip.IsOpen = false;
+        var tip = new ToolTip
+        {
+            Style = (Style)FindResource("InstructionCardToolTip"),
+            PlacementTarget = view,
+            Placement = PlacementMode.MousePoint,
+            IsHitTestVisible = false
+        };
+        instructionHover = new(view, match.Rva, key, tip);
+        StartInstructionCard(instructionHover);
+    }
+
+    internal static bool TryLiteral(string text, out uint value)
+    {
+        bool hex = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+        return uint.TryParse(hex ? text.AsSpan(2) : text.AsSpan(), hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None,
+            CultureInfo.InvariantCulture, out value);
     }
 
     private void EndInstructionHover()
@@ -118,55 +195,45 @@ public partial class ExeFunctionResearchView
         instructionCardRequest = null;
     }
 
-    private void StartInstructionCards(InstructionHover hover)
+    private void StartInstructionCard(InstructionHover hover)
     {
-        if (!ReferenceEquals(hover.Row, hover.Owner.DataContext) || !ReferenceEquals(hover.Row.Index, index) ||
-            source is not { } game || stopped || instructionCardRequest != null ||
-            instructionReferences is not { } lookup || !lookup.TryGetValue(hover.Row.Instruction.Rva, out var references))
-            return;
-
-        var entries = new List<(InstructionCardKey Key, string Evidence)>();
-        foreach (var reference in references)
+        if (!hover.Owner.IsVisible || source is not { } game || stopped || instructionCardRequest != null) return;
+        if (instructionCardCache.TryGetValue(hover.Key, out var card))
         {
-            if (Enum.TryParse<GameActionDetailKind>(reference.Kind, out var kind) && Enum.IsDefined(kind))
-                entries.Add((new(kind, reference.Id), reference.Evidence));
-        }
-        var missing = entries.Select(entry => entry.Key).Distinct().Where(key => !instructionCardCache.ContainsKey(key)).ToArray();
-        if (missing.Length == 0)
-        {
-            ShowInstructionCards(hover.Cards, entries);
+            ShowInstructionCard(hover, card);
             return;
         }
 
         instructionCardRequest = new CancellationTokenSource();
-        Track(LoadInstructionCardsAsync(hover, game, entries, missing, instructionCardRequest));
+        Track(LoadInstructionCardAsync(hover, game, instructionCardRequest));
     }
 
-    private async Task LoadInstructionCardsAsync(InstructionHover hover, LocalGameSource game,
-        IReadOnlyList<(InstructionCardKey Key, string Evidence)> entries, InstructionCardKey[] missing,
-        CancellationTokenSource request)
+    private async Task LoadInstructionCardAsync(InstructionHover hover, LocalGameSource game, CancellationTokenSource request)
     {
         var token = request.Token;
         try
         {
             await Task.Delay(90, token);
-            var cards = await Task.Run(() => missing.Select(key =>
+            var card = await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
-                var detail = game.ReadActionDetail(key.Kind, key.Id);
-                if (detail == null) return (key, Card: (InstructionCard?)null);
+                if (!Enum.TryParse<GameActionDetailKind>(hover.Key.Kind, out var kind))
+                    return game.ReadFunctionReferenceLabel(hover.Key.Kind, hover.Key.Id) is { } label
+                        ? new InstructionCard(null, null, label) : null;
+                var detail = game.ReadActionDetail(kind, hover.Key.Id);
+                if (detail == null) return null;
                 token.ThrowIfCancellationRequested();
                 var texture = detail.Icon > 0 ? game.ReadCreatorIcon(detail.Icon) : null;
                 var icon = texture == null ? null : SqPackBrowser.CreateBitmap(texture);
-                return (key, Card: new InstructionCard(detail, icon));
-            }).ToArray(), token);
+                return new InstructionCard(detail, icon);
+            }, token);
             if (token.IsCancellationRequested || !ReferenceEquals(instructionHover, hover) ||
-                !ReferenceEquals(hover.Row, hover.Owner.DataContext) || !ReferenceEquals(source, game))
+                !hover.Owner.IsVisible || !ReferenceEquals(source, game))
                 return;
 
-            if (instructionCardCache.Count + cards.Length > 384) instructionCardCache.Clear();
-            foreach (var (key, card) in cards) instructionCardCache[key] = card;
-            ShowInstructionCards(hover.Cards, entries);
+            if (instructionCardCache.Count >= 384) instructionCardCache.Clear();
+            instructionCardCache[hover.Key] = card;
+            ShowInstructionCard(hover, card);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
@@ -180,20 +247,23 @@ public partial class ExeFunctionResearchView
         }
     }
 
-    private void ShowInstructionCards(StackPanel panel, IEnumerable<(InstructionCardKey Key, string Evidence)> entries)
+    private static void ShowInstructionCard(InstructionHover hover, InstructionCard? card)
     {
-        panel.Children.Clear();
-        foreach (var (key, evidence) in entries)
+        if (card == null) return;
+        var icon = card.Icon == null ? null : new Image { Source = card.Icon, Width = 40, Height = 40 };
+        if (card.Detail is { } detail)
+            hover.ToolTip.Content = ActionDetailCard.Create(detail, icon, compact: true, keyLabel: $"#{hover.Key.Id}");
+        else
         {
-            if (!instructionCardCache.TryGetValue(key, out var card) || card == null) continue;
-            var icon = card.Icon == null ? null : new Image { Source = card.Icon, Width = 40, Height = 40 };
-            var view = ActionDetailCard.Create(card.Detail, icon, compact: true, keyLabel: $"#{key.Id}");
-            view.HorizontalAlignment = HorizontalAlignment.Left;
-            view.Margin = new Thickness(0, 8, 0, 0);
-            panel.Children.Add(view);
-            if (!string.IsNullOrWhiteSpace(evidence))
-                panel.Children.Add(InstructionTipText(evidence, new Thickness(0, 3, 0, 0)));
+            var body = new StackPanel();
+            body.Children.Add(new TextBlock { Text = $"{hover.Key.Kind} #{hover.Key.Id}", FontWeight = FontWeights.SemiBold });
+            body.Children.Add(InstructionTipText(card.Label ?? "", new Thickness(0, 4, 0, 0)));
+            var panel = new Border { Child = body, Padding = new Thickness(10), CornerRadius = new CornerRadius(6), MaxWidth = 420 };
+            panel.SetResourceReference(Border.BackgroundProperty, "WorkspaceSurface");
+            panel.SetResourceReference(TextElement.ForegroundProperty, "ShellText");
+            hover.ToolTip.Content = panel;
         }
+        hover.ToolTip.IsOpen = true;
     }
 
     private static TextBlock InstructionTipText(string text, Thickness margin = default) =>

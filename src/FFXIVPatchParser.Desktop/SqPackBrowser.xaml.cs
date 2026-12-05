@@ -15,7 +15,7 @@ public enum SqPackPage { Tables, Images, Models, Audio, PatchImages, PatchModels
 
 public partial class SqPackBrowser : UserControl
 {
-    private const int RowsPerPage = 100, IconsPerPage = 24;
+    private const int IconsPerPage = 24;
     private static string PathSetting => Path.Combine(Workspace.Temp, "ui", "sqpack-path.txt");
 
     private LocalGameSource? game;
@@ -33,8 +33,7 @@ public partial class SqPackBrowser : UserControl
     private string? selectedTable;
     private IReadOnlyList<PathTreeNode>? unfilteredTableTree;
     private TablePage? tablePage;
-    private int firstTableOffset, editingColumn;
-    private bool loadingTableRows;
+    private int editingColumn;
     private CancellationTokenSource? liveTableFilter;
     private Task liveTableFilterTask = Task.CompletedTask;
     private (LocalGameSource Source, LocalTableSession Session, string Name, Dictionary<int, string> Terms)? pendingLiveFilters;
@@ -61,6 +60,7 @@ public partial class SqPackBrowser : UserControl
         GameFunctionsView.FunctionChosen += () => _ = OpenFunctionExecutableAsync();
         GameFunctionsView.NavigateRequested += (_, e) => ShowGameExecutableBytes(e.FileOffset);
         GameFunctionsView.GameDataNavigateRequested += async (_, e) => await OpenFunctionGameDataAsync(e.Sheet, e.RowId);
+        GameFunctionsView.TableNavigateRequested += async (_, reference) => await OpenFunctionTableAsync(reference);
         FileMapPreview.ShowMapBrowser(false);
         FileTree.FileSelected += OpenFileFromTree;
         LocalIconBrowser.TextureRequested += ShowTextureAsync;
@@ -480,7 +480,6 @@ public partial class SqPackBrowser : UserControl
         pendingTableView = null;
         CloseTablePopups();
         tablePage = null;
-        firstTableOffset = 0;
         RenderTable();
     }
 
@@ -493,7 +492,7 @@ public partial class SqPackBrowser : UserControl
         {
             tablePresentationCancellation?.Cancel();
             pendingTableView = null;
-            var result = await ReadTablePage(source, name, 0, filters, token);
+            var result = await ReadTablePage(source, name, filters, token);
             token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(game, source)) return "";
             if (session != TableSession)
@@ -501,13 +500,12 @@ public partial class SqPackBrowser : UserControl
                 if (session.Tabs.State(name) is { } state)
                     session.Tabs[name] = state with
                     {
-                        Page = result, Offset = 0,
+                        Page = result,
                         Restore = () => { state.Restore(); restoreWidths?.Invoke(); }
                     };
                 return $"已读取 {name}";
             }
             if (selectedTable != name) return "";
-            firstTableOffset = 0;
             tablePage = result;
             RenderTable();
             restoreWidths?.Invoke();
@@ -516,15 +514,29 @@ public partial class SqPackBrowser : UserControl
         });
     }
 
-    private async Task<TablePage> ReadTablePage(LocalGameSource source, string name, int offset,
+    private async Task<TablePage> ReadTablePage(LocalGameSource source, string name,
         KeyValuePair<int, string>[] filters, CancellationToken token)
     {
-        bool Matches(RowKey key, SheetCell[] cells) => filters.All(filter =>
-            (filter.Key < 0 ? key.ToString() : cells[filter.Key].Display).Contains(filter.Value, StringComparison.OrdinalIgnoreCase));
-        var page = await Task.Run(() => source.ReadSheetPage(name, offset, RowsPerPage, filters.Length == 0 ? null : Matches, token), token);
-        var raw = new SheetData(page.Columns, page.Rows);
-        var view = RawTableView(name, raw);
-        return new(view.Data.Columns, BuildTableRows(view), page.Language, page.HasMore ? page.NextOffset : null, raw);
+        var full = selectedTable == name ? tablePage?.Full : null;
+        var previousColumns = tableColumns.GetValueOrDefault(name);
+        return await Task.Run(() =>
+        {
+            full ??= source.ReadWholeSheet(name, token);
+            var raw = new SheetData(full.Columns, full.Rows);
+            if (filters.Length > 0)
+            {
+                var matches = new Dictionary<RowKey, SheetCell[]>();
+                foreach (var (key, cells) in full.Rows)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (filters.All(filter => (filter.Key < 0 ? key.ToString() : cells[filter.Key].Display)
+                        .Contains(filter.Value, StringComparison.OrdinalIgnoreCase))) matches.Add(key, cells);
+                }
+                raw = new(raw.Columns, matches);
+            }
+            var rows = raw.Rows.Select(pair => new TableRow(pair.Key, pair.Value)).ToArray();
+            return new TablePage(previousColumns ?? raw.Columns, rows, full.Language, full, raw);
+        }, token);
     }
 
     private void RenderTable(bool scrollToFirst = true, bool resetWidths = false, bool preserveVerticalScroll = true)
@@ -556,8 +568,8 @@ public partial class SqPackBrowser : UserControl
             var rawName = page.Raw.Columns[i].Name;
             var detail = column.Name == rawName ? rawName : $"{column.Name} · {rawName}";
             var iconOnly = IconOnlyColumn(page, i);
-            var hasIcons = iconOnly || page.Rows.Any(row => row.Related[i]?.PreviewIconPath != null);
-            var hasLinks = page.Rows.Any(row => row.Related[i]?.IsLink == true);
+            var hasIcons = iconOnly || page.PreviewColumns.Contains(i);
+            var hasLinks = page.LinkColumns.Contains(i);
             AddTableColumn(i, column.Name, $"{detail} · {column.Type} · 偏移 {column.Offset}", $"GridValues[{i}]",
                 hasIcons, iconOnly, hasLinks);
         }
@@ -585,39 +597,6 @@ public partial class SqPackBrowser : UserControl
         column.Header = header;
         column.Width = DataGridLength.SizeToHeader;
         TableGrid.Columns.Add(column);
-    }
-
-    private async Task LoadMoreTableRows(bool prepend = false)
-    {
-        if (loadingTableRows || operation != null || tablePage is not { } previous
-            || game is not { } source || selectedTable is not { } name) return;
-        if (prepend ? firstTableOffset == 0 : previous.NextOffset == null) return;
-        var offset = prepend ? Math.Max(0, firstTableOffset - RowsPerPage) : previous.NextOffset!.Value;
-        loadingTableRows = true;
-        try
-        {
-            var filters = columnFilters.ToArray();
-            await Work($"正在读取 {name}…", async token =>
-            {
-                var next = await ReadTablePage(source, name, offset, filters, token);
-                token.ThrowIfCancellationRequested();
-                if (tablePage?.Raw != previous.Raw || selectedTable != name) return "";
-                tablePresentationCancellation?.Cancel();
-                pendingTableView = null;
-                var rawRows = (prepend ? next.Raw.Rows.Concat(previous.Raw.Rows) : previous.Raw.Rows.Concat(next.Raw.Rows))
-                    .ToDictionary(pair => pair.Key, pair => pair.Value);
-                tablePage = previous with { Rows = (prepend ? next.Rows.Concat(previous.Rows) : previous.Rows.Concat(next.Rows)).ToArray(),
-                    NextOffset = prepend ? previous.NextOffset : next.NextOffset, Raw = new SheetData(previous.Raw.Columns, rawRows) };
-                if (prepend) firstTableOffset = offset;
-                var anchor = prepend && showAllTableLines ? TableColumnSizing.FirstVisibleRow(TableGrid, previous.Rows) : null;
-                RenderTable(scrollToFirst: false, preserveVerticalScroll: anchor == null);
-                if (anchor != null) TableGrid.ScrollIntoView(anchor);
-                else if (prepend && !showAllTableLines) TableColumnSizing.ShiftRows(TableGrid, next.Rows.Count);
-                QueueTablePresentation();
-                return $"已加载 {name} · {tablePage.Rows.Count:N0} 行";
-            });
-        }
-        finally { loadingTableRows = false; }
     }
 
     private void OpenTableFilter(int index, string name, Button anchor)
@@ -670,7 +649,7 @@ public partial class SqPackBrowser : UserControl
             token.ThrowIfCancellationRequested();
             if (operation != null || !ReferenceEquals(source, game) || session != TableSession || selectedTable != name) return;
             if (filters.Count == columnFilters.Count && filters.All(pair => columnFilters.GetValueOrDefault(pair.Key) == pair.Value)) return;
-            var result = await ReadTablePage(source, name, 0, filters.ToArray(), token);
+            var result = await ReadTablePage(source, name, filters.ToArray(), token);
             token.ThrowIfCancellationRequested();
             if (operation != null || !ReferenceEquals(source, game) || session != TableSession || selectedTable != name) return;
 
@@ -679,10 +658,11 @@ public partial class SqPackBrowser : UserControl
             columnFilters.Clear();
             foreach (var pair in filters) columnFilters.Add(pair.Key, pair.Value);
             var restoreWidths = TableColumnSizing.Capture(TableGrid, preserveScroll: false);
+            var restoreCell = TableTabs.CaptureFilteredCell(TableGrid, (TableRow row) => row.Id);
             tablePage = result;
-            firstTableOffset = 0;
             RenderTable();
             restoreWidths();
+            restoreCell();
             QueueTablePresentation();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
@@ -715,8 +695,8 @@ public partial class SqPackBrowser : UserControl
     private async Task ReloadTableFilters()
     {
         var restoreWidths = TableColumnSizing.Capture(TableGrid, preserveScroll: false);
-        ResetRows();
-        await ReadRows(restoreWidths);
+        var restoreCell = TableTabs.CaptureFilteredCell(TableGrid, (TableRow row) => row.Id);
+        await ReadRows(() => { restoreWidths(); restoreCell(); });
     }
 
     private async void TableCellClicked(object sender, MouseButtonEventArgs e)
@@ -764,7 +744,7 @@ public partial class SqPackBrowser : UserControl
         CellImageLayout.Anchor(CellPopup, cell);
         CellPopup.IsOpen = true;
         if (focusValue) CellText.Focus();
-        if (index >= 0) await ShowCellRelation(row.Id, index, page.Raw, row.Related[index]?.Relation);
+        if (index >= 0) await ShowCellRelation(row.Id, index, page.Raw, row.Related?[index]?.Relation);
     }
 
     private void ToggleRawCell(object sender, RoutedEventArgs e)
@@ -789,12 +769,10 @@ public partial class SqPackBrowser : UserControl
         CloseTableCell();
     }
 
-    private async void TableGridScrolled(object sender, ScrollChangedEventArgs e)
+    private void TableGridScrolled(object sender, ScrollChangedEventArgs e)
     {
         if (e.HorizontalChange != 0 || e.VerticalChange != 0) CloseTableCell();
-        if (e.VerticalChange > 0 && e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 10)
-            await LoadMoreTableRows();
-        else if (e.VerticalChange < 0 && e.VerticalOffset <= 10) await LoadMoreTableRows(prepend: true);
+        if (e.VerticalChange != 0) ScheduleVisibleTableRelations();
     }
 
     private void TableGridLostMouseCapture(object sender, MouseEventArgs e)
@@ -1138,12 +1116,32 @@ public partial class SqPackBrowser : UserControl
         }
     }
 
-    private sealed record TableRow(RowKey Id, SheetCell[] Cells, TableRelatedCell?[] Related)
+    private sealed class TableRow(RowKey id, SheetCell[] cells) : INotifyPropertyChanged
     {
+        public RowKey Id { get; } = id;
         public string Key => Id.ToString();
-        public string[] GridValues { get; } = Cells.Select((cell, index) =>
-            Related[index]?.Relation is { Reference: { } reference } relation ? relation.Label ?? reference : cell.Display).ToArray();
+        public SheetCell[] Cells { get; private set; } = cells;
+        public TableRelatedCell?[]? Related { get; private set; }
+        private string[]? gridValues;
+        public string[] GridValues => gridValues ??= Cells.Select((cell, index) =>
+            Related?[index]?.Relation is { Reference: { } reference } relation ? relation.Label ?? reference : cell.Display).ToArray();
+        public bool Resolved { get; private set; }
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void SetPresentation(SheetCell[] values, TableRelatedCell?[]? related, bool resolved)
+        {
+            Cells = values;
+            Related = related;
+            Resolved = resolved;
+            gridValues = null;
+            PropertyChanged?.Invoke(this, new(null));
+        }
     }
+
     private sealed record TablePage(IReadOnlyList<SheetColumn> Columns, IReadOnlyList<TableRow> Rows, string Language,
-        int? NextOffset, SheetData Raw);
+        LocalSheetPage Full, SheetData Raw)
+    {
+        public HashSet<int> IconColumns { get; } = [];
+        public HashSet<int> LinkColumns { get; } = [];
+        public HashSet<int> PreviewColumns { get; } = [];
+    }
 }

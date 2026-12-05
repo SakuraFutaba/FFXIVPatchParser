@@ -60,11 +60,12 @@ internal static class TableColumnSizing
     public static TRow? FirstVisibleRow<TRow>(DataGrid grid, IReadOnlyList<TRow> rows) where TRow : class =>
         ViewportRows(grid, rows).FirstOrDefault();
 
-    private static IReadOnlyList<TRow> ViewportRows<TRow>(DataGrid grid, IReadOnlyList<TRow> fallback)
+    internal static IReadOnlyList<TRow> ViewportRows<TRow>(DataGrid grid, IReadOnlyList<TRow> fallback)
     {
+        IReadOnlyList<TRow> InitialWindow() => fallback.Take(Math.Clamp((int)(grid.ActualHeight / Math.Max(1, grid.MinRowHeight)) + 2, 24, 100)).ToArray();
         grid.UpdateLayout();
         var viewer = FindScrollViewer(grid);
-        if (viewer == null) return fallback;
+        if (viewer == null) return InitialWindow();
         var viewport = viewer.Template?.FindName("PART_ScrollContentPresenter", viewer) as ScrollContentPresenter
             ?? FindViewport(viewer);
         if (viewport == null || viewport.ActualHeight <= 0)
@@ -91,7 +92,7 @@ internal static class TableColumnSizing
         {
             // 模板尚未挂载可视行时，DataGrid 的逻辑滚动量仍可定位当前窗口。
             if (!viewer.CanContentScroll || VirtualizingPanel.GetScrollUnit(grid) != ScrollUnit.Item ||
-                viewer.ViewportHeight <= 0 || viewer.VerticalOffset >= fallback.Count) return fallback;
+                viewer.ViewportHeight <= 0 || viewer.VerticalOffset >= fallback.Count) return InitialWindow();
             return fallback.Skip((int)Math.Floor(viewer.VerticalOffset)).Take((int)Math.Ceiling(viewer.ViewportHeight)).ToArray();
         }
 
