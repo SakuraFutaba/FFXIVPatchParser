@@ -28,8 +28,7 @@ public partial class ExeFunctionResearchView
 
         public bool ReturnsVariable(string name)
         {
-            returnedVariables ??= Source.SelectMany(line => ActionIdReturnedVariable.Matches(line.Text.Split("//", 2)[0])
-                .Select(match => match.Groups["name"].Value)).ToHashSet(StringComparer.Ordinal);
+            returnedVariables ??= FindReturnedVariables(Source.Select(line => line.Text));
             return returnedVariables.Contains(name);
         }
 

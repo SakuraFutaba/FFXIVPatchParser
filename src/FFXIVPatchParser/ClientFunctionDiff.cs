@@ -31,6 +31,9 @@ public static class ClientFunctionDiff
                 names[signature.Name] = new(target, "FFCS 签名");
         foreach (var function in index.Functions)
             names.TryAdd(function.Name, new(function.Rva, "项目人工核对"));
+        foreach (var symbol in index.TransferredSymbols)
+            if (symbol.Kind == "Function" && symbol.TargetRva is uint rva && index.IsExecutableRva(rva))
+                names.TryAdd(symbol.Name, new(rva, symbol.Origin));
         return names;
     }
 

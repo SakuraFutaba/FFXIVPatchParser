@@ -46,16 +46,22 @@
       </ListBox>
     </Grid>
     <GridSplitter x:Name="DirectoryDivider" Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整函数目录宽度"/>
-    <Grid Grid.Column="2">
+    <Grid Grid.Column="2" Background="#FAFAFD">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <StackPanel x:Name="LocalTools" Orientation="Horizontal" Visibility="Collapsed">
         <StackPanel x:Name="Actions" Orientation="Horizontal">
+          <Button Content="7.59 目录…" Click="PickBaselineGame" Style="{StaticResource PreviewToolbarButton}"/>
+          <Button Content="Benchmark 目录…" Click="PickBenchmarkGame" Style="{StaticResource PreviewToolbarButton}"/>
           <Button Content="旧版 EXE…" Click="PickOld" Style="{StaticResource PreviewToolbarButton}"/>
           <Button Content="国服归档…" Click="PickArchive" Style="{StaticResource PreviewToolbarButton}"/>
           <Button Content="新版 EXE…" Click="PickNew" Style="{StaticResource PreviewToolbarButton}"/>
           <Button Content="全量 EXE…" Click="PickOfficial" Style="{StaticResource PreviewToolbarButton}"/>
           <Button x:Name="ManualPairButton" Content="指定 RVA…" Click="ManualPairClicked" IsEnabled="False" Style="{StaticResource PreviewToolbarButton}"/>
           <Button x:Name="CompareButton" Content="对比" Click="CompareClicked" Style="{StaticResource PreviewToolbarButton}"/>
+          <CheckBox x:Name="ReviewedOnly" Margin="8,0,2,0" VerticalAlignment="Center"
+                    IsChecked="True" Click="ReviewFilterChanged" AutomationProperties.Name="仅显示人工核验函数"/>
+          <TextBlock Margin="0,0,4,0" VerticalAlignment="Center" Text="人工核验"/>
+          <ToggleButton x:Name="AssemblyMode" Margin="4,0" Click="ComparisonModeChanged" Content="汇编" ToolTip="切换 C++ 与汇编对照"/>
         </StackPanel>
         <Button x:Name="CancelButton" Content="取消" Click="CancelClicked" IsEnabled="False" Style="{StaticResource PreviewToolbarButton}"/>
       </StackPanel>
@@ -72,7 +78,16 @@
         <TextBlock x:Name="Status" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Visibility="Collapsed"
                    AutomationProperties.LiveSetting="Polite"/>
       </StackPanel>
-      <DataGrid x:Name="DiffGrid" Grid.Row="2" Style="{StaticResource WorkspaceTableGrid}" CellStyle="{StaticResource WorkspaceTableCell}"
+      <Grid x:Name="CppDiff" Grid.Row="2" Background="White" ClipToBounds="True">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="100"/><ColumnDefinition Width="5"/>
+          <ColumnDefinition Width="*" MinWidth="100"/><ColumnDefinition Width="10"/></Grid.ColumnDefinitions>
+        <local:CppCodeEditor x:Name="BeforeCpp" Padding="0" ShowLineNumbers="False" AutomationProperties.Name="旧版 C++"/>
+        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                      Background="#F0F1F2" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="调整 C++ 对照窗格宽度"/>
+        <local:CppCodeEditor x:Name="AfterCpp" Grid.Column="2" Padding="0" ShowLineNumbers="False" AutomationProperties.Name="新版 C++"/>
+        <Border Grid.Column="3" x:Name="OverviewHost" BorderBrush="#F0F1F2" BorderThickness="1,0,0,0"/>
+      </Grid>
+      <DataGrid x:Name="DiffGrid" Grid.Row="2" Visibility="Collapsed" Style="{StaticResource WorkspaceTableGrid}" CellStyle="{StaticResource WorkspaceTableCell}"
                 ColumnHeaderStyle="{StaticResource WorkspaceTableHeader}" AutoGenerateColumns="False" CanUserSortColumns="False"
                 IsReadOnly="True" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                 MouseDoubleClick="OpenDiffAddress" RowHeight="{DynamicResource DisassemblyRowHeight}" AutomationProperties.Name="并排比较函数汇编">

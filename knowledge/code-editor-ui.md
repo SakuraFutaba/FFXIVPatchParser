@@ -68,11 +68,25 @@ C++ 的 `Ctrl+F` 和 EXE 的 `Alt+T` 复用查找输入框的样式。区分大�
 
 - 范围选中使用 3 DIP 的连续圆角轮廓，选区内保留语法前景。Light 2026 的活动、非活动选区分别为 `#0069CC40`、`#0069CC1A`。颜色写法为 VS Code 的 `RRGGBBAA`，转换为 WPF 时须调整为 `AARRGGBB`。
 - 只有空选区显示当前行。Light 2026 设置了 `#EAEAEA40` 背景、没有显式指定当前行边框，VS Code 在这种情况下不绘制默认边框。
-- 鼠标提示对应范围使用 `#00000015`；光标所在的可提示符号使用 `#0069CC26`。两者命中同一范围时只绘制一次。范围裁掉两侧的空格、制表符等空白，保留文字内部的空白；全空白片段不高亮。原文、复制内容和选择范围保持原样。滚动、隐藏或替换文本时清除旧的指针范围。
+- 鼠标提示对应范围使用 `#00000015`。与光标所在标识符命中同一范围时，保留光标高亮。范围裁掉两侧的空格、制表符等空白，保留文字内部的空白。滚动、隐藏或替换文本时清除旧的指针范围。
 - 光标紧邻括号时高亮配对括号，处于括号内部时高亮最近包围它的一对。C++ 支持 `Ctrl+Shift+\` 跳到配对括号。注释、字符和字符串中的括号不参与配对。
 - 汇编选区只计算已实现的可见行，背景绘在字形下方。滚动列的高亮按单元格可见边界裁剪，避免盖住冻结的地址列。
 
 实现：[C++ 高亮层](../src/FFXIVPatchParser.Desktop/CppCodeEditor.Visuals.cs)、[括号索引](../src/FFXIVPatchParser.Desktop/CppBracketIndex.cs)、[汇编选区](../src/FFXIVPatchParser.Desktop/ExeFunctionResearchView.TextSelection.cs)、[语义范围](../src/FFXIVPatchParser.Desktop/ExeFunctionResearchView.EditorVisuals.cs)。
+
+## 同名高亮与行距
+
+C++ 伪代码和类型定义使用同一套标识符高亮。空选区按完整标识符和大小写匹配。光标所在片段用活动选区色 `#0069CC40` 突出，其他同名位置用 `#0069CC26`。VS Code 在有语言服务时可消歧符号；项目按文本匹配伪代码，同名的不同成员也会一起高亮。[VS Code 文本匹配](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/src/vs/editor/contrib/wordHighlighter/browser/textualHighlightProvider.ts) · [Light 2026 色板](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/extensions/theme-defaults/themes/2026-light.json)
+
+单行选区最长处理 200 个 UTF-16 单元，跳过纯空白。其他匹配使用 `#0069CC15`，沿用查找框的大小写和全字匹配选项，选区始终按原文匹配。只匹配并绘制当前可见行，滚动后补绘新进入视口的行。[VS Code 选区匹配](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/src/vs/editor/contrib/multicursor/browser/multicursor.ts) · [项目实现](../src/FFXIVPatchParser.Desktop/CppCodeEditor.WordHighlights.cs)
+
+C++ 正文的自动行高使用 VS Code 的 Windows 规则，按字号的 1.35 倍取整。同步 VS Code 设置时读取 `editor.lineHeight` 及 `[cpp]` 覆盖。小于 8 的正数按字号倍率计算，至少 8 的值直接用作行高。遇到字体的自然行高更大时，WPF 保留足够空间显示字形。本机设置下，Fira Code 16 的正文行高从约 19.7 DIP 增至 22 DIP。[VS Code 行高计算](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/src/vs/editor/common/config/fontInfo.ts) · [项目行距计算](../src/FFXIVPatchParser.Desktop/FontPreferences.cs)
+
+## 跨构建 C++ 对照
+
+代码工作区的「构建对照」可分别选择国服 7.59 和 Benchmark 的安装目录。各侧 EXE 与其配套 SqPack 用于符号和反编译，左侧核实为国服 7.59 时，其 SqPack 同时提供两侧 Action、Status、Trait 卡片和右键打开的 ULD 详情。适用职业和图标也随这一数据源。编号在 7.59 缺行时保留编号。卡片用于解释旧版资料，判断 Benchmark 行是否增删或编号是否改变仍需检查其实际表和 EXE。[双构建数据源](../src/FFXIVPatchParser.Desktop/ClientComparisonSources.cs) · [卡片与 ULD 入口](../src/FFXIVPatchParser.Desktop/ComparisonActionCards.cs)
+
+默认先看左侧人工核验的函数。两侧各自优先显示人工稿，缺少人工稿时可按已定位入口用 Ghidra 生成。右侧地址尚未定位时保留左侧内容，并提供「指定 RVA」。双栏独立编号和水平滚动，垂直滚动同步。差异行、行内范围、空白对齐行分别对应 VS Code 的行装饰、文本装饰和 view zone。Light 2026 行内色为删除 `#AD070726`、新增 `#587C0C26`，整行和斜纹沿用亮色默认值。右沿标出差异位置，点击可跳转。汇编对照仍可通过工具栏切换。[VS Code 装饰](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/src/vs/editor/browser/widget/diffEditor/components/diffEditorDecorations.ts) · [行对齐和滚动](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/src/vs/editor/browser/widget/diffEditor/components/diffEditorViewZones/diffEditorViewZones.ts) · [Light 2026](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/extensions/theme-defaults/themes/2026-light.json)
 
 ## 彩虹括号与缩进
 
@@ -90,7 +104,9 @@ Ghidra 伪代码在编辑器中每层显示 4 个空格。块内续行保留相�
 
 在同一函数的 C++ 与汇编间切换，分别检查空选区、多行拖选、失焦、括号旁与括号内部、函数或游戏数据提示；在汇编中再检查横向滚动和跨冻结列选区。类型预览使用同一 C++ 控件，检查类型提示、字段和枚举声明。关闭彩虹缩进后，缩进底色应消失，括号颜色与配对高亮继续存在。
 
-本次完成源码、C# 语法树、XML、正则和本机 AvalonEdit API 静态核对。融合汇编色板的正文色在白底上的对比度均大于 4.5。另用项目现有 Iced 1.21 解码库核对了导入调用、两段立即数、同名基址与索引、REX 低字节寄存器、重复前缀和 VEX 寄存器的字段信息；这项核对没有执行新映射实现或 WPF 控件。按本轮要求未编译，实际控件显示仍需在后续构建后回归。
+融合汇编色板的正文色在白底上的对比度均大于 4.5。使用项目现有 Iced 1.21 解码库核对过导入调用、两段立即数、同名基址与索引、REX 低字节寄存器、重复前缀和 VEX 寄存器的字段信息。
+
+同名高亮与行高已通过 Windows WPF 控件回归，覆盖大小写、标识符边界、部分选区、滚动后的匹配、普通与中文行、空行、行尾光标和引用计数定位。10,002 行测试文档在首尾和多处中间行的定位均成功，每屏只生成 17–18 行。
 
 ## 上游参考
 

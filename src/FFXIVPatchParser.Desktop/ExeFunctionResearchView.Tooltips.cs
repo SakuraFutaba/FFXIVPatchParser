@@ -72,7 +72,6 @@ public partial class ExeFunctionResearchView
             if (!token.IsCancellationRequested && ReferenceEquals(index, current) && ReferenceEquals(game, source))
             {
                 if (references != null) instructionReferences = references;
-                InvalidateCodeSemanticRanges();
                 foreach (var view in new FrameworkElement[] { AssemblyRows, CppEditor })
                     if (Mouse.LeftButton != MouseButtonState.Pressed && view.IsMouseOver)
                     {
@@ -95,7 +94,6 @@ public partial class ExeFunctionResearchView
 
     private void ResetInstructionTooltips()
     {
-        InvalidateCodeSemanticRanges();
         instructionReferenceRequest?.Cancel();
         instructionReferenceRequest = null;
         instructionReferences = null;

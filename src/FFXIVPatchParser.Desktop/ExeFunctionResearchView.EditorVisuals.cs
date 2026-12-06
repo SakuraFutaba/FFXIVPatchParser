@@ -1,58 +1,14 @@
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Threading;
 
 namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private readonly Dictionary<(int Line, int Start, int Length), bool> cppSemanticRanges = [];
-    private bool cppSemanticUpdateQueued;
-
     private void InitializeCodeSemanticRanges()
     {
         AssemblySemanticRangeAtOffset = AssemblySemanticRange;
-        CppEditor.TextArea.Caret.PositionChanged += (_, _) => UpdateCppCaretRange();
-        CppEditor.TextArea.SelectionChanged += (_, _) => UpdateCppCaretRange();
-        CppEditor.TextChanged += (_, _) =>
-        {
-            EndPointerHover();
-            InvalidateCodeSemanticRanges();
-        };
-        CppEditor.IsVisibleChanged += (_, e) => { if (e.NewValue is true) QueueCppCaretRange(); };
-    }
-
-    private void InvalidateCodeSemanticRanges()
-    {
-        cppSemanticRanges.Clear();
-        CppEditor.SetCaretSymbolRange(0, 0);
-        QueueCppCaretRange();
-    }
-
-    private void QueueCppCaretRange()
-    {
-        if (cppSemanticUpdateQueued) return;
-        cppSemanticUpdateQueued = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
-        {
-            cppSemanticUpdateQueued = false;
-            UpdateCppCaretRange();
-        });
-    }
-
-    private void UpdateCppCaretRange()
-    {
-        if (!CppEditor.TextArea.Selection.IsEmpty || TokenAtCaret(CppEditor) is not { } token)
-        {
-            CppEditor.SetCaretSymbolRange(0, 0);
-            return;
-        }
-        var span = token.HoverSpan;
-        var key = (token.Line, span.Start, span.Length);
-        if (!cppSemanticRanges.TryGetValue(key, out bool hasHelp))
-            cppSemanticRanges[key] = hasHelp = GetCppHelp(token) != null || CppGameReference(token) != null;
-        var range = hasHelp ? CppTokenRange(CppEditor, token) : default;
-        CppEditor.SetCaretSymbolRange(range.Start, range.Length);
+        CppEditor.TextChanged += (_, _) => EndPointerHover();
     }
 
     private static (int Start, int Length) CppTokenRange(CppCodeEditor editor, CodeToken token)

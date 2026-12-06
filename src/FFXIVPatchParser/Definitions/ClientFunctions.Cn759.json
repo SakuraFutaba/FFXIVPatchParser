@@ -54,6 +54,17 @@
   ],
   "functions": [
     {
+      "name": "TextCommand.PetSize.Execute",
+      "title": "执行召唤兽尺寸指令",
+      "category": "文本指令",
+      "rva": 9588176,
+      "endRva": 9589252,
+      "entrySignature": "40 55 53 57 41 56 48 8B EC 48 83 EC 78 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 F0 B8 E4 00 00 00",
+      "evidence": "TextCommand 34 注册于 RVA 0x91083C。虚表槽 0x219C3A0 指向本入口。按 Pet 行号分派六项尺寸设置，TextCommandParam 428 至 433 编码小、中、大。",
+      "pseudocode": [],
+      "annotations": []
+    },
+    {
       "name": "ReadEventItemByActionId",
       "title": "按动作编号读取任务道具",
       "category": "游戏数据",

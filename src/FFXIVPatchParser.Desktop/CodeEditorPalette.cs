@@ -15,6 +15,7 @@ internal static class CodeEditorPalette
     internal static Brush CurrentLineBorder { get; } = Brushes.Transparent;
     internal static Brush Hover { get; } = Brush(0x15000000);
     internal static Brush Symbol { get; } = Brush(0x260069CC);
+    internal static Brush SelectionMatch { get; } = Brush(0x150069CC);
     internal static Brush BracketBackground { get; } = Selection;
     internal static Brush BracketBorder { get; } = Brush(0xFFF0F1F2);
     internal static Brush[] Rainbow { get; } = [Brush(0xFF0431FA), Brush(0xFF319331), Brush(0xFF7B3814)];

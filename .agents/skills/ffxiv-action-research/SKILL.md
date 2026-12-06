@@ -17,6 +17,8 @@ description: 在 FFXIVPatchParser 中结合本地 SqPack 和客户端 EXE 研究
 
 国服基线可用 `snapshot --game <目录> --output tmp/snapshots/<样本名> --sheets Action,ActionParam,Status,Trait,ClassJob,ReplaceAction` 导出 Raw 对照。先从该构建的 EXL 确认表存在。当前 CLI 仅导出简中或无语言页。Benchmark 的本地化表用样本实际提供的语言页读取。旧读取器返回空时检查 EXH 列签名、语言页和异常，再判断样本是否真的缺数据。
 
+比较 7.59 与 8.0 benchmark 时，为每侧连接各自的 EXE 和 SqPack。反编译、表布局和实际职业量谱 ULD 取对应构建。技能、状态和特性的对照卡片及其详情 ULD 则用已确认的 7.59 基线，名称、说明和图标也从这套 SqPack 读取。即使 benchmark 表中有图标编号，也要检查 `ui/icon` 内的资源是否随样本发布。7.59 没有对应 ID 时保留 ID 和待核实状态。
+
 ## 按问题选择入口
 
 | 要解释的现象 | 追踪路径与判据 |

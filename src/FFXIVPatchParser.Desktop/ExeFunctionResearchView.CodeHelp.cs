@@ -249,14 +249,42 @@ public partial class ExeFunctionResearchView
 
     private static string Leaf(string name) => name[(Math.Max(name.LastIndexOf('.'), name.LastIndexOf(':')) + 1)..];
 
-    private bool HasActionOnlyParameter => analysis?.Entry.Name is { } name &&
+    private bool HasActionOnlyParameter => IsActionOnlyParameter(analysis?.Entry.Name);
+
+    private static bool IsActionOnlyParameter(string? name) => name != null &&
         Leaf(name) is "GetMaxCharges" or "GetAdjustedActionId" or "CanUseActionOnTarget" or "GetExtraParamForSummonAction" or
             "GetActionRange" or "GetActionInRangeOrLoS" or "ResolveActionByContentFlag17" or "SummonerAdjustedAction" or
             "DancerAdjustedAction" or "ViperAdjustedAction" or "PictomancerAdjustedAction";
 
-    private bool ReturnsActionId => analysis?.Entry.Name is { } name &&
+    private bool ReturnsActionId => IsActionIdResult(analysis?.Entry.Name);
+
+    private static bool IsActionIdResult(string? name) => name != null &&
         (Leaf(name) is "GetSpellIdForAction" or "GetAdjustedActionId" or "ResolveActionByContentFlag17" ||
          Leaf(name).EndsWith("AdjustedAction", StringComparison.Ordinal));
+
+    internal static (GameActionDetailKind Kind, uint Id)? FindComparisonGameReference(string line, int column,
+        string function, bool reviewed, IReadOnlyList<ClientFunctionAnnotation> annotations, ISet<string> returnedVariables)
+    {
+        if (TokenAt(0, column, line) is not { } token || !token.TryReadId(out uint id)) return null;
+        var explicitKinds = annotations.Where(reference => reference.Id == id).Select(reference => reference.Kind)
+            .Distinct(StringComparer.Ordinal).Take(2).ToArray();
+        string? kind = explicitKinds.Length == 1 ? explicitKinds[0] :
+            FindCppReference(token, reviewed, IsActionOnlyParameter(function))?.Kind;
+        if (kind == null && id != 0 && IsActionIdResult(function) &&
+            line.AsSpan(token.Word.Index + token.Word.Length).TrimStart() is [';', ..])
+        {
+            string prefix = line[..token.Word.Index];
+            var assignment = ReturnValueAssignment.Match(prefix);
+            if (ActionIdReturn.IsMatch(prefix) || assignment.Success && returnedVariables.Contains(assignment.Groups["name"].Value))
+                kind = "Action";
+        }
+        return kind != null && Enum.TryParse<GameActionDetailKind>(kind, out var value) && Enum.IsDefined(value)
+            ? (value, id) : null;
+    }
+
+    internal static HashSet<string> FindReturnedVariables(IEnumerable<string> lines) => lines
+        .SelectMany(line => ActionIdReturnedVariable.Matches(line.Split("//", 2)[0]).Select(match => match.Groups["name"].Value))
+        .ToHashSet(StringComparer.Ordinal);
 
     private static bool IsFieldToken(CodeToken token, Match field) => field.Success &&
         (field.Groups["member"] is { Success: true } member ? member.Index == token.Word.Index :

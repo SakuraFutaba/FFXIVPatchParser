@@ -16,7 +16,12 @@ public static partial class FontPreferences
 {
     internal sealed record Preferences(bool UseEditorSettings = true, bool UseEditorForWorkbench = false, string? SettingsPath = null);
 
-    internal sealed record EditorFont(string Family, double Size, FontWeight Weight, FontFeatures Features);
+    internal sealed record EditorFont(string Family, double Size, FontWeight Weight, FontFeatures Features, double LineHeight = 0)
+    {
+        internal double ResolvedLineHeight => Math.Max(8, Math.Round(
+            LineHeight == 0 ? Size * 1.35 : LineHeight < 8 ? Size * LineHeight : LineHeight,
+            MidpointRounding.AwayFromZero));
+    }
 
     private const string DefaultWorkbenchFamily = "Segoe WPC, Segoe UI, Microsoft YaHei, Global User Interface";
     private const string DefaultEditorFamily = "Consolas, Microsoft YaHei, Global User Interface";
@@ -31,6 +36,8 @@ public static partial class FontPreferences
         "AppliedFeatures", typeof(FontFeatures), typeof(FontPreferences), new PropertyMetadata(null, ApplyWpfFeatures));
     private static readonly DependencyProperty EditorFeaturesProperty = DependencyProperty.RegisterAttached(
         "EditorFeatures", typeof(FontFeatures), typeof(FontPreferences), new PropertyMetadata(null, OnEditorFeaturesChanged));
+    internal static readonly DependencyProperty EditorLineHeightProperty = DependencyProperty.RegisterAttached(
+        "EditorLineHeight", typeof(double), typeof(FontPreferences), new PropertyMetadata(AppEditorFont.ResolvedLineHeight, OnEditorFeaturesChanged));
 
     public static readonly DependencyProperty UseDisassemblyTypographyProperty = RegisterTypography("UseDisassemblyTypography", "DisassemblyFeatures");
     public static readonly DependencyProperty UseWorkbenchTypographyProperty = RegisterTypography("UseWorkbenchTypography", "WorkbenchFeatures");
@@ -110,12 +117,15 @@ public static partial class FontPreferences
         var family = Read("editor.fontFamily");
         var size = Read("editor.fontSize");
         var weight = Read("editor.fontWeight");
+        var lineHeight = Read("editor.lineHeight");
         return new(
             family.ValueKind == JsonValueKind.String ? ParseFamily(family.GetString()!) : VsCodeEditorFamily,
             size.ValueKind == JsonValueKind.Number && size.TryGetDouble(out var px) && double.IsFinite(px) && px > 0
                 ? Math.Clamp(px, 6, 100) : DefaultVsCodeEditor.Size,
             ParseWeight(weight),
-            FontFeatures.Parse(Read("editor.fontLigatures")));
+            FontFeatures.Parse(Read("editor.fontLigatures")),
+            lineHeight.ValueKind == JsonValueKind.Number && lineHeight.TryGetDouble(out var height) && double.IsFinite(height)
+                ? Math.Clamp(height, 0, 150) : 0);
 
         JsonElement Read(string name)
         {
@@ -158,6 +168,7 @@ public static partial class FontPreferences
         resources["DisassemblyFont"] = new FontFamily(code.Family);
         resources["DisassemblyFeatures"] = code.Features;
         resources["DisassemblyFontSize"] = code.Size;
+        resources["CppEditorLineHeight"] = code.ResolvedLineHeight;
         double tableFontSize = code.Size - 1;
         resources["DisassemblyTableFontSize"] = tableFontSize;
         resources["DisassemblyRowHeight"] = Math.Max(22, Math.Ceiling(tableFontSize * 1.45));
@@ -172,6 +183,8 @@ public static partial class FontPreferences
         editor.SetResourceReference(Control.FontSizeProperty, "DisassemblyFontSize");
         editor.SetResourceReference(Control.FontWeightProperty, "DisassemblyFontWeight");
         editor.SetResourceReference(EditorFeaturesProperty, "DisassemblyFeatures");
+        editor.SetResourceReference(EditorLineHeightProperty, "CppEditorLineHeight");
+        editor.TextArea.TextView.ElementGenerators.Add(new CodeLineSpacing(editor));
         editor.TextArea.TextView.LineTransformers.Add(new EditorTypography(editor));
     }
 

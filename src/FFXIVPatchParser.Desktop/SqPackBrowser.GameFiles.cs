@@ -334,8 +334,7 @@ public partial class SqPackBrowser
             showExecutableDiff = true;
             UpdateGameFilePreview();
             EditorTabsChanged?.Invoke();
-            LocalExecutableDiff.SuggestInputs(null, ConnectedGamePath);
-            await LocalExecutableDiff.OpenForExecutableAsync(path, function, name);
+            await LocalExecutableDiff.OpenForExecutableAsync(path, function, name, ConnectedGamePath, game?.GameVersion);
         });
     }
 

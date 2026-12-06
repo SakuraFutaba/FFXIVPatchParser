@@ -41,6 +41,7 @@ public sealed partial class CppCodeEditor : TextEditor
         TextArea.TextView.BackgroundRenderers.Add(new LinkedLineRenderer(this));
         InitializeVisuals();
         documentFind = SearchPanel.Install(this);
+        documentFind.SearchOptionsChanged += (_, _) => TextArea.TextView.InvalidateLayer(KnownLayer.Background);
         documentFind.SetResourceReference(TemplateProperty, "CppFindTemplate");
         documentFind.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
         {

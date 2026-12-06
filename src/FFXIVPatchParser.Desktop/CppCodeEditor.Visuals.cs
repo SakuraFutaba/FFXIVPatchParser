@@ -7,7 +7,7 @@ namespace FFXIVPatchParser.Desktop;
 
 public sealed partial class CppCodeEditor
 {
-    private (int Start, int Length) hoverRange, caretSymbolRange;
+    private (int Start, int Length) hoverRange;
     private readonly CppBracketIndex brackets = new();
 
     private void InitializeVisuals()
@@ -45,7 +45,7 @@ public sealed partial class CppCodeEditor
             view.InvalidateLayer(KnownLayer.Background);
         };
         TextArea.Caret.PositionChanged += (_, _) => view.InvalidateLayer(KnownLayer.Background);
-        TextChanged += (_, _) => { hoverRange = default; caretSymbolRange = default; };
+        TextChanged += (_, _) => hoverRange = default;
         view.BackgroundRenderers.Add(new IndentRainbowRenderer(this));
         view.BackgroundRenderers.Add(new SymbolRenderer(this));
         view.LineTransformers.Add(new BracketColors(this));
@@ -54,13 +54,10 @@ public sealed partial class CppCodeEditor
     }
 
     private void RefreshColors() => TextArea.TextView.Redraw();
-    internal void SetHoverRange(int start, int length) => SetSymbolRange(ref hoverRange, start, length);
-    internal void SetCaretSymbolRange(int start, int length) => SetSymbolRange(ref caretSymbolRange, start, length);
-
-    private void SetSymbolRange(ref (int Start, int Length) range, int start, int length)
+    internal void SetHoverRange(int start, int length)
     {
-        if (range == (start, length)) return;
-        range = (start, length);
+        if (hoverRange == (start, length)) return;
+        hoverRange = (start, length);
         TextArea.TextView.InvalidateLayer(KnownLayer.Background);
     }
 
@@ -77,9 +74,23 @@ public sealed partial class CppCodeEditor
                 foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(view, new TextSegment { StartOffset = range.Start, Length = range.Length }))
                     dc.DrawRectangle(brush, pen, rect);
             }
-            Paint(editor.hoverRange, CodeEditorPalette.Hover, null);
+            var highlight = editor.GetWordHighlight();
+            if (highlight is not { FromSelection: false } word || editor.hoverRange != (word.Offset, word.Text.Length))
+                Paint(editor.hoverRange, CodeEditorPalette.Hover, null);
+            if (highlight is { } match)
+            {
+                var brush = match.FromSelection ? CodeEditorPalette.SelectionMatch : CodeEditorPalette.Symbol;
+                foreach (var line in view.VisualLines)
+                {
+                    var row = line.FirstDocumentLine;
+                    if (row.Length < match.Text.Length) continue;
+                    foreach (int occurrence in match.OtherOffsets(editor.Document.GetText(row), row.Offset))
+                        Paint((occurrence, match.Text.Length), brush, null);
+                }
+                if (!match.FromSelection)
+                    Paint((match.Offset, match.Text.Length), CodeEditorPalette.Selection, null);
+            }
             if (!editor.TextArea.Selection.IsEmpty) return;
-            if (editor.caretSymbolRange != editor.hoverRange) Paint(editor.caretSymbolRange, CodeEditorPalette.Symbol, null);
             editor.brackets.Ensure(editor.Document);
             if (!editor.TextArea.IsKeyboardFocusWithin || !editor.brackets.TryMatch(editor.CaretOffset, out int offset, out int other)) return;
             Paint((offset, 1), CodeEditorPalette.BracketBackground, border);

@@ -8,7 +8,7 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class PatchFunctionDiffView : UserControl
 {
-    private sealed record Input(string Path, string Label);
+    private sealed record Input(string Path, string Label, string? SqPackDirectory = null);
     private Input? beforePath, afterPath;
     private ClientFunctionIndex? beforeIndex, afterIndex;
     private IReadOnlyList<ClientFunctionPair> pairs = [];
@@ -16,52 +16,67 @@ public partial class PatchFunctionDiffView : UserControl
     private bool replacingPairs;
     private readonly Dictionary<string, ClientFunctionPair> manualPairs = new(StringComparer.Ordinal);
     private CancellationTokenSource? request, selectionRequest;
+    private ClientComparisonSources? comparisonSources;
+    private Dictionary<uint, string> reviewedBefore = [];
 
     public PatchFunctionDiffView()
     {
         InitializeComponent();
+        InitializeCppDiff();
         UpdateInputs();
     }
 
     internal void SuggestInputs(string? oldGameDirectory, string? sqpackDirectory)
     {
-        var old = FindExe(oldGameDirectory);
-        var current = FindExe(sqpackDirectory == null ? null : Path.GetDirectoryName(sqpackDirectory));
+        var old = oldGameDirectory == null ? null : ClientComparisonSources.FindExecutable(oldGameDirectory);
+        var current = sqpackDirectory == null ? null : ClientComparisonSources.FindExecutable(sqpackDirectory);
         if (beforePath == null && old != null) beforePath = new(old, "旧版游戏目录");
-        if (afterPath == null && current != null) afterPath = new(current, "已连接客户端");
+        if (afterPath == null && current != null) afterPath = new(current, "已连接客户端", sqpackDirectory);
         UpdateInputs();
-
-        static string? FindExe(string? directory) => directory == null ? null :
-            new[] { Path.Combine(directory, "ffxiv_dx11.exe"), Path.Combine(directory, "game", "ffxiv_dx11.exe") }
-                .FirstOrDefault(File.Exists);
     }
 
     internal event Action<string, uint>? OpenAddressRequested;
     private uint? preferredRva;
     private string? preferredName;
+    private string? preferredPath;
 
-    internal async Task OpenForExecutableAsync(string path, uint functionRva, string? functionName = null)
+    internal async Task OpenForExecutableAsync(string path, uint functionRva, string? functionName = null,
+        string? connectedSqPack = null, string? connectedBuild = null)
     {
+        path = Path.GetFullPath(path);
         preferredRva = functionRva;
         preferredName = functionName;
+        preferredPath = path;
         DirectoryColumn.Width = DividerColumn.Width = new GridLength(0);
         DirectoryPane.Visibility = Visibility.Visible;
         DirectoryDivider.Visibility = Visibility.Collapsed;
         LocalTools.Visibility = Visibility.Visible;
-        if (!string.Equals(afterPath?.Path, path, StringComparison.OrdinalIgnoreCase))
-            SetInput(false, new(path, Path.GetFileName(path)));
+        string? connectedExe = connectedSqPack == null ? null : ClientComparisonSources.FindExecutable(connectedSqPack);
+        if (connectedBuild == ClientComparisonSources.BaselineBuild && connectedExe != null && beforePath == null)
+            SetInput(true, new(connectedExe, "国服 7.59", connectedSqPack));
+        if (!SamePath(beforePath, path) && !SamePath(afterPath, path))
+        {
+            bool isConnected = string.Equals(path, connectedExe, StringComparison.OrdinalIgnoreCase);
+            SetInput(false, new(path, Path.GetFileName(path), isConnected ? connectedSqPack : null));
+        }
         if (afterIndex != null) SelectRequestedPair();
-        else if (beforePath != null) await CompareAsync();
+        else if (beforePath != null && afterPath != null) await CompareAsync();
+        else ShowStatus(beforePath == null ? "请选择国服 7.59 目录。" : "请选择 8.0 Benchmark 目录。");
     }
+
+    private static bool SamePath(Input? input, string? path) =>
+        input != null && string.Equals(input.Path, path, StringComparison.OrdinalIgnoreCase);
 
     private void SelectRequestedPair()
     {
         if (preferredRva is not uint target) return;
-        var match = pairs.FirstOrDefault(pair => pair.AfterRva == target && pair.Name == preferredName)
-            ?? pairs.FirstOrDefault(pair => pair.AfterRva == target);
+        bool left = SamePath(beforePath, preferredPath);
+        var available = EligiblePairs().ToArray();
+        var match = available.FirstOrDefault(pair => (left ? pair.BeforeRva : pair.AfterRva) == target && pair.Name == preferredName)
+            ?? available.FirstOrDefault(pair => (left ? pair.BeforeRva : pair.AfterRva) == target);
         if (match == null && afterIndex != null)
         {
-            match = new(preferredName ?? $"sub_{target:X}", null, target, "旧版函数尚未匹配");
+            match = new(preferredName ?? $"sub_{target:X}", left ? target : null, left ? null : target, "另一侧函数尚未匹配");
             pairs = [.. pairs, match];
             ApplyFilter();
         }
@@ -83,6 +98,36 @@ public partial class PatchFunctionDiffView : UserControl
 
     private void PickOld(object sender, RoutedEventArgs e) => PickFile(old: true);
     private void PickNew(object sender, RoutedEventArgs e) => PickFile(old: false);
+    private async void PickBaselineGame(object sender, RoutedEventArgs e) => await PickGameAsync(old: true);
+    private async void PickBenchmarkGame(object sender, RoutedEventArgs e) => await PickGameAsync(old: false);
+
+    private async Task PickGameAsync(bool old)
+    {
+        var dialog = new OpenFolderDialog { Title = old ? "选择国服 7.59 目录" : "选择 8.0 Benchmark 目录" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        if (ClientComparisonSources.FindExecutable(dialog.FolderName) is not { } exe ||
+            !Directory.Exists(Path.Combine(Path.GetDirectoryName(exe)!, "sqpack", "ffxiv")))
+        {
+            ShowStatus("目录内需要有配套的 ffxiv_dx11.exe 和 sqpack。可选择安装目录、game 或 sqpack。");
+            return;
+        }
+        if (old)
+        {
+            string version = Path.Combine(Path.GetDirectoryName(exe)!, "ffxivgame.ver");
+            try
+            {
+                if (!File.Exists(version) || File.ReadAllText(version).Trim() != ClientComparisonSources.BaselineBuild)
+                {
+                    ShowStatus("所选目录未识别为国服 7.59。比较其他构建时可使用「旧版 EXE」。");
+                    return;
+                }
+            }
+            catch (IOException error) { ShowStatus(error.Message); return; }
+            catch (UnauthorizedAccessException error) { ShowStatus(error.Message); return; }
+        }
+        SetInput(old, new(exe, old ? "国服 7.59" : "8.0 Benchmark"));
+        if (beforePath != null && afterPath != null) await CompareAsync();
+    }
 
     private void PickFile(bool old)
     {
@@ -157,7 +202,7 @@ public partial class PatchFunctionDiffView : UserControl
         manualPairs[pair.Name] = pair;
         pairs = pairs.Select(row => row.Name == pair.Name ? pair : row).ToArray();
         selectedPair = pair;
-        if (preferredRva != null) preferredRva = newRva;
+        if (preferredRva != null) preferredRva = SamePath(beforePath, preferredPath) ? oldRva : newRva;
         ApplyFilter();
         SelectPair(pair);
 
@@ -202,12 +247,16 @@ public partial class PatchFunctionDiffView : UserControl
         if (old) beforePath = input;
         else afterPath = input;
         selectionRequest?.Cancel();
+        comparisonSources?.Dispose();
+        comparisonSources = null;
         beforeIndex = afterIndex = null;
+        reviewedBefore.Clear();
         manualPairs.Clear();
         pairs = [];
         selectedPair = null;
         FunctionList.ItemsSource = null;
         DiffGrid.ItemsSource = null;
+        ClearCppDiff();
         PairTitle.Visibility = Visibility.Collapsed;
         PairSource.Visibility = Visibility.Collapsed;
         ShowStatus(null);
@@ -217,14 +266,18 @@ public partial class PatchFunctionDiffView : UserControl
     private void UpdateInputs()
     {
         BeforeTitle.Text = $"旧版 · {beforePath?.Label ?? "请选择 EXE"}";
-        BeforeTitle.ToolTip = beforePath?.Path;
+        BeforeTitle.ToolTip = SourceDescription(beforePath, beforeIndex, comparisonSources?.BeforeGame);
         AfterTitle.Text = $"新版 · {afterPath?.Label ?? "请选择 EXE"}";
-        AfterTitle.ToolTip = afterPath?.Path;
+        AfterTitle.ToolTip = SourceDescription(afterPath, afterIndex, comparisonSources?.AfterGame);
         foreach (var button in Actions.Children.OfType<Button>()) button.IsEnabled = request == null;
+        ReviewedOnly.IsEnabled = request == null && reviewedBefore.Count > 0;
         CompareButton.IsEnabled = request == null && beforePath != null && afterPath != null;
         ManualPairButton.IsEnabled = request == null && FunctionList.SelectedItem is ClientFunctionPair;
         CancelButton.IsEnabled = request != null;
         CancelButton.Visibility = request == null ? Visibility.Collapsed : Visibility.Visible;
+
+        static string? SourceDescription(Input? input, ClientFunctionIndex? index, LocalGameSource? game) => input == null ? null :
+            string.Join('\n', new[] { input.Path, index?.Build, game?.SqPackPath }.OfType<string>());
     }
 
     private async void CompareClicked(object sender, RoutedEventArgs e) => await CompareAsync();
@@ -236,15 +289,28 @@ public partial class PatchFunctionDiffView : UserControl
         {
             var result = await Task.Run(() =>
             {
-                var before = ClientFunctionIndex.Open(old.Path, token);
-                var after = ClientFunctionIndex.Open(current.Path, token);
-                return (before, after, matches: ClientFunctionDiff.Match(before, after, token));
+                var sources = ClientComparisonSources.Open(old.Path, current.Path, token, old.SqPackDirectory, current.SqPackDirectory);
+                try
+                {
+                    var before = ClientFunctionIndex.Open(old.Path, token, connectedBuild: sources.BeforeGame?.GameVersion, game: sources.BeforeGame);
+                    var after = ClientFunctionIndex.Open(current.Path, token, connectedBuild: sources.AfterGame?.GameVersion,
+                        game: sources.AfterGame, compareToBaseline: before.CatalogMatched && before.Build == ClientComparisonSources.BaselineBuild);
+                    return (before, after, sources, matches: ClientFunctionDiff.Match(before, after, token));
+                }
+                catch { sources.Dispose(); throw; }
             }, token);
-            token.ThrowIfCancellationRequested();
+            if (token.IsCancellationRequested || beforePath != old || afterPath != current)
+            {
+                result.sources.Dispose();
+                token.ThrowIfCancellationRequested();
+                return;
+            }
             selectionRequest?.Cancel();
-            if (beforePath != old || afterPath != current) return;
+            comparisonSources?.Dispose();
+            comparisonSources = result.sources;
             beforeIndex = result.before;
             afterIndex = result.after;
+            reviewedBefore = beforeIndex.Functions.ToDictionary(entry => entry.Rva, entry => entry.Name);
             pairs = result.matches.Where(pair => !manualPairs.ContainsKey(pair.Name)).Concat(manualPairs.Values)
                 .OrderBy(pair => pair.Name, StringComparer.Ordinal).ToArray();
             ShowStatus(pairs.Count == 0 ? "两个 EXE 没有可用的有名函数配对。" : null);
@@ -255,12 +321,34 @@ public partial class PatchFunctionDiffView : UserControl
     }
 
     private void FilterChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
+    private void ReviewFilterChanged(object sender, RoutedEventArgs e)
+    {
+        ApplyFilter();
+        if (FunctionList.SelectedIndex < 0) FunctionList.SelectedIndex = 0;
+    }
+
+    private IEnumerable<ClientFunctionPair> EligiblePairs()
+    {
+        if (ReviewedOnly.IsChecked != true || reviewedBefore.Count == 0) return pairs;
+        bool left = SamePath(beforePath, preferredPath);
+        bool IsPreferred(ClientFunctionPair pair) => preferredRva is uint target && (left ? pair.BeforeRva : pair.AfterRva) == target;
+        var reviewed = pairs.Where(pair => pair.BeforeRva is uint rva && reviewedBefore.ContainsKey(rva))
+            .GroupBy(pair => pair.BeforeRva!.Value)
+            .Select(group => group.FirstOrDefault(pair => manualPairs.ContainsKey(pair.Name)) ??
+                group.FirstOrDefault(pair => IsPreferred(pair) && pair.Name == preferredName && pair.AfterRva != null) ??
+                group.FirstOrDefault(pair => pair.Name == reviewedBefore[group.Key] && pair.AfterRva != null) ??
+                group.FirstOrDefault(pair => pair.AfterRva != null) ??
+                group.FirstOrDefault(pair => pair.Name == reviewedBefore[group.Key]) ?? group.First());
+        var requested = pairs.Where(pair => (IsPreferred(pair) || manualPairs.ContainsKey(pair.Name)) &&
+            (pair.BeforeRva is not uint rva || !reviewedBefore.ContainsKey(rva)));
+        return reviewed.Concat(requested).OrderBy(pair => pair.Name, StringComparer.Ordinal);
+    }
 
     private void ApplyFilter(bool reloadPreview = false)
     {
         var previous = FunctionList.SelectedItem;
         string query = SearchBox.Text.Trim();
-        var matches = query.Length == 0 ? pairs : pairs.Where(pair =>
+        var matches = EligiblePairs().Where(pair => query.Length == 0 ||
             pair.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             pair.BeforeRva is uint before && $"0x{before:X}".Contains(query, StringComparison.OrdinalIgnoreCase) ||
             pair.AfterRva is uint after && $"0x{after:X}".Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -280,12 +368,16 @@ public partial class PatchFunctionDiffView : UserControl
 
     internal void SelectPair(ClientFunctionPair pair)
     {
-        if (!FunctionList.Items.Contains(pair)) SearchBox.Clear();
+        if (!FunctionList.Items.Contains(pair))
+        {
+            if (SearchBox.Text.Length == 0) ApplyFilter();
+            else SearchBox.Clear();
+        }
         FunctionList.SelectedItem = pair;
         DirectoryScroll.Reveal(FunctionList, pair);
     }
 
-    internal IEnumerable<ClientFunctionPair> Pairs => pairs;
+    internal IEnumerable<ClientFunctionPair> Pairs => EligiblePairs();
 
     private async void FunctionSelected(object sender, SelectionChangedEventArgs e)
     {
@@ -297,11 +389,12 @@ public partial class PatchFunctionDiffView : UserControl
         selectionRequest?.Cancel();
         ManualPairButton.IsEnabled = request == null && FunctionList.SelectedItem is ClientFunctionPair;
         DiffGrid.ItemsSource = null;
+        ClearCppDiff();
         PairTitle.Visibility = Visibility.Collapsed;
         PairSource.Visibility = Visibility.Collapsed;
         if (FunctionList.SelectedItem is not ClientFunctionPair pair || beforeIndex == null || afterIndex == null)
         {
-            if (Status.Text == "正在比较指令…") ShowStatus(null);
+            if (Status.Text is "正在比较指令…" or "正在准备 C++ 对照…") ShowStatus(null);
             return;
         }
         selectedPair = pair;
@@ -313,9 +406,15 @@ public partial class PatchFunctionDiffView : UserControl
         PairTitle.Visibility = Visibility.Visible;
         PairSource.Text = $"来源 {pair.Source}";
         PairSource.Visibility = Visibility.Visible;
-        ShowStatus("正在比较指令…");
+        bool assembly = AssemblyMode.IsChecked == true;
+        ShowStatus(assembly ? "正在比较指令…" : "正在准备 C++ 对照…");
         try
         {
+            if (!assembly)
+            {
+                await ShowCppDiffAsync(previous, current, pair, cancel.Token);
+                return;
+            }
             var rows = await Task.Run(() => ClientFunctionDiff.Compare(previous, current, pair, cancel.Token), cancel.Token);
             if (cancel.IsCancellationRequested) return;
             DiffGrid.ItemsSource = rows;

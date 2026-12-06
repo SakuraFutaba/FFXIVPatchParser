@@ -96,7 +96,7 @@ public sealed partial class ClientFunctionIndex
     public int UnwindRangeCount => unwind.Length;
 
     public static ClientFunctionIndex Open(string executablePath, CancellationToken token = default, bool loadSymbolCatalog = true,
-        string? connectedBuild = null, LocalGameSource? game = null)
+        string? connectedBuild = null, LocalGameSource? game = null, bool compareToBaseline = false)
     {
         token.ThrowIfCancellationRequested();
         using var file = File.OpenRead(executablePath);
@@ -109,12 +109,14 @@ public sealed partial class ClientFunctionIndex
         var bytes = new byte[checked((int)file.Length)];
         file.ReadExactly(bytes);
         token.ThrowIfCancellationRequested();
-        var index = new ClientFunctionIndex(bytes, headers, Path.GetFullPath(executablePath), loadSymbolCatalog, connectedBuild, token);
+        var index = new ClientFunctionIndex(bytes, headers, Path.GetFullPath(executablePath), loadSymbolCatalog, connectedBuild,
+            compareToBaseline, token);
         if (game != null && index.MatchesGameSource(game)) index.BindExcelGetters(game, token);
         return index;
     }
 
-    private ClientFunctionIndex(byte[] bytes, PEHeaders headers, string executablePath, bool loadSymbolCatalog, string? connectedBuild, CancellationToken token)
+    private ClientFunctionIndex(byte[] bytes, PEHeaders headers, string executablePath, bool loadSymbolCatalog, string? connectedBuild,
+        bool compareToBaseline, CancellationToken token)
     {
         this.executablePath = executablePath;
         image = bytes;
@@ -168,7 +170,7 @@ public sealed partial class ClientFunctionIndex
         }
         ApplySymbolCatalog(symbolCatalog, token);
         DirectoryFunctions = BuildDirectory();
-        if (loadSymbolCatalog && RepairInstalledSymbolCatalog(connectedBuild, token)) DirectoryFunctions = BuildDirectory();
+        if (loadSymbolCatalog && RepairInstalledSymbolCatalog(connectedBuild, compareToBaseline, token)) DirectoryFunctions = BuildDirectory();
     }
 
     private ClientFunctionDirectoryEntry[] BuildDirectory()

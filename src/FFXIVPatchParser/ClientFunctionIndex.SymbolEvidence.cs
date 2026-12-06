@@ -193,6 +193,8 @@ public sealed partial class ClientFunctionIndex
         var fingerprints = previous.Locations.Where(location => location.FunctionFingerprint.HasValue)
             .Select(location => new BodyFingerprint(location.FunctionLength, location.FunctionFingerprint!.Value)).ToHashSet();
         var byFingerprint = FindFunctionFingerprints(fingerprints, token);
+        var sourceBodies = previous.Locations.Where(location => location.FunctionFingerprint.HasValue)
+            .ToLookup(location => new BodyFingerprint(location.FunctionLength, location.FunctionFingerprint!.Value), location => location.Rva);
         foreach (var location in previous.Locations)
         {
             token.ThrowIfCancellationRequested();
@@ -234,6 +236,20 @@ public sealed partial class ClientFunctionIndex
                 {
                     var left = sorted[after - 1];
                     var right = sorted[after];
+                    if (location.FunctionFingerprint is ulong bodyHash && right.Key - left.Key <= 0x40000 &&
+                        left.Value.Rva < right.Value.Rva && right.Value.Rva - left.Value.Rva <= 0x40000 &&
+                        SymbolSection(left.Value.Rva) == SymbolSection(right.Value.Rva))
+                    {
+                        var body = new BodyFingerprint(location.FunctionLength, bodyHash);
+                        if (byFingerprint.TryGetValue(body, out var matches) &&
+                            sourceBodies[body].Count(rva => left.Key < rva && rva < right.Key) == 1 &&
+                            matches.Where(rva => left.Value.Rva < rva && rva < right.Value.Rva).Take(2).ToArray() is [var match] &&
+                            Fits(location, match) && (candidates[old].Length == 0 || candidates[old].Contains(match)))
+                        {
+                            anchors[old] = new(match, "相邻锚点之间仅有一个同长度、同归一化指纹的函数");
+                            continue;
+                        }
+                    }
                     if (right.Key - left.Key <= 0x40000 && (long)left.Value.Rva - left.Key == (long)right.Value.Rva - right.Key)
                     {
                         uint target = left.Value.Rva + (old - left.Key);

@@ -116,12 +116,6 @@ public partial class SqPackBrowser
             tip.IsOpen = false;
             editor.SetHoverRange(0, 0);
         }
-        void UpdateCaret()
-        {
-            var hit = editor.IsVisible && editor.TextArea.Selection.IsEmpty
-                ? GameFunctionsView.ClientTypeHelpAt(editor) : null;
-            editor.SetCaretSymbolRange(hit?.Start ?? 0, hit?.Length ?? 0);
-        }
         view.MouseHover += (_, e) =>
         {
             if (Mouse.LeftButton == MouseButtonState.Pressed || editor.ContextMenu?.IsOpen == true ||
@@ -147,10 +141,9 @@ public partial class SqPackBrowser
         view.ScrollOffsetChanged += (_, _) => ClearPointer();
         editor.PreviewMouseDown += (_, _) => ClearPointer();
         editor.ContextMenuOpening += (_, _) => ClearPointer();
-        editor.TextChanged += (_, _) => { ClearPointer(); UpdateCaret(); };
-        editor.IsVisibleChanged += (_, _) => { ClearPointer(); UpdateCaret(); };
-        editor.TextArea.Caret.PositionChanged += (_, _) => UpdateCaret();
-        editor.TextArea.SelectionChanged += (_, _) => { ClearPointer(); UpdateCaret(); };
+        editor.TextChanged += (_, _) => ClearPointer();
+        editor.IsVisibleChanged += (_, _) => ClearPointer();
+        editor.TextArea.SelectionChanged += (_, _) => ClearPointer();
     }
     private void EnsureClientTypes()
     {

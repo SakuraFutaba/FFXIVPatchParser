@@ -78,10 +78,10 @@ public sealed partial class ClientFunctionIndex
         signatureLeaves = leaves.OrderBy(entry => entry.Rva).ToArray();
     }
 
-    private bool RepairInstalledSymbolCatalog(string? connectedBuild, CancellationToken token)
+    private bool RepairInstalledSymbolCatalog(string? connectedBuild, bool compareToBaseline, CancellationToken token)
     {
-        if (TransferredSymbols.Count > 0 || connectedBuild == null ||
-            string.CompareOrdinal(connectedBuild, "2026.11.25.0000.0000") <= 0 ||
+        if (TransferredSymbols.Count > 0 ||
+            !compareToBaseline && (connectedBuild == null || string.CompareOrdinal(connectedBuild, "2026.11.25.0000.0000") <= 0) ||
             InitialCatalog.Value is not { TimeDateStamp: uint baselineTime } baseline || TimeDateStamp <= baselineTime) return false;
         var repaired = RepairSymbols(baseline, token);
         token.ThrowIfCancellationRequested();
