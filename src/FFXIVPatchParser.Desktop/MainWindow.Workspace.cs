@@ -58,7 +58,7 @@ public partial class MainWindow
         PatchAssets.EditorTabsChanged += QueueWorkspaceRefresh;
         foreach (var preview in new FrameworkElement[] { SqPackView.FileTexturePreview, SqPackView.FileModelPreview,
                      SqPackView.FileAudioPreview, SqPackView.FileMapPreview, SqPackView.TablesPanel, SqPackView.GameImagePreview,
-                     SqPackView.GameHexToolbar, SqPackView.SwitchGameFunctionsButton, SqPackView.FileHexNavigation })
+                     SqPackView.GameHexToolbar, SqPackView.FileHexNavigation })
             preview.IsVisibleChanged += (_, _) => QueueWorkspaceRefresh();
         foreach (var preview in new[] { SqPackView.LocalModelsPanel, SqPackView.FileModelPreview, SqPackView.PatchModelPreview })
         {
@@ -113,6 +113,8 @@ public partial class MainWindow
             UseWorkspaceDirectory(pane);
         }
         var diff = activeNavigation == DiffNav;
+        var catalogPage = activeNavigation == CatalogNav;
+        EditorBar.Visibility = catalogPage ? Visibility.Collapsed : Visibility.Visible;
         ApplyWorkspaceInsets();
         UpdateWorkspaceEdge();
         ShowWorkspaceActions(actions);
@@ -139,7 +141,7 @@ public partial class MainWindow
                 showResearch: () => ResearchTablePageTab.IsChecked = true);
         }
         UpdateDirectoryHeader();
-        WorkspaceFrame.Visibility = EditorTabWell.Visibility = pane != null ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceFrame.Visibility = EditorTabWell.Visibility = pane != null && !catalogPage ? Visibility.Visible : Visibility.Collapsed;
         RefreshWorkspaceQuickInput();
     }
 
@@ -147,7 +149,7 @@ public partial class MainWindow
     {
         var view = SqPackView;
         if (activeNavigation == CatalogNav)
-            return (CatalogTree, [RefreshButton, OpenPatchButton, DownloadButton, ViewCatalogPatchButton]);
+            return (CatalogTree, []);
         if (activeNavigation == PatchNav && PatchFunctionsTab.IsChecked == true)
             return (PatchFunctions.DirectoryPane, [PatchFunctions.Actions, PatchFunctions.CancelButton]);
         if (activeNavigation == PatchNav)
@@ -157,8 +159,8 @@ public partial class MainWindow
         if (activeNavigation == LocalFilesNav)
         {
             if (LocalGameFilesTab.IsChecked == true || LocalFunctionsTab.IsChecked == true)
-                return (LocalFunctionsTab.IsChecked == true ? view.GameFunctionsDirectoryHost : view.GameDirectoryPane,
-                    [view.SwitchGamePreviewButton, view.SwitchGameFunctionsButton, VisiblePart(view.GameImagePreview, "Actions"),
+                return (view.ExecutableDiffDirectory ?? (LocalFunctionsTab.IsChecked == true ? view.GameFunctionsDirectoryHost : view.GameDirectoryPane),
+                    [view.ExecutableWorkspaceActions, view.SwitchGamePreviewButton, VisiblePart(view.GameImagePreview, "Actions"),
                     view.GameHexToolbar.Visibility == Visibility.Visible ? view.GameHexToolbar : null]);
             return (view.FileTree, [view.FileWorkspaceActions,
                 VisiblePart(view.FileTexturePreview, "Actions"), VisiblePart(view.FileModelPreview, "ResetButton"),
@@ -200,7 +202,7 @@ public partial class MainWindow
                            activeNavigation == LocalImagesNav || activeNavigation == LocalModelsNav || activeNavigation == LocalMapsNav ||
                            activeNavigation == PatchModelsNav || activeNavigation == LocalAudioNav || activeNavigation == PatchAudioNav ||
                            activeNavigation == LocalFilesNav && (SqPackView.FileModelPreview.IsVisible || SqPackView.FileMapPreview.IsVisible);
-        var inset = flushPreview ? WorkspaceFrame.BorderThickness.Left : PreviewInset;
+        var inset = activeNavigation == CatalogNav ? 0 : flushPreview ? WorkspaceFrame.BorderThickness.Left : PreviewInset;
         var headerGap = flushPreview ? 0 : 4;
         if (directoryGutter != null) directoryGutter.Width = new GridLength((directoryCollapsed ? 0 : SplitterWidth) + inset);
         WorkspaceLayout.Margin = new Thickness(4, 0, PreviewInset + inset, 8);

@@ -158,7 +158,9 @@ public static partial class FontPreferences
         resources["DisassemblyFont"] = new FontFamily(code.Family);
         resources["DisassemblyFeatures"] = code.Features;
         resources["DisassemblyFontSize"] = code.Size;
-        resources["DisassemblyRowHeight"] = Math.Max(24, Math.Ceiling(code.Size * 1.55));
+        double tableFontSize = code.Size - 1;
+        resources["DisassemblyTableFontSize"] = tableFontSize;
+        resources["DisassemblyRowHeight"] = Math.Max(22, Math.Ceiling(tableFontSize * 1.45));
         resources["DisassemblyFontWeight"] = code.Weight;
     }
 

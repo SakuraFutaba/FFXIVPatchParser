@@ -6,19 +6,26 @@ namespace FFXIVPatchParser.Desktop;
 
 internal static partial class CppNumericDisplay
 {
-    internal static string[] Format(IReadOnlyList<string> lines, Func<ulong, bool>? isImageAddress)
+    internal static string[] Format(IReadOnlyList<string> lines, Func<ulong, bool>? isImageAddress,
+        Dictionary<int, string> comments, Action<int, int, string>? collect = null)
     {
         string? terminator = null;
         var result = new string[lines.Count];
         for (int i = 0; i < lines.Count; i++)
-            result[i] = FormatLine(lines[i], isImageAddress, ref terminator);
+        {
+            result[i] = FormatLine(lines[i], isImageAddress, ref terminator, out string? comment, i, collect);
+            if (comment != null) comments.Add(i, comment);
+        }
         return result;
     }
 
-    private static string FormatLine(string line, Func<ulong, bool>? isImageAddress, ref string? terminator)
+    private static string FormatLine(string line, Func<ulong, bool>? isImageAddress, ref string? terminator,
+        out string? comment, int lineIndex, Action<int, int, string>? collect)
     {
+        comment = null;
         StringBuilder? formatted = null;
         int unchanged = 0;
+        int codeEnd = line.Length;
         for (int position = 0; position < line.Length;)
         {
             if (terminator != null)
@@ -34,7 +41,17 @@ internal static partial class CppNumericDisplay
             char first = line[position++];
             if (first == '/' && position < line.Length)
             {
-                if (line[position] == '/') break;
+                if (line[position] == '/')
+                {
+                    var content = line.AsSpan(position + 1).Trim();
+                    if (!content.IsEmpty)
+                    {
+                        comment = content.ToString();
+                        codeEnd = line.AsSpan(0, start).TrimEnd().Length;
+                        if (codeEnd == 0) codeEnd = start;
+                    }
+                    break;
+                }
                 if (line[position] == '*')
                 {
                     position++;
@@ -76,46 +93,52 @@ internal static partial class CppNumericDisplay
                     line[position] is '+' or '-' && line[position - 1] is 'e' or 'E' or 'p' or 'P'))
                 position++;
             var token = line.AsSpan(start, position - start);
-            var replacement = FormatInteger(line.AsSpan(0, start), token, isImageAddress);
+            var replacement = FormatInteger(line.AsSpan(0, start), token, line.AsSpan(position), isImageAddress);
+            collect?.Invoke(lineIndex, (formatted?.Length ?? 0) + start - unchanged, replacement ?? token.ToString());
             if (replacement == null || token.SequenceEqual(replacement)) continue;
             formatted ??= new StringBuilder(line.Length);
             formatted.Append(line, unchanged, start - unchanged);
             formatted.Append(replacement);
             unchanged = position;
         }
-        return formatted?.Append(line, unchanged, line.Length - unchanged).ToString() ?? line;
+        return formatted?.Append(line, unchanged, codeEnd - unchanged).ToString() ?? line[..codeEnd];
     }
 
     private static bool IsIdentifierPart(char character) => char.IsLetterOrDigit(character) ||
         character == '_' || char.GetUnicodeCategory(character) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
-    private static string? FormatInteger(ReadOnlySpan<char> before, ReadOnlySpan<char> text, Func<ulong, bool>? isImageAddress)
+    private static string? FormatInteger(ReadOnlySpan<char> before, ReadOnlySpan<char> text, ReadOnlySpan<char> after,
+        Func<ulong, bool>? isImageAddress)
     {
-        bool hex = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
-        int prefix = hex ? 2 : 0;
-        int afterDigits = prefix;
-        while (afterDigits < text.Length &&
-               (text[afterDigits] == '\'' || (hex ? char.IsAsciiHexDigit(text[afterDigits]) : char.IsAsciiDigit(text[afterDigits]))))
-            afterDigits++;
-        if (afterDigits == prefix || !hex && afterDigits > 1 && text[0] == '0') return null;
-        var suffix = text[afterDigits..];
-        string flags = suffix.ToString().ToUpperInvariant();
-        if (flags is not ("" or "U" or "L" or "UL" or "LU" or "LL" or "ULL" or "LLU")) return null;
-        var digits = text[prefix..afterDigits];
-        if (digits.Contains('\'')) digits = digits.ToString().Replace("'", "", StringComparison.Ordinal);
-        if (!ulong.TryParse(digits, hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out ulong value))
-            return null;
-
-        if (value == 0xE0000000 && flags is "" or "U") return "0xE0000000";
+        if (!CppInteger.TryParse(0, text.ToString(), out var number)) return null;
+        ulong value = number.Magnitude;
+        if (value == 0xE0000000 && number.Suffix is "" or "u" or "U") return "0xE0000000";
         if (value == 0xE0000000 || isImageAddress?.Invoke(value) == true || PointerCast().IsMatch(before))
-            return $"0x{value:X}{suffix}";
-        if (!hex) return null;
-
-        // 十六进制常量的类型候选包含无符号整数。转十进制时为受影响的值补 U，保留 x64 Windows 的类型推断。
-        bool requiresUnsigned = !flags.Contains('U') &&
-            (value > long.MaxValue || value is > int.MaxValue and <= uint.MaxValue && flags is "" or "L");
-        return value.ToString(CultureInfo.InvariantCulture) + suffix.ToString() + (requiresUnsigned ? "U" : "");
+            return number.Format(CodeNumberRadix.Hexadecimal);
+        if (IsBitMaskOperand(before, after)) return number.Format(CodeNumberRadix.Binary);
+        return number.Format(value >= CodeNumberRadixMenu.LargeConstantThreshold
+            ? CodeNumberRadix.Hexadecimal : CodeNumberRadix.Decimal);
     }
+
+    private static bool IsBitMaskOperand(ReadOnlySpan<char> before, ReadOnlySpan<char> after)
+    {
+        before = before.TrimEnd();
+        after = after.TrimStart();
+        if (after.Length > 0 && after[0] is '&' or '|' or '^' && (after.Length == 1 || after[1] != after[0]) &&
+            (before.IsEmpty || "(=,[{?:".Contains(before[^1]) || before.EndsWith("return", StringComparison.Ordinal))) return true;
+        if (!after.IsEmpty && !");,]}&|^".Contains(after[0]) && !after.StartsWith("//", StringComparison.Ordinal)) return false;
+        if (before.EndsWith("~", StringComparison.Ordinal)) return true;
+        if (!before.IsEmpty && before[^1] == '=')
+        {
+            if (FlagAssignment().IsMatch(before)) return true;
+            before = before[..^1].TrimEnd();
+        }
+        return !before.IsEmpty && before[^1] is '&' or '|' or '^' &&
+            (before.Length == 1 || before[^2] != before[^1]);
+    }
+
+    [GeneratedRegex(@"\b(?:[A-Za-z_]\w*)?(?:mask|flags?)\s*=\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FlagAssignment();
 
     [GeneratedRegex(@"(?:\(\s*[\w:<>]+(?:\s+[\w:<>]+)*\s*\*+(?:\s+(?:const|volatile))?\s*\)|(?:reinterpret_cast|static_cast|const_cast)\s*<\s*[\w:<>]+(?:\s+[\w:<>]+)*\s*\*+\s*>\s*\()\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex PointerCast();

@@ -79,9 +79,9 @@ ULD 的详情预览使用项目内的卡片样式。快捷栏悬停按当前动�
 快捷栏的充能数字来自 `ui/uld/actionbar.uld` 组件 `#1001` 的图像节点 `#10`，相对父节点位于 `(28,28)`，大小 `20×20`。国服 7.58 的槽位刷新函数 `0x1117300` 读取槽位数字数组的第 13 项，负数时隐藏，非负时将该值直接写入图块编号。部件列表 `#2` 从 `ui/uld/IconA_ChargeIcon.tex` 提供 `0` 至 `9` 的十个图块。`0` 为红色，`1` 至 `9` 为白芯橙边。用国服资源图块对照两张国际服日文截图中的一处 `1` 和两处 `2`，三处的图块编号和 20 像素尺寸均匹配。[充能图块渲染](../src/FFXIVPatchParser.Desktop/UldBrowser.ActionBarCombat.cs)
 ## 客户端函数研究视图
 
-进入「SqPack → 文件系统 → 函数列表」可打开本机 `ffxiv_dx11.exe`，也可从 game 目录里打开 EXE 后点击「函数列表」。目录显示英文名称，无已知名称的入口使用 `sub_地址`。选择函数可查看入口 RVA、对应文件偏移及定位证据。汇编可以跳到分支目标或 Hex 字节，「调用」可查看直接调用者及函数发出的调用。分支图从指令流划分基本块，保留条件跳转的两条边，以及无法静态确定的间接目标。
+进入「SqPack → 文件系统 → 函数列表」，或在 game 目录打开 `ffxiv_dx11.exe`，都可进入连续的 EXE 视图。视图按地址显示 PE 结构字段、代码、具名静态数据、零填充及文件附加数据。目录高亮跟随顶部指令或显式选中的行。右键地址可分别复制 VA、RVA 或文件偏移，`G` 可按这三类坐标跳转。前进和后退记录显式跳转。定位证据和分支图从标签右侧打开，调用关系位于右键菜单。分支图保留条件跳转的两条边和未解析的间接目标。
 
-「C++」标签优先显示当前构建的人工稿，无人工稿时按需使用 Ghidra。选中汇编指令后按 Tab 切换到对应代码行，再按 Tab 可返回汇编。自动结果使用 Ghidra 的指令地址映射，未能对应到代码行的指令保留在汇编中。自动结果按 EXE 指纹、反编译器版本和函数入口缓存。以「按职业载入替换规则」为例，国服 7.58 的人工稿记录了读取 `ReplaceAction` 子行、选取条件和提交规则的指令。未知分支、字段和函数签名仍待核对。[国服 7.58 人工稿](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn758.json)
+在汇编位置按 Tab 打开对应的 C++ 预览标签。双击可以固定，再按 Tab 可返回对应指令。C++ 优先使用当前构建的人工稿，把已核函数说明、参数和返回值放在代码上方。其余函数按需使用 Ghidra，自动结果按 EXE 指纹、反编译器版本和函数入口缓存。以「按职业载入替换规则」为例，国服 7.58 的人工稿记录了读取 `ReplaceAction` 子行、选取条件和提交规则的指令。未知分支、字段和函数签名仍待核对。[国服 7.58 人工稿](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn758.json)
 
 默认目录从 x64 PE 展开记录和已核目录取候选入口。缺少展开记录的叶函数可在函数列表按 Ctrl+P，输入带 `0x` 前缀的 RVA 打开。新工作区可运行 [反编译工具安装脚本](../scripts/Install-ClientDecompiler.ps1)，将 Ghidra 12.2 与 JDK 25 放在 `tmp/decompiler-tools`。也支持通过 `GHIDRA_INSTALL_DIR` 和 `JAVA_HOME` 指向本机工具。反编译读取本地 EXE，函数、符号和类型以编译产物中可恢复的信息为准。[Ghidra 发布](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build) · [指令地址接口](https://ghidra.re/ghidra_docs/api/ghidra/app/decompiler/ClangToken.html)
 
@@ -93,19 +93,37 @@ ULD 的详情预览使用项目内的卡片样式。快捷栏悬停按当前动�
 
 在国服简中 7.58 的函数列表按 RVA 打开 `0x8F5920`，其 `0x8F5937` 的 ECX 立即数为 7419，随后调用 Action 行读取器。打开 `0x8F5B60`，其 `0x8F5B7F` 的 EDX 立即数为 3222，随后调用状态检查。在已收录的 17 个函数中，这种追踪在 `GetMaxCharges` 新增确认 26 处 Trait 引用，例如 `0x8F301B` 的特性 436。参数位置、调用目标和用途证据随 EXE 指纹保存。[国服函数与参数记录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn758.json)
 
-「构建对照」读取另一个本地 x64 客户端 EXE，按 SHA-256 识别目录。两侧已收录时优先按函数名称配对，也可手工输入参考 RVA，按 PE 可执行节与可取得的展开范围反汇编。手工指定的位置由用户确认对应关系。对照只显示各自的指令与 RVA，游戏数据名称和说明仍由各自构建的已核实引用和 SqPack 决定。本轮复核使用国服 7.58，尚无 8.0 Benchmark 的函数目录。
+SqPack 的「构建对照」与 Patch 的函数列表共用并排对照。选择两个 EXE 后按已核名称和签名证据配对，或分别输入手工 RVA。新增、移除和修改在对应一侧标色，两侧同步滚动。双击某侧指令可打开对应构建和地址。国服 7.58 和 7.59 的 `ActionManager.GetCurrentCharges` 已用离屏界面复核，入口分别为 `0x8F23A0` 和 `0x8F12F0`，对照共 83 行。[构建对照实现](../src/FFXIVPatchParser.Desktop/PatchFunctionDiffView.xaml.cs)
 
 ### 汇编操作数与游戏数据
 
-汇编列依次显示 RVA、机器码、指令，RVA 左侧为分支箭头留出 34 DIP。指令与机器码按解码后的字段着色，机器码保留字节间空格。汇编和 C++ 的普通数值默认用十进制，地址使用十六进制。汇编工具栏可切换普通数值的进制。可确认的地址优先显示函数、虚表和静态数据的名称，如国服 7.58 的 `0x66BF01` 引用 `AtkComponentDropDownList.VirtualTable`。解析依据包括直接分支、RIP 相对寻址及 PE 重定位。[指令格式化](../src/FFXIVPatchParser/ClientFunctionIndex.Formatting.cs)
+EXE 视图按地址、字节、内容显示，地址列使用首选 VA。指令与机器码按解码后的字段着色，机器码保留字节间空格。汇编和 C++ 默认将地址和大常量显示为十六进制，将可识别的位掩码显示为二进制，其余整数使用十进制。右键数字可通过 `HEX`、`DEC`、`BIN` 预览和切换当前数字的进制。可确认的地址优先显示函数、虚表和静态数据的名称，如国服 7.58 的 `0x66BF01` 引用 `AtkComponentDropDownList.VirtualTable`。解析依据包括直接分支、RIP 相对寻址及 PE 重定位。[指令格式化](../src/FFXIVPatchParser/ClientFunctionIndex.Formatting.cs)
 
-函数内的直接跳转在 RVA 左侧连到目标行，直接调用显示已知函数名或 `sub_<RVA>`。悬停指令可查看操作说明、操作数读写及控制流。RVA 是相对模块加载基址的位置，文件偏移是磁盘字节的位置。对于 PE 节内落在原始数据中的字节，`RVA − 文件偏移 = 节 VirtualAddress − 节 PointerToRawData`。国服 7.58 的指令 `0xBE7335` 对应文件偏移 `0xBE6735`，差值为 `0xC00`。「定位选中指令的字节」按此映射打开 Hex。虚拟补零区可以有 RVA 而没有文件字节。[微软 PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-table-section-headers) · [Intel 指令参考](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)
+国服 7.59 的整映像索引包含 9,499,091 个可见逻辑行。先从函数目录、PE 展开记录和可解析的分支确定指令边界，再顺序补解 `.text` 中剩余区间。扫描在指令边界跳过未被入口、分支或符号占用的连续 `CC`，保留控制流可达的 `INT3` 和指令内部字节。明确的函数间对齐也可省略单个 `CC`。无法解码或会覆盖已知指令的字节保留原始显示。输入填充区的 RVA 或文件偏移会定位到下一可见行，签名搜索仍读取原始字节。`DIR64` 重定位用于确认静态指针，已定位的虚表和静态符号按实际地址起行。索引按 EXE 指纹和解析模块版本缓存，WPF 只生成视口附近的行控件。[整映像索引](../src/FFXIVPatchParser/ClientFunctionIndex.Image.cs)
+
+在国服 7.59 实测，VA `0x1420013C4–0x1420013CF`、`0x1420013E6–0x1420013EF`、`0x1420013F5–0x1420013FF` 是三段 `jmp` 后的连续填充。`0x1420013D0` 起的跳板在 `0x1420013E1` 转到 `0x141F69230`。同一策略省略 `0x141DB5336` 和 `0x141DB5342` 的两组填充，并恢复 `0x141DB5344` 起的跳板，同时保留可达的 `0x141DB5335 INT3`。[顺序补解](../src/FFXIVPatchParser/ClientFunctionIndex.Image.cs)
+
+`Alt+B` 查找字节签名，`Alt+T` 查找显示文本，`Alt+I` 查找解码后的数值。搜索范围可设为整份文件或可执行节，搜索方向可选当前位置向上或向下。文本支持大小写、正则和增量显示，搜索任务可以取消并直接跳到匹配位置。[搜索实现](../src/FFXIVPatchParser.Desktop/ExeFunctionResearchView.Search.cs)
+
+国服简中 7.59 的 EXE 在文件偏移 `0x40` 包含 14 字节的 16 位 DOS 程序。它用 `push cs / pop ds` 设置数据段，将 DX 置为 14，调用 DOS 的 09h 服务输出从 `0x4E` 开始、以 `$` 结束的提示，再以退出码 1 调用 4Ch 服务。七个零字节后，`0x80` 至 `0x187` 为 Rich 头，末尾的 XOR 密钥 `0x7AF5E030` 可还原 DanS 标记和 30 条工具记录。每条包含工具编号、构建号和计数。`0x188` 至 `0x197` 均为零，PE 签名在 `0x198`。节表结束于 `0x3B8`。界面将其后 72 字节的磁盘文件头填充和 RVA `0x400–0xFFF` 的 3,072 字节映像对齐空间合为一行，共 3,144 字节。查询 `RVA:0x400` 会选中合并行，查询 `OFF:0x400` 会选中首条代码指令。[微软 PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) · [pefile 的 Rich 头解析](https://github.com/erocarrera/pefile/blob/master/pefile.py)
+
+同一 EXE 的 DOS 入口文件偏移为 `e_cparhdr × 16 + e_cs × 16 + e_ip = 4 × 16 + 0 + 0 = 0x40`。`e_ss:e_sp` 为 `0x0000:0x00B8`，`e_crlc` 为 0，`e_lfarlc` 仍记录了名义重定位表偏移 `0x40`。`e_csum` 为传统 MZ 校验字段，实测值为 0。界面以 16 位模式逐条反汇编已经识别的标准 DOS Stub，显示各条指令的文件位置、机器码和中文注释。可在 EXE 视图按 `G` 输入 `OFF:0x40` 验证。偏移 `0x1A0` 的 COFF `TimeDateStamp` 原始值为 `0x6B05C74F`，在 EXE 视图直接显示为北京时间 `2026-11-25 01:20:15`。[DOS 加载器与 MZ 字段](https://fd.lod.bz/rbil/interrup/dos_kernel/214b.html)
+
+同一构建的 30 条 Rich 记录包含 15 个非零构建号。偏移 `0x178` 的 CompID `0x010275C4` 是 MSVC `14.29.30148` 链接器，VS 版本范围为 `16.11.24–16.11.26`。17 条记录可在上游按完整 CompID 对照，其中构建 `24210` 和 `31101` 的部分条目由上游插值。其余 13 条在界面按 Product ID 标识工具类型和已知的 VS 系列，精确版本留空。用 DanS 之前的字节和解码后的记录重算校验和，结果为 `0x7AF5E030`。在 EXE 视图按 `G` 输入 `OFF:0x80` 可直接查看。[richprint CompID 对照](https://github.com/dishather/richprint/blob/787e9abe64e3a0c56947a4388e9c3a351b35a158/comp_id.txt) · [Rich Header 校验和研究](https://www.virusbulletin.com/virusbulletin/2020/01/vb2019-paper-rich-headers-leveraging-mysterious-artifact-pe-format/)
+
+国服 7.59 构建 `2026.11.25.0000.0000` 使用 Iced 从 PE 入口及 `.pdata` 展开记录入口跟随直接调用和分支，按 RVA 去重后得到 7,492,540 条指令。6 字节以内占 87.921%，7 字节以内占 96.092%，所以机器码默认列宽按 7 字节计算。对整个 `.text` 节的线性解码也得到 7 字节的第 95 百分位，其中可能混入内联数据和填充。[机器码列宽](../src/FFXIVPatchParser.Desktop/ExeFunctionResearchView.MachineCode.cs)
+
+同一批样本中有 7,352,976 条指令带显式操作数。按 Iced 的 Intel 格式统计含前缀的助记符，4 个字符以内占 89.797%，5 个字符以内占 96.069%，第 95 百分位为 5 个字符。普通操作数从第 7 个字符位开始，超过 5 个字符的助记符后留一个空格。[汇编排版](../src/FFXIVPatchParser/ClientFunctionIndex.Formatting.cs)
+
+函数内的直接跳转在地址左侧连到目标行，直接调用显示已知函数名或 `sub_<RVA>`。悬停指令可查看操作说明、操作数读写及控制流。RVA 是相对模块加载基址的位置，文件偏移是磁盘字节的位置。对于 PE 节内落在原始数据中的字节，`RVA − 文件偏移 = 节 VirtualAddress − 节 PointerToRawData`。国服 7.58 的指令 `0xBE7335` 对应文件偏移 `0xBE6735`，差值为 `0xC00`。用 `G` 输入任一坐标可在同一视图定位。虚拟补零区有 RVA，文件附加数据按文件偏移定位。[微软 PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-table-section-headers) · [Intel 指令参考](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)
+
+国服 7.59 中有 755,081 条直接跳转的目标落在已解码指令的起点。同一目标的合流线按源与目标的闭区间统计。函数内连线和相距 50 个逻辑行以内的跨函数连线原可同时占 51 条轨道，峰值从 `sub_1D9EDC0` 的 VA `0x141D9F6C7` 开始。把远距离跳转也算作连续线时，峰值为 1,674 条，位于 `0x140C535F8`。界面最多绘制 10 条轨道，优先保留选中行的跳转和两端可见的短连线。超出轨道或跨越远距离的跳转使用源行方向标记，双击源行可定位到目标。已确认 `0x1400450C8 → 0x140045119` 和 `0x14050E615 → 0x14050E667` 跳入另一函数内部。`jmp` 用实线，条件跳转用虚线，共用路径时实线覆盖无条件跳转经过的部分。[箭头绘制](../src/FFXIVPatchParser.Desktop/AssemblyBranchGutter.cs)
 
 游戏数据卡片使用该构建人工核对的引用，也能从已确认的直接调用回溯参数赋值。自动回溯限于同一基本块内能证明的寄存器写入。间接跳转目标未解析或参数来源不明确时，保留已有的人工记录。卡片从对应构建的本地简中 SqPack 读取名称、说明和可用图标。右键关联指令或 C++ 行可打开相应的 ULD 详情。[参数回溯](../src/FFXIVPatchParser/ClientFunctionIndex.InstructionReferences.cs)
 
-`C++` 页面使用 VS Code 浅色主题的 C++ 色板。匹配构建且已有人工稿时直接显示人工稿和核对注释，其余函数按需使用 Ghidra。合并页面后，已有的人工稿行注释仍按原标识读取。按 Tab 在汇编与 C++ 之间跳转，按 X 查看目标引用，按 N 为函数或可解析的地址设置本地名称，按 `:` 编辑当前行注释。注释和名称按 EXE 指纹写入 `tmp/ui/function-comments`，清空后保存可删除注释或恢复原名。C++ 注释还核对原始代码行及汇编对应关系。自动生成结果会隐藏开头的 Ghidra 全局符号重叠提示。[注释与名称保存](../src/FFXIVPatchParser.Desktop/FunctionCommentStore.cs) · [IDA 快捷键](https://docs.hex-rays.com/8.5/user-guide/configuration/shortcuts)
+`C++` 页面使用 VS Code 浅色主题的 C++ 色板。匹配构建且已有人工稿时直接显示人工稿和核对注释，其余函数按需使用 Ghidra。合并页面后，已有的人工稿行注释仍按原标识读取。按 Tab 在汇编与 C++ 之间跳转，按 X 查看目标引用，按 N 为函数或可解析的地址设置本地名称，按 `/` 编辑当前行注释。PE 头字段也可编辑注释，打开时填入字段默认说明，清空自定义注释可恢复默认。注释和名称按 EXE 指纹写入 `tmp/ui/function-comments`。C++ 注释还核对原始代码行及汇编对应关系。自动生成结果会隐藏开头的 Ghidra 全局符号重叠提示。[注释与名称保存](../src/FFXIVPatchParser.Desktop/FunctionCommentStore.cs)
 
-Alt+B 在整个 EXE 中查找字节，匹配项可按文件偏移打开 Hex。Alt+Shift+B 在可执行节中查找签名，支持 `?`、`??` 和半字节通配符。X 会核对直接调用、跳转、RIP 相对数据引用及可确认的重定位指针。目标为 `0x217D9E8` 时可找到组件工厂内 `0x66BF01` 的虚表引用，定位由指令解码和该构建的签名位移共同核验。[查找与引用](../src/FFXIVPatchParser/ClientFunctionIndex.Lookup.cs)
+查找签名支持 `?`、`??` 和半字节通配符，匹配项可跳转到 EXE 视图中的对应位置。X 会核对直接调用、跳转、RIP 相对数据引用及可确认的重定位指针。目标为 `0x217D9E8` 时可找到组件工厂内 `0x66BF01` 的虚表引用，定位由指令解码和该构建的签名位移共同核验。[查找与引用](../src/FFXIVPatchParser/ClientFunctionIndex.Lookup.cs)
 
 在「设置」可分别选择代码与界面是否沿用 VS Code 字体。默认读取本机用户的 `settings.json`，也可指定另一个设置文件。代码字号、字重、字体候选及连字使用 VS Code 编辑器设置，C++ 专用设置优先。[VS Code 设置](https://code.visualstudio.com/docs/configure/settings)
 
@@ -113,7 +131,7 @@ Alt+B 在整个 EXE 中查找字节，匹配项可按文件偏移打开 Hex。Al
 
 「函数列表」读取 Dalamud-DailyRoutines 分支源码声明中的签名，在当前客户端的可执行节匹配。函数签名在入口匹配或跟随直接相对调用，静态地址和虚表按声明指定的相对位移链计算。当前实现以本机 PE 的节类型、函数入口和候选目标作为证据，采用唯一可解析的目标。用 Ctrl+P 可按英文名称或别名查找。展开左侧函数目录底部的「签名」，可筛选函数、静态变量、虚表及需复核条目。选择签名后，右侧显示定位证据和匹配字节入口。
 
-签名来自固定提交 `6ca4097df6c3934749ff6f143f780a4ca23eb545` 的有效 `MemberFunction`、`StaticAddress`、`VirtualTable` 声明。源码注释中的旧签名、内联位置和没有独立命名的模式不进入自动命名。上游 `data.yml` 地址未用于计算。目标落在映像的未初始化数据区时可以查看 RVA，磁盘 Hex 跳转只在存在实际文件字节时可用。[固定的 FFCS 提交](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/commit/6ca4097df6c3934749ff6f143f780a4ca23eb545)
+签名来自固定提交 `6ca4097df6c3934749ff6f143f780a4ca23eb545` 的有效 `MemberFunction`、`StaticAddress`、`VirtualTable` 声明。源码注释中的旧签名、内联位置和没有独立命名的模式不进入自动命名。上游 `data.yml` 地址未用于计算。目标位于未初始化数据区时，可以跳到 EXE 视图的虚拟补零行。存在磁盘字节的行另提供文件偏移。[固定的 FFCS 提交](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/commit/6ca4097df6c3934749ff6f143f780a4ca23eb545)
 
 国服简中 7.58 构建 `2026.11.03.0000.0000` 的 2,659 条签名均在 `.text` 唯一命中。2,410 个函数名对应 2,405 个入口，其中 660 个入口缺少独立 PE 展开记录。另有 136 个静态地址和 113 张虚表，共 2,654 个不同目标 RVA。114 个静态地址没有对应的磁盘字节。发布配置的 Core 探针首次打开 EXE 并生成 100,739 项函数目录耗时约 0.79 秒，在同进程重开同一指纹约 0.35 秒。[签名清单](../src/FFXIVPatchParser/Definitions/ClientStructs.Signatures.json) · [签名清单生成器](../scripts/ClientStructsSignatureCatalog/Program.cs)
 
@@ -127,7 +145,7 @@ Alt+B 在整个 EXE 中查找字节，匹配项可按文件偏移打开 Hex。Al
 
 ## 国服 7.59 的人工函数目录
 
-国服构建 `2026.11.25.0000.0000` 的人工目录收录 208 个入口。原目录覆盖固定版本 FFCS 的 38 个 ActionManager 函数签名、7.58 人工目录的对应功能，以及技能替换与量谱辅助函数。本轮再增加 93 个职业量谱相关入口，核对了 22 张职业虚表的初始化、同步、计时、技能替换条件刷新及管理器分派。目录按 EXE 指纹加载，函数调用悬停可看参数与返回值说明。 [7.59 人工目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json) · [职业量谱分派](job-gauge-dispatch.md)
+国服构建 `2026.11.25.0000.0000` 的人工目录收录 213 个入口。原目录覆盖固定版本 FFCS 的 38 个 ActionManager 函数签名、7.58 人工目录的对应功能，以及技能替换与量谱辅助函数。本轮再增加 93 个职业量谱相关入口，核对了 22 张职业虚表的初始化、同步、计时、技能替换条件刷新及管理器分派。目录按 EXE 指纹加载，函数调用悬停可看参数与返回值说明。 [7.59 人工目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json) · [职业量谱分派](job-gauge-dispatch.md)
 
 整理稿保留每个函数的主体和可恢复分支。短函数和已确认的规则按汇编重写，较长函数以完整反编译结果为底稿，按原型、寄存器、数据字段和具体分支逐处校订。还无法确认含义的调用、字段和间接目标仍带地址或原偏移。代码行记录代表指令的 RVA，恢复出的基本块可直接在汇编页查看。
 
@@ -147,3 +165,21 @@ Alt+B 在整个 EXE 中查找字节，匹配项可按文件偏移打开 Hex。Al
 C++ 与汇编沿用该构建已验证的符号。以国服 7.59 的 `GetMaxCharges` 为例，RVA `0xBE5770` 显示为 `CheckTraitRequirements`，其状态参数指向经 FFCS 签名确认的 `PlayerState::Instance`。人工稿将 ECX 和 EDX 对应到 `actionId` 和 `level`，保留特性行和基础充能行的读取关系。指令映射可用于 C++ 与汇编之间跳转。
 
 汇编和 C++ 的卡片按光标下的数字触发。代码行有明确的机器指令映射时，按匹配的 Action、Status、Trait 或 ClassJob 引用取卡片。同一条 C++ 语句可关联多条指令。国服 7.59 的 `GetAdjustedActionId` 在 `0x8EA633` 判断技能 23267，在 `0x8EA7B5` 查询状态 2494，并在 `0x8EA7CC` 载入替换技能 23268。三项各自触发对应卡片。制作技能 100355–100362 均在 `CraftAction` 表，名称为「仓促」，图标为 1989，说明来自第 1 列。 [CraftAction 兼容定义](../src/FFXIVPatchParser/Definitions/CraftAction.json)
+
+国服简体中文 7.59 的 `GetExtraParamForSummonAction`（`0xB2B7F0`）有八个 Action 分支。把输入编号逐次减去常量再比零，可以共享查找逻辑。例如 `0xB2B801` 的汇编用 `0x2187` 作差，C++ 还原为宝石兽召唤 25798。C++ 的悬停、右键和跳表使用同一个解析结果，汇编只在操作数直接写出对应编号时显示该编号的卡片。类型已经确认但客户端缺少可显示资料时，卡片仍显示已核对的类别和 ID。范围上界、掩码、偏移、配置号和其他动作类别的编号按原义显示。 [7.59 人工函数目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json)
+
+### 施放距离、作用范围与魔元化
+
+国服简体中文构建 `2026.11.25.0000.0000` 的 `Action` 第 15 列为施放距离，`Int8@0x38`。`ActionManager.GetActionRange`（`0x8DACD0`）读取该字段，`-1` 时改为读取角色主手武器提供的射程。状态 433「水镜」会缩短射程，累计 16 档时返回 0。第 29 列 `EffectRange` 是 `UInt8@0x29`，描述效果覆盖范围。穿裂尖齿（34607）的两列为 `-1 / 0`，离线卡片在同一行显示距离由主手武器决定、范围 0 米。冰冻（146）的 `0 / 5` 表示以自身为中心的 5 米范围。 [Action 兼容定义](../src/FFXIVPatchParser/Definitions/Action.json)
+
+双掌打（61）的习得职业来自 `Action` 第 10 列的职业 2「格斗家」，第 50 列则指向职业分类 41。分类中偏移 `+0x06` 和 `+0x18` 分别启用格斗家和武僧。卡片的等级前使用习得职业图标，适用职业按分类列出两项。 [Action 兼容定义](../src/FFXIVPatchParser/Definitions/Action.json) · [ClassJob 兼容定义](../src/FFXIVPatchParser/Definitions/ClassJob.json)
+
+`ReplaceAction` 通过两组 Type 8 职业条件选择赤魔法师的替换目标。规则从高索引向低索引检查，参数 3 的远距版本优先于参数 1 的常规版本。
+
+| 基础技能 | 参数 1 的替换 ID | 参数 3 的替换 ID |
+| --- | ---: | ---: |
+| 回刺 7504 | 魔回刺 7527 | 魔回刺 45960 |
+| 交击斩 7512 | 魔交击斩 7528 | 魔交击斩 45961 |
+| 连攻 7516 | 魔连攻 7529 | 魔连攻 45962 |
+
+Type 8 经职业量谱虚表 `+0x50` 进入 `RedMageGauge.CheckReplacementCondition`（`0x8F8290`）。参数 3 在 `0x8F82AF` 载入状态 1971「魔元化」，检查通过后于 `0x8F82D2` 对同一个目标再次调用该虚槽，参数为 1。状态 3875「魔法剑术」使三连通过常规可用性检查。没有该状态时，回调比较黑白魔元是否分别达到 `Action` 第 33 列 `UInt16@0x0E` 的消耗值。基础魔法剑三连的消耗依次为 20、15、15。远距三连的 `Range` 均为 25，最终射程取自被选中的技能行。一般目标距离检查在 `0x8DB21A` 读取射程，在 `0x8DB23E` 与纳入碰撞半径的距离上限比较。参数 2 检查魔元集是否达到三档。 [ReplaceAction 兼容定义](../src/FFXIVPatchParser/Definitions/ReplaceAction.json) · [7.59 人工函数目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json) · [官方 7.4 更新说明](https://na.finalfantasyxiv.com/lodestone/topics/detail/06944d892fd98cc00b2a28ff77edbafa4f7eef54/)

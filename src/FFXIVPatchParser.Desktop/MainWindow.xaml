@@ -244,10 +244,11 @@
     </Grid>
     <local:PatchAssetView Grid.Row="1" Grid.ColumnSpan="2" x:Name="PatchAssets" Visibility="Collapsed"/>
     <local:PatchFunctionDiffView Grid.Row="1" Grid.ColumnSpan="2" x:Name="PatchFunctions" Visibility="Collapsed"/>
-    <Grid Grid.Row="1" Grid.ColumnSpan="2" x:Name="CatalogView" Visibility="Collapsed">
+    <Grid Grid.RowSpan="4" Grid.ColumnSpan="2" x:Name="CatalogView" Visibility="Collapsed">
       <Grid.ColumnDefinitions><ColumnDefinition Width="288"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <TextBox x:Name="CatalogSearch" Tag="搜索来源版本、目标版本或游戏构建…" Visibility="Collapsed" TextChanged="FilterCatalog"/>
-      <TreeView x:Name="CatalogTree" Style="{StaticResource WorkspaceDirectoryTree}" SelectedItemChanged="CatalogTreeSelected"
+      <Grid.RowDefinitions><RowDefinition Height="{Binding Height, ElementName=DirectoryBar}"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <TextBox x:Name="CatalogSearch" Grid.Row="1" Tag="搜索来源版本、目标版本或游戏构建…" Visibility="Collapsed" TextChanged="FilterCatalog"/>
+      <TreeView x:Name="CatalogTree" Grid.Row="1" Style="{StaticResource WorkspaceDirectoryTree}" SelectedItemChanged="CatalogTreeSelected"
                 AutomationProperties.Name="补丁版本目录">
         <TreeView.ItemContainerStyle>
           <Style TargetType="TreeViewItem" BasedOn="{StaticResource CompactPathTreeItem}">
@@ -261,8 +262,8 @@
           </HierarchicalDataTemplate>
         </TreeView.ItemTemplate>
       </TreeView>
-      <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整补丁目录宽度"/>
-      <Grid Grid.Column="2" x:Name="CatalogPreview" Margin="8,0,0,0" SizeChanged="ResizeCatalogPreview">
+      <GridSplitter Grid.Column="1" Grid.Row="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整补丁目录宽度"/>
+      <Grid Grid.Column="2" Grid.RowSpan="2" x:Name="CatalogPreview" Background="{StaticResource ShellBase}" SizeChanged="ResizeCatalogPreview">
         <Grid.Resources>
           <Style x:Key="CatalogTable" TargetType="DataGrid" BasedOn="{StaticResource WorkspaceTableGrid}">
             <Setter Property="AlternatingRowBackground" Value="{StaticResource WorkspaceSurface}"/>
@@ -303,24 +304,28 @@
           </Style>
         </Grid.Resources>
         <Grid.RowDefinitions>
-          <RowDefinition x:Name="CatalogPackagesRow" Height="*" MinHeight="108"/>
+          <RowDefinition x:Name="CatalogPackagesRow" Height="*" MinHeight="142"/>
           <RowDefinition x:Name="CatalogPartsGap" Height="0"/>
           <RowDefinition x:Name="CatalogPartsRow" Height="0"/>
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Visibility="Collapsed">
-          <Button x:Name="RefreshButton" Style="{StaticResource PreviewToolbarButton}" Content="刷新官方目录" Click="RefreshCatalog"/>
-          <Button x:Name="OpenPatchButton" Style="{StaticResource PreviewToolbarButton}" Content="打开本地 ZIP…" Click="OpenPatch"
-                  ToolTip="可同时选择同一次更新的多个分卷"/>
-          <Button x:Name="DownloadButton" Style="{StaticResource PreviewToolbarButton}" Content="下载并查看" Click="DownloadPatch" IsEnabled="False"/>
-          <Button x:Name="ViewCatalogPatchButton" Style="{StaticResource PreviewToolbarButton}" Content="打开容器级清单"
-                  Click="OpenCatalogPatch" IsEnabled="False"/>
-        </StackPanel>
-        <Border BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="7">
+        <Border x:Name="CatalogPackagesPane" Background="{StaticResource WorkspaceSurface}"
+                BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="7">
           <Grid>
-            <DataGrid x:Name="CatalogGrid" Style="{StaticResource CatalogTable}" ColumnHeaderStyle="{StaticResource CatalogHeader}"
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <Border x:Name="CatalogToolbar" Height="{StaticResource EditorTabRowHeight}" Background="{StaticResource ShellRaised}"
+                    BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" CornerRadius="6,6,0,0">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0">
+                <Button x:Name="RefreshButton" Style="{StaticResource PreviewToolbarButton}" Content="刷新官方目录" Click="RefreshCatalog" Margin="0"/>
+                <Button x:Name="OpenPatchButton" Style="{StaticResource PreviewToolbarButton}" Content="打开本地 ZIP…" Click="OpenPatch"
+                        ToolTip="可同时选择同一次更新的多个分卷" Margin="6,0,0,0"/>
+                <Button x:Name="DownloadButton" Style="{StaticResource PreviewToolbarButton}" Content="下载并查看" Click="DownloadPatch" IsEnabled="False" Margin="6,0,0,0"/>
+                <Button x:Name="ViewCatalogPatchButton" Style="{StaticResource PreviewToolbarButton}" Content="打开容器级清单"
+                        Click="OpenCatalogPatch" IsEnabled="False" Margin="6,0,0,0"/>
+              </StackPanel>
+            </Border>
+            <DataGrid x:Name="CatalogGrid" Grid.Row="1" Style="{StaticResource CatalogTable}" ColumnHeaderStyle="{StaticResource CatalogHeader}"
                       CellStyle="{StaticResource CatalogCell}" RowStyle="{StaticResource CatalogTableRow}"
                       SelectionChanged="CatalogSelected" RowHeight="32" RowDetailsVisibilityMode="Collapsed"
-                      local:App.ClipCornerRadius="6"
                       AutomationProperties.Name="国服增量补丁">
               <DataGrid.Columns>
                 <DataGridTextColumn Header="来源版本" Binding="{Binding Package.From}" SortMemberPath="SourceVersion" Width="*" MinWidth="88" ElementStyle="{StaticResource CatalogValue}"/>
@@ -340,13 +345,14 @@
                 <DataGridTextColumn Header="发布状态" Binding="{Binding Package.Badge}" Width="0.85*" MinWidth="83" ElementStyle="{StaticResource CatalogFileValue}"/>
               </DataGrid.Columns>
             </DataGrid>
-            <TextBlock x:Name="CatalogEmpty" Style="{StaticResource WorkspaceEmptyNotice}" Margin="0,38,0,0" Visibility="Collapsed"/>
+            <TextBlock x:Name="CatalogEmpty" Grid.Row="1" Style="{StaticResource WorkspaceEmptyNotice}" Margin="0,38,0,0" Visibility="Collapsed"/>
           </Grid>
         </Border>
         <GridSplitter x:Name="CatalogPartsSplitter" Grid.Row="1" Style="{StaticResource WorkspaceSplitter}"
-                      ResizeDirection="Rows" Cursor="SizeNS" Margin="8,0" Visibility="Collapsed"
+                      ResizeDirection="Rows" Cursor="SizeNS" Visibility="Collapsed"
                       AutomationProperties.Name="调整补丁分卷面板高度"/>
         <Border x:Name="CatalogPartsPane" Grid.Row="2" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="7"
+                Background="{StaticResource WorkspaceSurface}"
                 DataContext="{Binding SelectedItem, ElementName=CatalogGrid}" Visibility="Collapsed">
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>

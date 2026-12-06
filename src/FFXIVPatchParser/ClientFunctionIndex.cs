@@ -36,6 +36,26 @@ public sealed record ClientFunctionInstruction(uint Rva, long FileOffset, string
     public string Mnemonic => Encoding.Mnemonic.ToString();
     internal Iced.Intel.ConstantOffsets ConstantOffsets { get; init; }
     internal bool HasLocalBranchTarget { get; init; }
+
+    public bool TryGetImmediateAtByte(int byteOffset, out uint value)
+    {
+        value = 0;
+        var offsets = ConstantOffsets;
+        bool second = byteOffset >= offsets.ImmediateOffset2 && byteOffset < offsets.ImmediateOffset2 + offsets.ImmediateSize2;
+        if (!second && (byteOffset < offsets.ImmediateOffset || byteOffset >= offsets.ImmediateOffset + offsets.ImmediateSize))
+            return false;
+        for (int operand = 0; operand < Encoding.OpCount; operand++)
+        {
+            var kind = Encoding.GetOpKind(operand);
+            if (kind < Iced.Intel.OpKind.Immediate8 || kind > Iced.Intel.OpKind.Immediate32to64 ||
+                (kind == Iced.Intel.OpKind.Immediate8_2nd) != second) continue;
+            ulong immediate = Encoding.GetImmediate(operand);
+            if (immediate > uint.MaxValue) return false;
+            value = (uint)immediate;
+            return true;
+        }
+        return false;
+    }
 }
 public sealed record ClientFunctionCaller(uint Rva, uint FunctionRva, string FunctionName);
 public sealed record ClientFunctionAnalysis(ClientFunctionEntry Entry, IReadOnlyList<ClientFunctionInstruction> Instructions,

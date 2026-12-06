@@ -12,49 +12,75 @@ public sealed partial class ClientFunctionIndex
     public bool IsExecutableRva(uint rva) => Map(rva, true, out _, out _);
 
     public IReadOnlyList<ClientBinaryMatch> FindBinaryPattern(string input, bool codeOnly, int limit,
-        CancellationToken token = default)
+        CancellationToken token = default, long? startFileOffset = null, bool upwards = false,
+        IProgress<double>? progress = null)
     {
         token.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         var pattern = ParseLookupPattern(input);
         var result = new List<ClientBinaryMatch>();
-        if (codeOnly)
+        var ranges = new List<(int Start, int Length)>();
+        if (!codeOnly) ranges.Add((0, image.Length));
+        else foreach (var section in sections)
+            if (Map(unchecked((uint)section.VirtualAddress), true, out int start, out int length))
+                ranges.Add((start, length));
+
+        var windows = ranges.Select(range =>
         {
-            foreach (var section in sections)
+            int first = range.Start;
+            int last = range.Start + range.Length - pattern.Values.Length;
+            if (startFileOffset is long boundary)
             {
-                if (!Map(unchecked((uint)section.VirtualAddress), true, out int start, out int length)) continue;
-                FindMatches(start, length);
-                if (result.Count == limit) break;
+                int position = (int)Math.Clamp(boundary, -1, image.Length);
+                if (upwards) last = Math.Min(last, position - 1);
+                else first = Math.Max(first, position + 1);
             }
-        }
-        else
+            return (First: first, Last: last);
+        }).Where(range => range.First <= range.Last).OrderBy(range => range.First).ToArray();
+        long remaining = windows.Sum(window => (long)window.Last - window.First + 1);
+        long done = 0;
+        foreach (var (first, last) in upwards ? windows.Reverse() : windows)
         {
-            FindMatches(0, image.Length);
+            // 分块调用向量化匹配，避免单次查找跨越整个映像而无法更新进度。
+            int cursor = upwards ? last : first;
+            while (cursor >= first && cursor <= last && result.Count < limit)
+            {
+                token.ThrowIfCancellationRequested();
+                int low = upwards ? Math.Max(first, cursor - 262143) : cursor;
+                int high = upwards ? cursor : Math.Min(last, cursor + 262143);
+                FindMatches(low, high);
+                cursor = upwards ? low - 1 : high + 1;
+                done += high - low + 1;
+                progress?.Report((double)done / remaining);
+            }
+            if (result.Count == limit) break;
         }
         return result;
 
-        void FindMatches(int start, int length)
+        void FindMatches(int first, int last)
         {
-            var bytes = image.AsSpan(start, length);
             var anchor = pattern.Values.AsSpan(pattern.AnchorStart, pattern.AnchorLength);
-            for (int offset = 0; offset <= bytes.Length - pattern.Values.Length; offset++)
+            for (int offset = upwards ? last : first; offset >= first && offset <= last; offset += upwards ? -1 : 1)
             {
                 token.ThrowIfCancellationRequested();
                 if (!anchor.IsEmpty)
                 {
-                    int skip = bytes[(offset + pattern.AnchorStart)..].IndexOf(anchor);
-                    if (skip < 0 || skip > bytes.Length - pattern.Values.Length - offset) break;
-                    offset += skip;
+                    int left = upwards ? first : offset;
+                    int right = upwards ? offset : last;
+                    var candidates = image.AsSpan(left + pattern.AnchorStart, right - left + anchor.Length);
+                    int candidate = upwards ? candidates.LastIndexOf(anchor) : candidates.IndexOf(anchor);
+                    if (candidate < 0) break;
+                    offset = left + candidate;
                 }
                 bool matches = true;
                 for (int i = 0; i < pattern.Values.Length; i++)
                 {
-                    if ((bytes[offset + i] & pattern.Mask[i]) == pattern.Values[i]) continue;
+                    if ((image[offset + i] & pattern.Mask[i]) == pattern.Values[i]) continue;
                     matches = false;
                     break;
                 }
                 if (!matches) continue;
-                int fileOffset = start + offset;
+                int fileOffset = offset;
                 var mapped = DescribeByte(fileOffset);
                 int preview = Math.Min(pattern.Values.Length, 16);
                 string hex = string.Join(' ', Enumerable.Range(0, preview)

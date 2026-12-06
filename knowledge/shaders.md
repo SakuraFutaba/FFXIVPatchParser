@@ -58,6 +58,8 @@ Penumbra 的 `ProcessCharacterNormalOperation` 也读取法线蓝色作为角色
 
 ## 预览与游戏渲染
 
+`smsm-ff14` 提供原始 DXBC 身份审计、光照／材质资源追踪和独立 WARP 像素通道实验，可参考其绑定与验证方法。它依赖游戏已有的运行时输入，完整模型渲染仍需恢复节点选择、顶点接口与多通道依赖；本次源码评估及后续顺序见 [smsm-ff14 对原生着色器复用的帮助](smsm-ff14.md)。
+
 WPF 的 `GeometryModel3D` 提供漫反射、高光和自发光材质。`ShaderEffect` 提供单个 PS 2.0 或 PS 3.0 像素程序作为位图效果，无法挂接本地包的 DX11 顶点程序或 Shader Model 5 像素程序。 [Microsoft WPF 三维材质](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/3-d-graphics-overview) · [Microsoft WPF ShaderEffect](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.effects.shadereffect)
 
 地图预览将 `Mask` 材质的基色 Alpha 按阈值转成 UV 区域，再裁出覆盖区的几何。剩余表面按不透明材质绘制和写入深度，孔洞可以看到后方表面。两张相互交叉的镂空面在离屏 WPF 测试中交换绘制顺序，输出逐像素相同。场景默认按最多 16 格近似遮罩宽高，细枝轮廓会简化。`Blend` 材质仍由 WPF 混合，深度和排序限制继续适用。 [裁切实现](../src/FFXIVPatchParser.Desktop/PreviewAlphaGeometry.cs) · [场景提交](../src/FFXIVPatchParser.Desktop/MapPreview.Scene.cs)

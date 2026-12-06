@@ -68,6 +68,7 @@ public partial class MainWindow
     {
         if (!ready || WorkspaceInput == null) return;
         var scope = GetQuickScope();
+        WorkspaceFindButton.Visibility = activeNavigation == SettingsNav ? Visibility.Collapsed : Visibility.Visible;
         if (WorkspaceInput.Owner != scope?.Owner) WorkspaceInput.Dismiss();
         if (activeDirectoryFilter != scope?.Filter)
         {
@@ -122,6 +123,9 @@ public partial class MainWindow
         if (activeNavigation == PatchAudioNav) return Tree(view.PatchAudioList, "变化音频", view.PatchAudioSearch);
         if (activeNavigation == LocalFilesNav)
         {
+            if (view.ExecutableDiffDirectory is { } compare)
+                return new(compare, "构建对照", view.ExecutableDiff.SearchBox, () => WorkspaceQuickSources.Rows(
+                    view.ExecutableDiff.Pairs.ToArray(), pair => pair.Name, pair => pair.Source, view.ExecutableDiff.SelectPair));
             if (LocalFunctionsTab.IsChecked == true)
                 return new(view.GameFunctionsDirectoryHost, "函数", view.GameFunctionsView.DirectoryFilter,
                     view.GameFunctionsView.QuickFunctions);

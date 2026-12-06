@@ -47,6 +47,9 @@ internal sealed class FunctionCommentStore
     public Dictionary<uint, string> GetSymbols() => notes.Where(note => note.Key.View == "symbol" && note.Key.Line == 0)
         .ToDictionary(note => note.Key.Rva, note => note.Value);
 
+    public Dictionary<uint, string> GetAssemblyComments() => notes.Where(note => note.Key.View == "assembly" && note.Key.Line == 0)
+        .ToDictionary(note => note.Key.Rva, note => note.Value);
+
     public IReadOnlyDictionary<int, string> GetCppLines(bool reviewed, uint function, IReadOnlyList<ClientDecompiledLine> lines)
     {
         var result = new Dictionary<int, string>();

@@ -11,8 +11,11 @@ public partial class ExeFunctionResearchView
     {
         SignatureDirectoryHost.Content = SignaturePanel.Directory;
         SignaturePanel.ResultChosen += ShowSignatureResult;
-        SignaturePanel.OpenFunctionRequested += address => FollowAddress(address);
-        SignaturePanel.OpenBytesRequested += (address, offset) => RequestBytes(address, offset);
+        SignaturePanel.OpenAddressRequested += (address, function) =>
+        {
+            if (executablePath != null || function) FollowAddress(address);
+            else if (index?.TryMapRvaToFileOffset(address, out long offset) == true) RequestBytes(address, offset);
+        };
     }
 
     private void SignatureSectionExpanded(object sender, RoutedEventArgs e)
@@ -45,14 +48,7 @@ public partial class ExeFunctionResearchView
     {
         if (SignatureSection.IsExpanded) SignaturePanel.SetIndex(index);
         if (currentPage == "signatures")
-        {
             SignaturePanel.Visibility = index == null ? Visibility.Collapsed : Visibility.Visible;
-            FunctionHeading.Visibility = FunctionTabs.Visibility = Visibility.Collapsed;
-        }
-        else if (analysis != null)
-        {
-            FunctionHeading.Visibility = FunctionTabs.Visibility = Visibility.Visible;
-        }
     }
 
     private void OpenSignatureResult(ClientSignatureResult result)
@@ -73,7 +69,7 @@ public partial class ExeFunctionResearchView
 
     private void LeaveSignaturePage()
     {
-        if (currentPage == "signatures") SelectPage(AssemblyTab);
+        if (currentPage == "signatures") SelectPage("assembly");
     }
 
     private static string BuildSignatureEvidence(ClientFunctionIndex current, uint rva)

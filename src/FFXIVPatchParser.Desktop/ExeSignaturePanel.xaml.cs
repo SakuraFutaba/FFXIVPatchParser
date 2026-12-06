@@ -41,8 +41,7 @@ public partial class ExeSignaturePanel : UserControl
 
     internal FrameworkElement Directory => SignatureDirectory;
     internal event Action? ResultChosen;
-    internal event Action<uint>? OpenFunctionRequested;
-    internal event Action<uint, long>? OpenBytesRequested;
+    internal event Action<uint, bool>? OpenAddressRequested;
 
     public ExeSignaturePanel()
     {
@@ -60,7 +59,9 @@ public partial class ExeSignaturePanel : UserControl
     {
         if (ReferenceEquals(index, next)) return;
         index = next;
-        rows = next?.Signatures.Select(result => new SignatureRow(result)).ToArray() ?? [];
+        rows = next?.Signatures.OrderBy(result => result.TargetRva == null)
+            .ThenBy(result => result.TargetRva).ThenBy(result => result.Name, StringComparer.Ordinal)
+            .Select(result => new SignatureRow(result)).ToArray() ?? [];
         selectedResult = null;
         updatingFilters = true;
         try
@@ -131,13 +132,9 @@ public partial class ExeSignaturePanel : UserControl
         {
             "Function" => "打开函数",
             null => "打开目标",
-            _ => "查看目标字节"
+            _ => "打开目标地址"
         };
-        OpenTargetButton.IsEnabled = result is { Status: "Resolved", TargetRva: { } target } &&
-            (result.Kind == "Function" || index?.TryMapRvaToFileOffset(target, out _) == true);
-        OpenTargetButton.ToolTip = !OpenTargetButton.IsEnabled && result is { Status: "Resolved" }
-            ? "目标 RVA 没有对应的磁盘字节。"
-            : null;
+        OpenTargetButton.IsEnabled = result is { Status: "Resolved", TargetRva: not null };
         OpenMatchButton.IsEnabled = result is { MatchRvas.Count: 1 } &&
             index?.TryMapRvaToFileOffset(result.MatchRvas[0], out _) == true;
         if (result == null)
@@ -193,19 +190,12 @@ public partial class ExeSignaturePanel : UserControl
     private void OpenSelectedTarget()
     {
         if (Selected is not { Status: "Resolved", TargetRva: { } target } result) return;
-        if (result.Kind == "Function") OpenFunctionRequested?.Invoke(target);
-        else RequestBytes(target);
+        OpenAddressRequested?.Invoke(target, result.Kind == "Function");
     }
 
     private void OpenMatch(object sender, RoutedEventArgs e)
     {
-        if (Selected is { MatchRvas.Count: 1 } result) RequestBytes(result.MatchRvas[0]);
-    }
-
-    private void RequestBytes(uint address)
-    {
-        if (index?.TryMapRvaToFileOffset(address, out long offset) == true)
-            OpenBytesRequested?.Invoke(address, offset);
+        if (Selected is { MatchRvas.Count: 1 } result) OpenAddressRequested?.Invoke(result.MatchRvas[0], false);
     }
 
     private static string FormatRva(uint? value) => value is { } rva ?

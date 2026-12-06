@@ -17,6 +17,12 @@ public sealed partial class LocalGameSource
         var file = FindGameExecutable() ?? throw new FileNotFoundException("已连接的游戏目录中没有 ffxiv_dx11.exe。");
         using var stream = File.OpenRead(file);
         using var pe = new PEReader(stream);
+        return ReadPortableExecutableResearch(pe, GameVersion, out _);
+    }
+
+    internal static ResearchTable ReadPortableExecutableResearch(PEReader pe, string? build, out string? coffTimestamp,
+        bool compactAddresses = false)
+    {
         var headers = pe.PEHeaders;
         var header = headers.PEHeader ?? throw new InvalidDataException("客户端文件缺少 PE 可选头。");
         var coff = headers.CoffHeader;
@@ -27,7 +33,8 @@ public sealed partial class LocalGameSource
         void Size(string name, ulong bytes, string field) => Add(name, Hex(bytes), field,
             bytes <= long.MaxValue ? Workspace.Size((long)bytes) : $"{bytes:N0} B");
         void Version(string name, int number, string field) => Add(name, $"{number}", field, $"版本分量 {number}");
-        void Address(string name, uint rva, string field) => Add(name, Hex(rva), field, DescribeAddress(headers, header.ImageBase, rva));
+        void Address(string name, uint rva, string field) => Add(name, Hex(rva), field,
+            DescribeAddress(headers, header.ImageBase, rva, compactAddresses));
 
         Add("e_magic", "0x5A4D", "DOS 头签名", "MZ");
         Add("e_lfanew", Hex((uint)(headers.CoffHeaderStartOffset - 4)), "DOS 头中指向 PE 签名的文件偏移",
@@ -44,8 +51,10 @@ public sealed partial class LocalGameSource
             $"{coff.NumberOfSections:N0} 个节 · {string.Join("、", headers.SectionHeaders.Select(section => section.Name))}");
         var stamp = unchecked((uint)coff.TimeDateStamp);
         var reproducible = pe.ReadDebugDirectory().Any(entry => entry.Type == DebugDirectoryEntryType.Reproducible);
+        bool unset = stamp is 0 or uint.MaxValue;
+        coffTimestamp = unset || reproducible ? null : FormatPeTimestamp(stamp);
         Add("TimeDateStamp", $"0x{stamp:X8}", "COFF 时间戳，通常为自 Unix 纪元起的秒数",
-            stamp is 0 or uint.MaxValue ? "未设置有效时间戳" : reproducible ? "可重现构建标识，不能解释为日期" : FormatPeTimestamp(stamp));
+            unset ? "未设置有效时间戳" : coffTimestamp is { } date ? $"{date} 北京时间" : "可重现构建标识，不能解释为日期");
         var symbols = unchecked((uint)coff.PointerToSymbolTable);
         Add("PointerToSymbolTable", Hex(symbols), "COFF 符号表在文件中的偏移",
             symbols == 0 ? "无 COFF 符号表" : $"文件偏移 {symbols:N0} 字节");
@@ -60,8 +69,9 @@ public sealed partial class LocalGameSource
         Size("SizeOfCode", unchecked((uint)header.SizeOfCode), "所有代码节在文件中的总长度");
         Size("SizeOfInitializedData", unchecked((uint)header.SizeOfInitializedData), "已初始化数据节的总长度");
         Size("SizeOfUninitializedData", unchecked((uint)header.SizeOfUninitializedData), "未初始化数据节的总长度");
-        Address("AddressOfEntryPoint", unchecked((uint)header.AddressOfEntryPoint), "入口点相对于镜像基址的偏移（RVA）");
-        Address("BaseOfCode", unchecked((uint)header.BaseOfCode), "代码起始位置的 RVA");
+        Address("AddressOfEntryPoint", unchecked((uint)header.AddressOfEntryPoint),
+            compactAddresses ? "程序入口" : "入口点相对于镜像基址的偏移（RVA）");
+        Address("BaseOfCode", unchecked((uint)header.BaseOfCode), compactAddresses ? "代码起始" : "代码起始位置的 RVA");
         if (header.Magic == PEMagic.PE32) Address("BaseOfData", unchecked((uint)header.BaseOfData), "数据起始位置的 RVA");
         Add("ImageBase", Hex(header.ImageBase), "镜像的首选加载基址", $"首选虚拟地址 {Hex(header.ImageBase)}，实际加载位置可变");
         Size("SectionAlignment", unchecked((uint)header.SectionAlignment), "节在内存中的对齐单位");
@@ -90,28 +100,33 @@ public sealed partial class LocalGameSource
         Size("SizeOfHeapCommit", header.SizeOfHeapCommit, "初始提交的进程堆空间");
         Count("NumberOfRvaAndSizes", unchecked((uint)header.NumberOfRvaAndSizes), "可选头中声明的数据目录数");
         return new([new("字段"), new("原始值"), new("字段含义", true), new("值的含义", true)], rows,
-            $"ffxiv_dx11.exe · 本地构建 {GameVersion ?? "未知"} · 时间以北京时间（UTC+8）显示");
+            $"ffxiv_dx11.exe · 本地构建 {build ?? "未知"} · 时间以北京时间（UTC+8）显示");
     }
 
-    internal static string FormatPeTimestamp(uint stamp) => DateTimeOffset.FromUnixTimeSeconds(stamp).ToOffset(TimeSpan.FromHours(8))
-        .ToString("yyyy-MM-dd HH:mm:ss '北京时间'", CultureInfo.InvariantCulture);
+    private static string FormatPeTimestamp(uint stamp) => DateTimeOffset.FromUnixTimeSeconds(stamp).ToOffset(TimeSpan.FromHours(8))
+        .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     private static string Hex(ulong value) => $"0x{value:X}";
 
-    private static string DescribeAddress(PEHeaders headers, ulong imageBase, uint rva)
+    private static string DescribeAddress(PEHeaders headers, ulong imageBase, uint rva, bool compact)
     {
         if (rva == 0) return "未指定";
-        var parts = new List<string> { $"RVA {Hex(rva)}" };
-        if (imageBase <= ulong.MaxValue - rva) parts.Add($"首选 VA {Hex(imageBase + rva)}");
+        var parts = new List<string>();
+        if (!compact)
+        {
+            parts.Add($"RVA {Hex(rva)}");
+            if (imageBase <= ulong.MaxValue - rva) parts.Add($"首选 VA {Hex(imageBase + rva)}");
+        }
         var index = headers.GetContainingSectionIndex(unchecked((int)rva));
         if (index >= 0)
         {
             var section = headers.SectionHeaders[index];
             parts.Add(section.Name);
             var delta = rva - (uint)section.VirtualAddress;
-            if (delta < (uint)section.SizeOfRawData) parts.Add($"文件偏移 {Hex((uint)section.PointerToRawData + (ulong)delta)}");
+            if (delta < (uint)section.SizeOfRawData)
+                parts.Add($"{(compact ? "文件" : "文件偏移")} {Hex((uint)section.PointerToRawData + (ulong)delta)}");
         }
-        return string.Join(" · ", parts);
+        return parts.Count == 0 ? "位于节之外" : string.Join(" · ", parts);
     }
 
     private static string DescribeFlags(ushort value, (ushort Bit, string Text)[] flags)

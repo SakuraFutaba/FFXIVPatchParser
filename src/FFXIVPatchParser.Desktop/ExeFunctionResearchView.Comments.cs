@@ -36,25 +36,31 @@ public partial class ExeFunctionResearchView
     private bool EditAssemblyComment(uint rva) =>
         EditFunctionComment(FunctionCommentAnchor.Assembly(rva), $"汇编 · RVA 0x{rva:X}");
 
-    private string? GetCppComment(bool reviewed, int lineIndex, ClientDecompiledLine line) =>
-        analysis is { } current ? GetFunctionComments()?.Get(
-            FunctionCommentAnchor.Cpp(reviewed, current.Entry.Rva, lineIndex, line)) : null;
+    private static FunctionCommentAnchor? ImageDataAnchor(ClientImageRow row) => row.Rva is { } rva
+        ? new FunctionCommentAnchor("imageData", rva) : row.FileOffset is { } offset
+            ? new FunctionCommentAnchor("fileData", checked((uint)offset)) : null;
+
+    private string? GetImageDataComment(ClientImageRow row) =>
+        (ImageDataAnchor(row) is { } anchor ? GetFunctionComments()?.Get(anchor) : null) ?? row.DefaultComment;
+
+    private bool EditImageDataComment(ClientImageRow row, string address) =>
+        ImageDataAnchor(row) is { } anchor && EditFunctionComment(anchor, $"{row.Section} · {address}", defaultText: row.DefaultComment);
 
     private IReadOnlyDictionary<int, string> GetCppLineComments(bool reviewed, IReadOnlyList<ClientDecompiledLine> lines) =>
         analysis is { } current && GetFunctionComments() is { } store
             ? store.GetCppLines(reviewed, current.Entry.Rva, lines) : new Dictionary<int, string>();
 
-    private bool EditCppComment(bool reviewed, int lineIndex, ClientDecompiledLine line) =>
+    private bool EditCppComment(bool reviewed, int lineIndex, ClientDecompiledLine line, string? defaultComment) =>
         analysis is { } current && EditFunctionComment(FunctionCommentAnchor.Cpp(reviewed, current.Entry.Rva, lineIndex, line),
-            $"{(reviewed ? "人工整理" : "C++")} · {current.Entry.Name} · 第 {lineIndex + 1} 行");
+            $"{(reviewed ? "人工整理" : "C++")} · {current.Entry.Name} · 第 {lineIndex + 1} 行", defaultText: defaultComment);
 
-    private bool EditFunctionComment(FunctionCommentAnchor anchor, string location, bool rename = false, string? symbolName = null)
+    private bool EditFunctionComment(FunctionCommentAnchor anchor, string location, bool rename = false, string? defaultText = null)
     {
         if (GetFunctionComments(retry: true) is not { } store) return false;
         string? original = store.Get(anchor);
         var editor = new TextBox
         {
-            Text = original ?? symbolName ?? "", AcceptsReturn = !rename, TextWrapping = rename ? TextWrapping.NoWrap : TextWrapping.Wrap,
+            Text = original ?? defaultText ?? "", AcceptsReturn = !rename, TextWrapping = rename ? TextWrapping.NoWrap : TextWrapping.Wrap,
             VerticalContentAlignment = rename ? VerticalAlignment.Center : VerticalAlignment.Top,
             VerticalScrollBarVisibility = rename ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto,
             MaxLength = rename ? 128 : 0
@@ -105,7 +111,7 @@ public partial class ExeFunctionResearchView
             try
             {
                 string value = rename ? editor.Text.Trim() : editor.Text;
-                if (rename && string.Equals(value, symbolName, StringComparison.Ordinal))
+                if (rename && string.Equals(value, defaultText, StringComparison.Ordinal))
                 {
                     dialog.DialogResult = true;
                     return;
@@ -113,6 +119,9 @@ public partial class ExeFunctionResearchView
                 if (rename && value.Length > 0 && (!char.IsAsciiLetter(value[0]) && value[0] != '_' ||
                     value.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_')))
                     throw new IOException("名称只能包含英文字母、数字和下划线，开头不能是数字。");
+                if (!rename && defaultText != null &&
+                    string.Equals(value.ReplaceLineEndings("\n").TrimEnd(), defaultText.ReplaceLineEndings("\n").TrimEnd(), StringComparison.Ordinal))
+                    value = "";
                 changed = store.Save(anchor, original, value);
                 dialog.DialogResult = true;
             }

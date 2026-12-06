@@ -209,13 +209,17 @@
       <TabItem x:Name="ActionDetailTab" Header="技能与状态详情">
         <DockPanel Margin="12">
           <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <ComboBox x:Name="ActionDetailKind" Width="100" SelectedIndex="0" AutomationProperties.Name="详情类型">
+            <ComboBox x:Name="ActionDetailKind" Width="144" SelectedIndex="0" AutomationProperties.Name="详情类型"
+                      SelectionChanged="ActionDetailKindChanged">
               <ComboBoxItem Content="技能"/><ComboBoxItem Content="状态"/><ComboBoxItem Content="特性"/>
             </ComboBox>
-            <TextBlock Text="数据行 ID" Margin="12,0,0,0" VerticalAlignment="Center"/>
-            <TextBox x:Name="ActionDetailId" Margin="6,0" Width="104" VerticalContentAlignment="Center"
-                     AutomationProperties.Name="数据行 ID" PreviewKeyDown="ActionDetailKeyDown"/>
-            <Button Content="查看详情" Style="{StaticResource PreviewToolbarButton}" Click="OpenActionDetail" Margin="0,0,8,0"/>
+            <TextBlock Text="数据行 ID" Margin="12,0,6,0" VerticalAlignment="Center"/>
+            <Button x:Name="PreviousActionDetailId" Style="{StaticResource PreviousItemButton}" Click="StepActionDetailId"
+                    IsEnabled="False" ToolTip="上一个数据行 ID" AutomationProperties.Name="上一个数据行 ID"/>
+            <TextBox x:Name="ActionDetailId" Margin="4,0" Width="104" VerticalContentAlignment="Center"
+                     AutomationProperties.Name="数据行 ID" TextChanged="ActionDetailIdChanged"/>
+            <Button x:Name="NextActionDetailId" Style="{StaticResource NextItemButton}" Click="StepActionDetailId"
+                    Margin="0,0,8,0" IsEnabled="False" ToolTip="下一个数据行 ID" AutomationProperties.Name="下一个数据行 ID"/>
             <Button x:Name="ActionDetailResourceButton" Content="打开原始 ULD" Style="{StaticResource PreviewToolbarButton}"
                     Click="OpenActionDetailResource" IsEnabled="False"/>
           </WrapPanel>

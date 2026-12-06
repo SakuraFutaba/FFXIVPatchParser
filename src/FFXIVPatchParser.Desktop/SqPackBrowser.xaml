@@ -374,8 +374,6 @@
       <DockPanel Grid.Column="2">
         <Button x:Name="SwitchGamePreviewButton" Style="{StaticResource PreviewToolbarButton}" DockPanel.Dock="Top" Content="查看 Hex"
                 Click="SwitchGamePreview" Margin="6,0,0,0" Visibility="Collapsed"/>
-        <Button x:Name="SwitchGameFunctionsButton" Style="{StaticResource PreviewToolbarButton}" DockPanel.Dock="Top" Content="函数列表"
-                Click="SwitchGameFunctions" Visibility="Collapsed" HorizontalAlignment="Left"/>
         <StackPanel x:Name="GameHexToolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="{StaticResource BrowserToolbarGap}">
           <Button x:Name="GameFilePrevious" Style="{StaticResource PreviousItemButton}" Click="PreviousGameBytes" ToolTip="上一页"/>
           <TextBox x:Name="GameFileOffset" Style="{StaticResource PreviewToolbarTextBox}" Width="140" FontFamily="{DynamicResource DisassemblyFont}" local:FontPreferences.UseDisassemblyTypography="True" Margin="6,0" KeyDown="GameOffsetEntered" ToolTip="输入十六进制文件偏移后按回车"/>
@@ -394,6 +392,7 @@
                      Text="{Binding Text, ElementName=GameFilePath}"/>
           <local:TexturePreview x:Name="GameImagePreview" Visibility="Collapsed"/>
           <local:ExeFunctionResearchView x:Name="GameFunctionsView" Visibility="Collapsed"/>
+          <local:PatchFunctionDiffView x:Name="LocalExecutableDiff" Visibility="Collapsed"/>
           <Border x:Name="GameConfigurationPanel" Style="{StaticResource RoundedPreviewFrame}" Visibility="Collapsed"
                   ToolTip="{Binding Text, ElementName=GameFileStatus}">
             <DataGrid x:Name="GameConfigurationGrid" IsReadOnly="True" AutoGenerateColumns="False"

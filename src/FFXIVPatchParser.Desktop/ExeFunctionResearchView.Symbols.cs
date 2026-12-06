@@ -8,7 +8,7 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private static readonly Regex CppSymbols = new("""//[^\r\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<literal>\b0x[0-9a-fA-F]+\b)|(?<name>[A-Za-z_][A-Za-z0-9_]*)""",
+    private static readonly Regex CppSymbols = new("""//[^\r\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<literal>\b0x[0-9a-fA-F]+\b)|(?<name>[A-Za-z_][A-Za-z0-9_]*)|(?<brace>\{)""",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex VerifiedCppName = new(@"^[A-Za-z_]\w*(?:[.:]+[A-Za-z_]\w*)*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -127,8 +127,10 @@ public partial class ExeFunctionResearchView
             }
             return analysis?.Entry.Rva;
         }
+        if (AssemblyRows.SelectedItem is AssemblyRow { IsInstruction: false } data)
+            return data.ImageRow?.FunctionDeclaration?.Rva ?? (!rename ? data.ImageRow?.Rva : null);
         if (AssemblyRows.SelectedItem is AssemblyRow row)
-            return AddressAtInstruction(row.Instruction.Rva) ?? (rename ? analysis?.Entry.Rva : row.Instruction.Rva);
+            return AddressFromInstruction(row.Instruction) ?? (rename ? analysis?.Entry.Rva : row.Instruction.Rva);
         return analysis?.Entry.Rva;
     }
 
@@ -147,9 +149,80 @@ public partial class ExeFunctionResearchView
         return null;
     }
 
-    private uint? AddressAtInstruction(uint rva)
+    private static (int FirstLine, int LastLine, int LastColumn)? FindCppDeclaration(CppCodeEditor editor)
     {
-        if (index is not { } current || analysis is not { } function) return null;
+        int firstLine = -1;
+        for (var match = CppSymbols.Match(editor.Text); match.Success; match = match.NextMatch())
+        {
+            if (firstLine < 0 && match.Groups["name"].Success)
+                firstLine = editor.Document.GetLineByOffset(match.Index).LineNumber - 1;
+            if (!match.Groups["brace"].Success) continue;
+            var line = editor.Document.GetLineByOffset(match.Index);
+            return firstLine < 0 ? null : (firstLine, line.LineNumber - 1, match.Index - line.Offset);
+        }
+        return null;
+    }
+
+    private void JumpToFunctionOrFindReferences(CppCodeEditor? editor, bool useDirectory)
+    {
+        if (useDirectory)
+        {
+            ShowAddressReferences(AddressForCodeOperation(useDirectory: true));
+            return;
+        }
+        if (editor == null)
+        {
+            if (AssemblyRows.SelectedItem is AssemblyRow { Instruction: { Flow: "Call", TargetRva: { } target } } &&
+                index?.IsExecutableRva(target) == true)
+                FollowAddress(target);
+            else
+                ShowAddressReferences(AddressForCodeOperation());
+            return;
+        }
+
+        if (analysis is not { } active || cppDocument is not { } document) return;
+        int line = editor.CaretLine;
+        int column = editor.TextArea.Caret.Column - 1;
+        if (document.Declaration is { } declaration && line >= declaration.FirstLine &&
+            (line < declaration.LastLine || line == declaration.LastLine &&
+                (editor.OriginalNumberLocation(line, column)?.Column ?? column) < declaration.LastColumn))
+        {
+            ShowAddressReferences(active.Entry.Rva);
+            return;
+        }
+        if (editor.CodeLine(line) is not { } text) return;
+        var token = TokenAt(line, column, text) ?? TokenAt(line, column - 1, text);
+        if (token == null || column > token.Word.Index + token.Word.Length ||
+            column < token.Word.Index + token.Name.Length - token.Leaf.Length || !IsFollowingCall(text, token.Word)) return;
+        if (FindCppCallTarget(token, document) is not { } address) return;
+        if (CppDocumentRequested != null && index is { } current)
+        {
+            var function = current.FindFunction(address);
+            CppDocumentRequested.Invoke(function?.Rva ?? address, address,
+                LocalSymbolName(address) ?? function?.Name ?? $"sub_{address:X}");
+            return;
+        }
+        FollowCppCaret(editor, document);
+        FollowAddress(address, keepCpp: true);
+    }
+
+    private uint? FindCppCallTarget(CodeToken token, CppDocument document)
+    {
+        if (index is not { } current) return null;
+        if (TryCppSymbol(token.Leaf, out uint symbol) && current.IsExecutableRva(symbol)) return symbol;
+        foreach (uint anchor in document.Lines[token.Line].Rvas)
+            if (InstructionAt(anchor) is { Flow: "Call" or "UnconditionalBranch", TargetRva: { } target } && current.IsExecutableRva(target) &&
+                (MatchesName(current.FindVerifiedSymbolName(target)) || current.FindSymbolNames(target).Any(MatchesName)))
+                return target;
+        return FindUniqueCuratedFunction(token.Leaf) is { } function && MatchesName(function.Name) ? function.Rva : null;
+
+        bool MatchesName(string? name) => name != null && (token.Name == token.Leaf ? Leaf(name) == token.Leaf :
+            ("::" + name.Replace(".", "::", StringComparison.Ordinal)).EndsWith("::" + token.Name, StringComparison.Ordinal));
+    }
+
+    private ClientFunctionInstruction? InstructionAt(uint rva)
+    {
+        if (analysis is not { } function) return null;
         int low = 0, high = function.Instructions.Count;
         while (low < high)
         {
@@ -157,21 +230,33 @@ public partial class ExeFunctionResearchView
             if (function.Instructions[mid].Rva < rva) low = mid + 1;
             else high = mid;
         }
-        if (low == function.Instructions.Count || function.Instructions[low].Rva != rva) return null;
-        var row = function.Instructions[low];
+        return low < function.Instructions.Count && function.Instructions[low].Rva == rva ? function.Instructions[low] : null;
+    }
+
+    private uint? AddressAtInstruction(uint rva)
+    {
+        return InstructionAt(rva) is { } row ? AddressFromInstruction(row) : null;
+    }
+
+    private uint? AddressFromInstruction(ClientFunctionInstruction row)
+    {
+        if (index is not { } current) return null;
         if (row.TargetRva is { } target && current.ContainsImageAddress(current.ImageBase + target)) return target;
         uint? operand = current.FormatInstruction(row).FirstOrDefault(token => token.AddressRva.HasValue).AddressRva;
         return operand is { } address && current.ContainsImageAddress(current.ImageBase + address) ? address : null;
     }
 
-    private void RenameSelectedSymbol(object sender, RoutedEventArgs e) => RenameAddress(AddressForCodeOperation(rename: true));
+    private void RenameSelectedSymbol(object sender, RoutedEventArgs e)
+    {
+        if (assemblyContextRow is { IsInstruction: true } row) RenameAddress(AddressFromInstruction(row.Instruction) ?? analysis?.Entry.Rva);
+    }
 
     private void RenameAddress(uint? address)
     {
         if (address is not { } rva || index == null) return;
         string priorName = LocalSymbolName(rva) ?? index.FindSymbolNames(rva).FirstOrDefault() ??
             (index.FindFunction(rva) is { } entry && entry.Rva == rva ? entry.Name : Hex(rva));
-        if (!EditFunctionComment(FunctionCommentAnchor.Symbol(rva), $"RVA {Hex(rva)} · {priorName}", rename: true, symbolName: priorName)) return;
+        if (!EditFunctionComment(FunctionCommentAnchor.Symbol(rva), $"RVA {Hex(rva)} · {priorName}", rename: true, defaultText: priorName)) return;
         LoadLocalSymbolNames();
         var known = FindDirectoryEntry(rva);
         if (known != null && known.Rva == rva)
@@ -189,10 +274,10 @@ public partial class ExeFunctionResearchView
             if (ReferenceEquals(selection, manual)) selection = manualChoice;
         }
         UpdateFunctionList();
-        if (analysis is not { } active) return;
-        ShowHeading(active.Entry);
         if (AssemblyRows.ItemsSource is AssemblyRow[] rows)
             foreach (var row in rows) row.RefreshSymbols();
+        else imageRows?.RefreshSymbols();
+        if (analysis is not { } active) return;
         RefreshCppSymbols(CppEditor, cppDocument);
         if (currentPage == "calls") PopulateCallRows(active);
     }

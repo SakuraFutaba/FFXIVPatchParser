@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Xml;
 using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Highlighting;
 using ICSharpCode.AvalonEdit.Highlighting.Xshd;
 using ICSharpCode.AvalonEdit.Rendering;
@@ -12,7 +14,9 @@ public sealed class CppCodeEditor : TextEditor
 {
     private static readonly Lazy<IHighlightingDefinition> CppSyntax = new(LoadSyntax);
     private static readonly Brush LinkedBackground = FreezeBrush(0xDFEBFC);
-    private IReadOnlyList<string> code = [];
+    private string[] code = [];
+    private readonly Dictionary<int, List<CppInteger>> integers = [];
+    private readonly Dictionary<int, string> originalNumberLines = [];
     private Dictionary<int, string> comments = [];
 
     public CppCodeEditor()
@@ -35,7 +39,8 @@ public sealed class CppCodeEditor : TextEditor
         TextArea.TextView.BackgroundRenderers.Add(new LinkedLineRenderer(this));
     }
 
-    public int CaretLine => code.Count == 0 ? -1 : TextArea.Caret.Line - 1;
+    public int CaretLine => code.Length == 0 ? -1 : TextArea.Caret.Line - 1;
+    internal string? CodeLine(int line) => (uint)line < (uint)code.Length ? code[line] : null;
     public int LinkedLine { get; private set; } = -1;
 
     public int GetLineFromPoint(Point point)
@@ -44,7 +49,7 @@ public sealed class CppCodeEditor : TextEditor
         var local = TranslatePoint(point, view);
         if (!view.VisualLinesValid || local.Y < 0 || local.Y >= view.ActualHeight) return -1;
         int line = (view.GetVisualLineFromVisualTop(local.Y + view.VerticalOffset)?.FirstDocumentLine.LineNumber ?? 0) - 1;
-        return line < code.Count ? line : -1;
+        return line < code.Length ? line : -1;
     }
 
     internal bool TryCodeLocation(Point point, out int line, out int column, out string text)
@@ -55,18 +60,91 @@ public sealed class CppCodeEditor : TextEditor
         if (!view.VisualLinesValid || !new Rect(view.RenderSize).Contains(point) ||
             view.GetPositionFloor(point + view.ScrollOffset) is not { } position) return false;
         line = position.Line - 1;
-        if ((uint)line >= (uint)code.Count) return false;
+        if ((uint)line >= (uint)code.Length) return false;
         text = code[line];
         column = position.Column - 1;
         return (uint)column < (uint)text.Length;
     }
 
-    internal void SetCodeLines(IReadOnlyList<string> lines, Func<ulong, bool>? isImageAddress = null)
+    internal Rect GetCodeSpanBounds(int line, int start, int length)
     {
-        code = CppNumericDisplay.Format(lines, isImageAddress);
+        var view = TextArea.TextView;
+        var from = view.GetVisualPosition(new TextViewPosition(line + 1, start + 1), VisualYPosition.LineTop) - view.ScrollOffset;
+        var to = view.GetVisualPosition(new TextViewPosition(line + 1, start + length + 1), VisualYPosition.LineBottom) - view.ScrollOffset;
+        return Rect.Intersect(new Rect(from, to), new Rect(view.RenderSize));
+    }
+
+    internal static TextBlock HighlightFragment(string text, int namedStart = 0, string? namedColor = null)
+    {
+        using var highlighter = new DocumentHighlighter(new TextDocument(text), CppSyntax.Value);
+        var highlighting = highlighter.HighlightLine(1).ToRichTextModel();
+        if (namedColor != null && CppSyntax.Value.GetNamedColor(namedColor) is { } color)
+            highlighting.SetHighlighting(namedStart, text.Length - namedStart, color);
+        var block = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        block.SetResourceReference(TextBlock.FontFamilyProperty, "DisassemblyFont");
+        block.SetResourceReference(TextBlock.FontSizeProperty, "DisassemblyFontSize");
+        block.SetResourceReference(TextBlock.FontWeightProperty, "DisassemblyFontWeight");
+        FontPreferences.SetUseDisassemblyTypography(block, true);
+        block.Inlines.AddRange(new RichText(text, highlighting).CreateRuns());
+        return block;
+    }
+
+    internal Dictionary<int, string> SetCodeLines(IReadOnlyList<string> lines, Func<ulong, bool>? isImageAddress = null)
+    {
+        var sourceComments = new Dictionary<int, string>();
+        integers.Clear();
+        originalNumberLines.Clear();
+        code = CppNumericDisplay.Format(lines, isImageAddress, sourceComments, (line, start, text) =>
+        {
+            if (!CppInteger.TryParse(start, text, out var number)) return;
+            if (!integers.TryGetValue(line, out var values)) integers[line] = values = [];
+            values.Add(number);
+        });
         comments.Clear();
         LinkedLine = -1;
         Text = string.Join('\n', code);
+        return sourceComments;
+    }
+
+    internal CppInteger? IntegerAt(int line, int column) => integers.TryGetValue(line, out var values)
+        ? values.FirstOrDefault(value => column >= value.Start && column < value.Start + value.Length) : null;
+
+    internal int IntegerOrdinal(int line, CppInteger number) => integers[line].IndexOf(number);
+
+    internal void RestoreRadices(IReadOnlyDictionary<(int Line, int Ordinal), CodeNumberRadix> saved)
+    {
+        foreach (var ((line, ordinal), radix) in saved)
+            if (integers.TryGetValue(line, out var values) && (uint)ordinal < (uint)values.Count)
+                ChangeRadix(line, values[ordinal], radix);
+    }
+
+    internal void ChangeRadix(int line, CppInteger value, CodeNumberRadix radix)
+    {
+        if (!integers.TryGetValue(line, out var values) || !values.Contains(value)) return;
+        string replacement = value.Format(radix);
+        originalNumberLines.TryAdd(line, code[line]);
+        int difference = replacement.Length - value.Length;
+        var row = Document.GetLineByNumber(line + 1);
+        code[line] = code[line].Remove(value.Start, value.Length).Insert(value.Start, replacement);
+        Document.Replace(row.Offset + value.Start, value.Length, replacement);
+        Document.UndoStack.ClearAll();
+        value.Length = replacement.Length;
+        foreach (var other in values)
+            if (other.Start > value.Start) other.Start += difference;
+    }
+
+    internal (string Text, int Column)? OriginalNumberLocation(int line, int column)
+    {
+        if (!originalNumberLines.TryGetValue(line, out var original)) return null;
+        int shift = 0;
+        foreach (var number in integers[line])
+        {
+            if (column < number.Start) break;
+            if (column < number.Start + number.Length)
+                return (original, number.Start - shift + Math.Min(column - number.Start, number.OriginalLength - 1));
+            shift += number.Length - number.OriginalLength;
+        }
+        return (original, column - shift);
     }
 
     public void SetLineComments(IReadOnlyDictionary<int, string> notes)
@@ -74,7 +152,7 @@ public sealed class CppCodeEditor : TextEditor
         var updated = new Dictionary<int, string>();
         foreach (var (line, text) in notes)
         {
-            if (line < 0 || line >= code.Count || string.IsNullOrWhiteSpace(text)) continue;
+            if (line < 0 || line >= code.Length || string.IsNullOrWhiteSpace(text)) continue;
             updated[line] = text.ReplaceLineEndings("  ").Trim();
         }
         var affected = comments.Keys.Union(updated.Keys)
@@ -88,7 +166,8 @@ public sealed class CppCodeEditor : TextEditor
             {
                 var row = Document.GetLineByNumber(line + 1);
                 int originalLength = code[line].Length;
-                var suffix = updated.TryGetValue(line, out var note) ? "  // " + note : "";
+                var prefix = string.IsNullOrWhiteSpace(code[line]) ? "// " : "  // ";
+                var suffix = updated.TryGetValue(line, out var note) ? prefix + note : "";
                 Document.Replace(row.Offset + originalLength, row.Length - originalLength, suffix);
             }
         }
@@ -101,7 +180,7 @@ public sealed class CppCodeEditor : TextEditor
         if (LinkedLine == line) return;
         LinkedLine = line;
         TextArea.TextView.InvalidateLayer(KnownLayer.Background);
-        if (line < 0 || line >= code.Count) return;
+        if (line < 0 || line >= code.Length) return;
         var text = code[line].AsSpan();
         int firstCharacter = text.Length - text.TrimStart().Length;
         Select(Document.GetLineByNumber(line + 1).Offset + firstCharacter, 0);

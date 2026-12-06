@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -12,13 +13,22 @@ internal static class PathTreeView
 {
     private static readonly ConditionalWeakTable<TreeView, ViewState> States = new();
 
-    internal static MenuItem CopyMenuItem(string label, string value)
+    internal static MenuItem CopyMenuItem(FrameworkElement target, string label, string value)
     {
         var item = new MenuItem { Header = label };
-        item.Click += (_, _) =>
+        item.Click += async (_, _) =>
         {
-            try { Clipboard.SetText(value); }
-            catch (System.Runtime.InteropServices.ExternalException) { System.Media.SystemSounds.Beep.Play(); }
+            if (PresentationSource.FromVisual(target) is not HwndSource { Handle: var handle } || handle == 0) return;
+            try
+            {
+                if (!await Task.Run(() => ClipboardText.TryCopyAsync(handle, value)))
+                    MainWindow.Notify(target, "剪贴板正被占用，请重试。");
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                MainWindow.Notify(target, "无法写入剪贴板，请重试。");
+            }
         };
         return item;
     }
@@ -32,8 +42,8 @@ internal static class PathTreeView
             if (current is FrameworkElement { ContextMenu: not null }) return;
             if (current is not TreeViewItem { DataContext: PathTreeNode node } item) continue;
             var menu = new ContextMenu { PlacementTarget = item, Placement = PlacementMode.MousePoint };
-            menu.Items.Add(CopyMenuItem("复制名称", node.Label));
-            menu.Items.Add(CopyMenuItem("复制路径", node.FullPath));
+            menu.Items.Add(CopyMenuItem(tree, "复制名称", node.Label));
+            menu.Items.Add(CopyMenuItem(tree, "复制路径", node.FullPath));
             if (node.IsDirectory && item.HasItems)
             {
                 menu.Items.Add(new Separator());

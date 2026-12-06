@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using UldNode = Lumina.Data.Parsing.Uld.UldRoot.NodeData;
@@ -16,12 +15,13 @@ public partial class UldBrowser
     private const string StatusDetailLayout = "ui/uld/status.uld";
     private const string EmptyActionDetail = "输入技能、状态或特性的 ID 查看详情。";
     private sealed record ActionDetailIconLayout(BitmapSource? Frame, Rect IconBounds, Rect FrameBounds);
-    private sealed record ActionDetailPreview(GameActionDetail Detail, BitmapSource? Icon, ActionDetailIconLayout? Layout);
+    private sealed record ActionDetailPreview(GameActionDetail Detail, BitmapSource? Icon, ActionDetailIconLayout? Layout, BitmapSource? UnlockJobIcon);
     private sealed record ActionDetailHoverTarget(Canvas Slot, Func<uint> Action, string? KeyLabel);
     private readonly Dictionary<(GameActionDetailKind Kind, uint Id, int Theme, uint Job), Task<ActionDetailPreview?>> actionDetails = [];
     private readonly Dictionary<int, Task<ActionDetailIconLayout?>> actionDetailIconLayouts = [];
     private int actionDetailRevision;
     private int actionDetailWarmRevision;
+    private bool settingActionDetailInput;
     private ActionDetailHoverTarget? actionDetailHoverTarget;
     private uint hoveredActionId;
 
@@ -51,15 +51,8 @@ public partial class UldBrowser
             {
                 token.ThrowIfCancellationRequested();
                 if (game.ReadActionDetail(kind, id, key.Theme, key.Job) is not { } detail) return null;
-                var texture = detail.Icon > 0 ? game.ReadCreatorIcon(detail.Icon) : null;
-                BitmapSource? image = null;
-                if (texture != null)
-                {
-                    image = BitmapSource.Create(texture.Width, texture.Height, 96, 96, PixelFormats.Bgra32, null,
-                        texture.Bgra32, texture.Width * 4);
-                    image.Freeze();
-                }
-                return new(detail, image, null);
+                return new(detail, ActionDetailCard.ReadIcon(game, detail.Icon), null,
+                    detail.Level > 0 ? ActionDetailCard.ReadIcon(game, detail.UnlockJobIcon) : null);
             });
             token.ThrowIfCancellationRequested();
             if (preview?.Icon == null || kind == GameActionDetailKind.Status) return preview;
@@ -114,23 +107,53 @@ public partial class UldBrowser
         }
     }
 
-    private void ActionDetailKeyDown(object sender, KeyEventArgs e)
+    private async void ActionDetailKindChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        OpenActionDetail(sender, e);
+        await RefreshActionDetailAsync();
     }
 
-    private async void OpenActionDetail(object sender, RoutedEventArgs e)
+    private async void ActionDetailIdChanged(object sender, TextChangedEventArgs e)
     {
-        if (!uint.TryParse(ActionDetailId.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        await RefreshActionDetailAsync(debounce: true);
+    }
+
+    private bool TryGetActionDetailId(out uint id) =>
+        uint.TryParse(ActionDetailId.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out id);
+
+    private async void StepActionDetailId(object sender, RoutedEventArgs e)
+    {
+        if (ActionDetailKind.SelectedIndex < 0 || !TryGetActionDetailId(out var id)) return;
+        bool previous = ReferenceEquals(sender, PreviousActionDetailId);
+        if (previous ? id == 0 : id == uint.MaxValue) return;
+        await ShowActionDetail((GameActionDetailKind)ActionDetailKind.SelectedIndex, previous ? id - 1 : id + 1);
+    }
+
+    private async Task RefreshActionDetailAsync(bool debounce = false)
+    {
+        if (settingActionDetailInput || ActionDetailContent == null || ActionDetailId == null ||
+            ActionDetailKind.SelectedIndex < 0) return;
+
+        int request = ++actionDetailRevision;
+        SetActionDetailResource(null);
+        bool validId = TryGetActionDetailId(out var id);
+        UpdateActionDetailNavigation(validId, id);
+        if (!validId)
         {
-            actionDetailRevision++;
-            ActionDetailContent.Content = "请输入十进制数据行 ID。";
-            SetActionDetailResource(null);
+            ActionDetailContent.Content = string.IsNullOrWhiteSpace(ActionDetailId.Text)
+                ? EmptyActionDetail : "请输入十进制数据行 ID。";
             return;
         }
-        await ShowActionDetail((GameActionDetailKind)ActionDetailKind.SelectedIndex, id);
+
+        var kind = (GameActionDetailKind)ActionDetailKind.SelectedIndex;
+        ActionDetailContent.Content = "正在读取详情…";
+        if (debounce) await Task.Delay(180);
+        if (request == actionDetailRevision) await DisplayActionDetailAsync(kind, id, request);
+    }
+
+    private void UpdateActionDetailNavigation(bool validId, uint id)
+    {
+        PreviousActionDetailId.IsEnabled = validId && id > 0;
+        NextActionDetailId.IsEnabled = validId && id < uint.MaxValue;
     }
 
     internal async Task OpenResearchActionDetailAsync(GameActionDetailKind kind, uint id)
@@ -143,11 +166,22 @@ public partial class UldBrowser
     private async Task ShowActionDetail(GameActionDetailKind kind, uint id)
     {
         ActionDetailTab.IsSelected = true;
-        ActionDetailKind.SelectedIndex = (int)kind;
-        ActionDetailId.Text = id.ToString(CultureInfo.InvariantCulture);
+        settingActionDetailInput = true;
+        try
+        {
+            ActionDetailKind.SelectedIndex = (int)kind;
+            ActionDetailId.Text = id.ToString(CultureInfo.InvariantCulture);
+            UpdateActionDetailNavigation(ActionDetailKind.SelectedIndex >= 0, id);
+        }
+        finally { settingActionDetailInput = false; }
         int request = ++actionDetailRevision;
         SetActionDetailResource(null);
         ActionDetailContent.Content = "正在读取详情…";
+        await DisplayActionDetailAsync(kind, id, request);
+    }
+
+    private async Task DisplayActionDetailAsync(GameActionDetailKind kind, uint id, int request)
+    {
         try
         {
             var result = await LoadActionDetail(kind, id);
@@ -173,17 +207,8 @@ public partial class UldBrowser
     private Action CaptureActionDetailView()
     {
         if (!ActionDetailTab.IsSelected) return () => { };
-        var view = (Kind: ActionDetailKind.SelectedIndex, Id: ActionDetailId.Text, ActionDetailContent.Content,
-            Resource: ActionDetailResourceButton.Tag as string, Offset: ActionDetailScroll.VerticalOffset);
-        return () =>
-        {
-            actionDetailRevision++;
-            ActionDetailKind.SelectedIndex = view.Kind;
-            ActionDetailId.Text = view.Id;
-            ActionDetailContent.Content = view.Content;
-            SetActionDetailResource(view.Resource);
-            ActionDetailScroll.ScrollToVerticalOffset(view.Offset);
-        };
+        var offset = ActionDetailScroll.VerticalOffset;
+        return () => ActionDetailScroll.ScrollToVerticalOffset(offset);
     }
 
     private async void OpenActionDetailResource(object sender, RoutedEventArgs e)
@@ -297,5 +322,5 @@ public partial class UldBrowser
 
     private FrameworkElement MakeActionDetailCard(ActionDetailPreview preview, bool compact = false, string? keyLabel = null) =>
         ActionDetailCard.Create(preview.Detail, preview.Icon == null ? null : DrawActionDetailIcon(preview), compact, keyLabel,
-            compact ? null : async reference => await ShowActionDetail(reference.Kind, reference.Id));
+            compact ? null : async reference => await ShowActionDetail(reference.Kind, reference.Id), preview.UnlockJobIcon);
 }

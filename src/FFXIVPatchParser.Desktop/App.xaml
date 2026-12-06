@@ -26,7 +26,8 @@
   <FontFamily x:Key="WorkbenchFont">Segoe WPC, Segoe UI, Microsoft YaHei, Global User Interface</FontFamily>
   <FontFamily x:Key="DisassemblyFont">Consolas, Microsoft YaHei, Global User Interface</FontFamily>
   <sys:Double x:Key="DisassemblyFontSize">13</sys:Double>
-  <sys:Double x:Key="DisassemblyRowHeight">24</sys:Double>
+  <sys:Double x:Key="DisassemblyTableFontSize">12</sys:Double>
+  <sys:Double x:Key="DisassemblyRowHeight">22</sys:Double>
   <FontWeight x:Key="DisassemblyFontWeight">Normal</FontWeight>
   <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" BasedOn="{StaticResource ControlFocusVisual}"/>
   <Style TargetType="ScrollViewer">

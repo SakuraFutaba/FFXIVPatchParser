@@ -14,6 +14,7 @@ public partial class PatchFunctionDiffView : UserControl
     private IReadOnlyList<ClientFunctionPair> pairs = [];
     private ClientFunctionPair? selectedPair;
     private bool replacingPairs;
+    private readonly Dictionary<string, ClientFunctionPair> manualPairs = new(StringComparer.Ordinal);
     private CancellationTokenSource? request, selectionRequest;
 
     public PatchFunctionDiffView()
@@ -33,6 +34,51 @@ public partial class PatchFunctionDiffView : UserControl
         static string? FindExe(string? directory) => directory == null ? null :
             new[] { Path.Combine(directory, "ffxiv_dx11.exe"), Path.Combine(directory, "game", "ffxiv_dx11.exe") }
                 .FirstOrDefault(File.Exists);
+    }
+
+    internal event Action<string, uint>? OpenAddressRequested;
+    private uint? preferredRva;
+    private string? preferredName;
+
+    internal async Task OpenForExecutableAsync(string path, uint functionRva, string? functionName = null)
+    {
+        preferredRva = functionRva;
+        preferredName = functionName;
+        DirectoryColumn.Width = DividerColumn.Width = new GridLength(0);
+        DirectoryPane.Visibility = Visibility.Visible;
+        DirectoryDivider.Visibility = Visibility.Collapsed;
+        LocalTools.Visibility = Visibility.Visible;
+        if (!string.Equals(afterPath?.Path, path, StringComparison.OrdinalIgnoreCase))
+            SetInput(false, new(path, Path.GetFileName(path)));
+        if (afterIndex != null) SelectRequestedPair();
+        else if (beforePath != null) await CompareAsync();
+    }
+
+    private void SelectRequestedPair()
+    {
+        if (preferredRva is not uint target) return;
+        var match = pairs.FirstOrDefault(pair => pair.AfterRva == target && pair.Name == preferredName)
+            ?? pairs.FirstOrDefault(pair => pair.AfterRva == target);
+        if (match == null && afterIndex != null)
+        {
+            match = new(preferredName ?? $"sub_{target:X}", null, target, "旧版函数尚未匹配");
+            pairs = [.. pairs, match];
+            ApplyFilter();
+        }
+        if (match != null) SelectPair(match);
+    }
+
+    private void OpenDiffAddress(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject origin ||
+            ItemsControl.ContainerFromElement(DiffGrid, origin) is not DataGridRow { Item: ClientFunctionDiffLine row })
+            return;
+        bool left = DiffGrid.CurrentColumn == DiffGrid.Columns[0];
+        if ((left ? beforePath : afterPath) is { } input && (left ? row.Before : row.After) is { } instruction)
+        {
+            OpenAddressRequested?.Invoke(input.Path, instruction.Rva);
+            e.Handled = true;
+        }
     }
 
     private void PickOld(object sender, RoutedEventArgs e) => PickFile(old: true);
@@ -82,7 +128,53 @@ public partial class PatchFunctionDiffView : UserControl
         });
     }
 
-    private Window BuildDialog(string title, FrameworkElement content, string accept)
+    private void ManualPairClicked(object sender, RoutedEventArgs e)
+    {
+        if (FunctionList.SelectedItem is not ClientFunctionPair pair || beforeIndex == null || afterIndex == null) return;
+        var oldRva = new TextBox { Text = pair.BeforeRva?.ToString("X") ?? "", Margin = new Thickness(0, 2, 0, 8) };
+        var newRva = new TextBox { Text = pair.AfterRva?.ToString("X") ?? "", Margin = new Thickness(0, 2, 0, 4) };
+        var fields = new StackPanel();
+        fields.Children.Add(new TextBlock { Text = "旧版 RVA（十六进制）", ToolTip = beforePath?.Path });
+        fields.Children.Add(oldRva);
+        fields.Children.Add(new TextBlock { Text = "新版 RVA（十六进制）", ToolTip = afterPath?.Path });
+        fields.Children.Add(newRva);
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        fields.Children.Add(error);
+        bool Check()
+        {
+            try { ApplyManualPair(pair, oldRva.Text, newRva.Text); return true; }
+            catch (ArgumentException ex) { error.Text = ex.Message; return false; }
+        }
+        BuildDialog("指定两侧函数 RVA", fields, "对照", Check).ShowDialog();
+    }
+
+    private void ApplyManualPair(ClientFunctionPair original, string before, string after)
+    {
+        if (beforeIndex == null || afterIndex == null) throw new InvalidOperationException("请先索引两个构建。");
+        var oldRva = ParseEntry(beforeIndex, before, "旧版");
+        var newRva = ParseEntry(afterIndex, after, "新版");
+        var pair = new ClientFunctionPair(original.Name, oldRva, newRva, "手工指定 RVA");
+        manualPairs[pair.Name] = pair;
+        pairs = pairs.Select(row => row.Name == pair.Name ? pair : row).ToArray();
+        selectedPair = pair;
+        if (preferredRva != null) preferredRva = newRva;
+        ApplyFilter();
+        SelectPair(pair);
+
+        static uint ParseEntry(ClientFunctionIndex index, string input, string side)
+        {
+            var text = input.Trim();
+            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) text = text[2..];
+            if (!uint.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint rva))
+                throw new ArgumentException($"{side} RVA 必须是十六进制数。");
+            if (!index.IsExecutableRva(rva)) throw new ArgumentException($"{side} RVA 0x{rva:X} 不在可执行节内。");
+            if (index.FindFunction(rva) is { } fn && fn.Rva != rva)
+                throw new ArgumentException($"{side} RVA 位于函数内部，入口是 0x{fn.Rva:X}。");
+            return rva;
+        }
+    }
+
+    private Window BuildDialog(string title, FrameworkElement content, string accept, Func<bool>? validate = null)
     {
         var dialog = new Window
         {
@@ -94,7 +186,7 @@ public partial class PatchFunctionDiffView : UserControl
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 12, 0, 0) };
         var ok = new Button { Content = accept, IsDefault = true };
-        ok.Click += (_, _) => dialog.DialogResult = true;
+        ok.Click += (_, _) => { if (validate?.Invoke() != false) dialog.DialogResult = true; };
         actions.Children.Add(ok);
         actions.Children.Add(new Button { Content = "取消", IsCancel = true });
         DockPanel.SetDock(actions, Dock.Bottom);
@@ -111,6 +203,7 @@ public partial class PatchFunctionDiffView : UserControl
         else afterPath = input;
         selectionRequest?.Cancel();
         beforeIndex = afterIndex = null;
+        manualPairs.Clear();
         pairs = [];
         selectedPair = null;
         FunctionList.ItemsSource = null;
@@ -129,11 +222,14 @@ public partial class PatchFunctionDiffView : UserControl
         AfterTitle.ToolTip = afterPath?.Path;
         foreach (var button in Actions.Children.OfType<Button>()) button.IsEnabled = request == null;
         CompareButton.IsEnabled = request == null && beforePath != null && afterPath != null;
+        ManualPairButton.IsEnabled = request == null && FunctionList.SelectedItem is ClientFunctionPair;
         CancelButton.IsEnabled = request != null;
         CancelButton.Visibility = request == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private async void CompareClicked(object sender, RoutedEventArgs e)
+    private async void CompareClicked(object sender, RoutedEventArgs e) => await CompareAsync();
+
+    private async Task CompareAsync()
     {
         if (beforePath is not { } old || afterPath is not { } current) return;
         await RunAsync("正在索引两个客户端 EXE…", async token =>
@@ -146,11 +242,14 @@ public partial class PatchFunctionDiffView : UserControl
             }, token);
             token.ThrowIfCancellationRequested();
             selectionRequest?.Cancel();
+            if (beforePath != old || afterPath != current) return;
             beforeIndex = result.before;
             afterIndex = result.after;
-            pairs = result.matches;
+            pairs = result.matches.Where(pair => !manualPairs.ContainsKey(pair.Name)).Concat(manualPairs.Values)
+                .OrderBy(pair => pair.Name, StringComparer.Ordinal).ToArray();
             ShowStatus(pairs.Count == 0 ? "两个 EXE 没有可用的有名函数配对。" : null);
             ApplyFilter(reloadPreview: true);
+            SelectRequestedPair();
             if (FunctionList.SelectedIndex < 0) FunctionList.SelectedIndex = 0;
         });
     }
@@ -196,6 +295,7 @@ public partial class PatchFunctionDiffView : UserControl
     private async Task ShowSelectedPairAsync()
     {
         selectionRequest?.Cancel();
+        ManualPairButton.IsEnabled = request == null && FunctionList.SelectedItem is ClientFunctionPair;
         DiffGrid.ItemsSource = null;
         PairTitle.Visibility = Visibility.Collapsed;
         PairSource.Visibility = Visibility.Collapsed;

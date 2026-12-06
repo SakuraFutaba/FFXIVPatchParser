@@ -69,7 +69,11 @@
 - [ ] **狮子王子骑姿。** 定位 Mount #322 的骑手姿态来源，核对普通骑乘目录以外的动作和装配路径。 [全体型骑乘核对](knowledge/models-animation.md#全体型骑乘动作核对)
 - [ ] **骑乘与镜头碰撞。** 为人物移动接入胶囊碰撞，为镜头实现球形扫掠。遇墙缩短距离，离开障碍后恢复目标距离。用墙角和窄通道检验人物移动、镜头回缩与恢复。 [UE Spring Arm 组件](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/USpringArmComponent?lang=en-US)
 - [x] **Direct3D 11 裁剪基线。** 已用 `clip(alpha - threshold)` 验证两个交叉镂空面的颜色和深度写入。用国服 `2026.11.03.0000.0000` 的格里达尼亚旧街树叶与废弃墓地贴花 Alpha 数据复验，两个视角各交换一次绘制顺序，四次读回各 65,536 个像素均符合预期。 [已验证的场景材质](knowledge/shaders.md#alpha-在场景材质中的用法)
-- [ ] **接入 SqPack 原生着色器。** 以上述裁剪样本为起点，按 MTRL 覆盖值和系统、场景、子视图键选定 SHPK 节点和通道。用顶点输入签名校验布局，按单程序资源声明绑定纹理、采样器、材质与场景常量，并设置渲染目标格式、深度、混合与剔除状态。现有 WARP 实测验证了 11 个包各自的首个顶点程序及首个像素程序可创建，下一步验收是在独立渲染器实际绘出一个样本，并核对裁剪与前后遮挡。需要中间缓冲的通道按依赖逐步接入，尚未实现的材质沿用简化预览。 [本项目 SHPK 实测](knowledge/shaders.md#预览与游戏渲染) · [单程序资源解析](https://github.com/Ottermandias/Penumbra.GameData/blob/main/Files/ShpkFile.cs#L733-L805) · [Microsoft 输入布局](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11device-createinputlayout)
+- [x] **smsm-ff14 源码评估。** 已固定上游提交，核对 DXBC 审计、资源追踪、原版像素程序离屏绘制与本项目缺口。结论是可参考绑定与验证方法；上游合成输入和画面增强不代表本项目已还原游戏渲染。本轮只完成源码评估。 [证据范围与源码入口](knowledge/smsm-ff14.md)
+- [ ] **国服 shader 身份与通道清单。** 按容器偏移和长度提取 DXBC，记录构建、语言、路径、阶段、程序索引、3DMigoto FNV-1 与 SHA-256，核对 smsm-ff14 的候选。扩展现有包级读取器，保留逐程序资源表、子视图键、节点、别名和通道；按 MTRL 覆盖值及运行时键选择实际程序。 [身份校验与接入顺序](knowledge/smsm-ff14.md#复查方法与后续验收)
+- [ ] **原版像素通道的实际绘制。** 复用已执行 Sky.shcd 的独立 D3D11 通道，选一个已匹配且依赖较少的原始 ShCd，构造有独立参考值的纹理与常量，验证 Draw、浮点读回和实际目标格式。自写 VS、合成输入与完整模型绘制分别验收。 [上游离屏框架与限制](knowledge/smsm-ff14.md#本项目还需补的部分)
+- [ ] **接入 SqPack 原生着色器。** 以上述树叶、贴花裁剪样本为起点，选定 SHPK 节点和通道，用真实 MDL 与原始 VS／PS 绘制。按签名校验完整顶点布局，按单程序声明绑定纹理、采样器、材质与场景常量，补齐通道依赖并设置渲染目标、深度、模板、混合与剔除状态。现有 11 个包的首个 VS／PS 创建验证继续保留；实际绘制需另验裁剪、双面、前后遮挡与交换提交顺序，并增加不镂空材质和不同构建或场景作对照。尚未实现的材质沿用简化预览。 [本项目 SHPK 实测](knowledge/shaders.md#预览与游戏渲染) · [单程序资源解析](https://github.com/Ottermandias/Penumbra.GameData/blob/main/Files/ShpkFile.cs#L733-L805) · [Microsoft 输入布局](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11device-createinputlayout)
+- [ ] **恢复光照与材质合成。** 本地确认 smsm-ff14 的光照 MRT → 全屏／网格材质候选后，先还原一条链路的中间目标、相机、环境常量及依赖顺序，核对坐标空间、R11G11B10／FP16 格式和曝光数值域，再扩展骨骼与透明路径。固定场景、机位、时间、天气和画质设置对照游戏截图，另测真实 GPU 耗时。 [上游链路线索](knowledge/smsm-ff14.md#光照与材质链路线索)
 - [ ] **动态天空与天气。** 已读取 LVB 天气槽和环境资源。下一步以同一场景的碧空和小雨为样本，解析 ENVB 的昼夜、云层、雾与光照轨道，核对 `Sky.shcd` 的体积纹理采样和常量，再以同天气、同一游戏时间的截图验收。确认云层、雨雪粒子和过渡后逐步加入天气预览。 [天气和天空资源](knowledge/territories.md)
 
 ## 6. 全局音乐播放器

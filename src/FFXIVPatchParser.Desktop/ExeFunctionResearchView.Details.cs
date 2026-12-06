@@ -48,7 +48,7 @@ public partial class ExeFunctionResearchView
                 if (cachedCallerEntries.Count > CallerCacheLimit)
                     cachedCallers.Remove(cachedCallerEntries.Dequeue());
             }
-            if (currentPage == "calls") PopulateCallRows(active);
+            if (CallsPage.IsVisible) PopulateCallRows(active);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
@@ -62,22 +62,23 @@ public partial class ExeFunctionResearchView
         }
     }
 
-    private void PopulateGameDataMenu(System.Windows.Controls.MenuItem menu, IReadOnlyList<uint> addresses)
+    private IEnumerable<ClientFunctionAnnotation> InstructionReferencesAt(IEnumerable<uint> addresses)
+    {
+        var references = instructionReferences;
+        return references == null ? [] : addresses.SelectMany(address => references.GetValueOrDefault(address) ?? []);
+    }
+
+    private void PopulateGameDataMenu(System.Windows.Controls.MenuItem menu, IEnumerable<ClientFunctionAnnotation> entries)
     {
         menu.Items.Clear();
-        if (instructionReferences is { } references)
+        foreach (var entry in entries.DistinctBy(reference => (reference.Kind, reference.Id)))
         {
-            var entries = addresses.Where(references.ContainsKey).SelectMany(address => references[address])
-                .DistinctBy(reference => (reference.Kind, reference.Id));
-            foreach (var entry in entries)
-            {
-                if (!Enum.TryParse<GameActionDetailKind>(entry.Kind, out var kind) || !Enum.IsDefined(kind)) continue;
-                var card = instructionCardCache.GetValueOrDefault(new InstructionCardKey(entry.Kind, entry.Id));
-                var caption = $"{kind} #{entry.Id}";
-                var item = new System.Windows.Controls.MenuItem { Header = card?.Detail is not { } detail ? caption : $"{detail.Name} · {caption}" };
-                item.Click += (_, _) => GameDataNavigateRequested?.Invoke(this, new(entry.Kind, entry.Id));
-                menu.Items.Add(item);
-            }
+            if (!Enum.TryParse<GameActionDetailKind>(entry.Kind, out var kind) || !Enum.IsDefined(kind)) continue;
+            var card = instructionCardCache.GetValueOrDefault(new InstructionCardKey(entry.Kind, entry.Id));
+            var caption = $"{kind} #{entry.Id}";
+            var item = new System.Windows.Controls.MenuItem { Header = card?.Detail is not { } detail ? caption : $"{detail.Name} · {caption}" };
+            item.Click += (_, _) => GameDataNavigateRequested?.Invoke(this, new(entry.Kind, entry.Id));
+            menu.Items.Add(item);
         }
         menu.Visibility = menu.Items.Count > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     }

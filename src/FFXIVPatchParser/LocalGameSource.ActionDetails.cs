@@ -17,6 +17,8 @@ public sealed record GameActionDetail(GameActionDetailKind Kind, uint Id, string
     byte Level, string? Job, double? CastSeconds, double? RecastSeconds, int? Range, int? Radius,
     IReadOnlyList<GameActionDetailText> Description, bool HasUnresolvedText)
 {
+    public bool UsesMainHandRange { get; init; }
+    public uint UnlockJobIcon { get; init; }
     public byte? MaxCharges { get; init; }
     public GameActionDetailReference? ComboAction { get; init; }
     public GameActionDetailReference? RequiredStatus { get; init; }
@@ -55,30 +57,44 @@ public sealed partial class LocalGameSource
             string? NameOf(string nameSheet, string nameSignature, uint nameId) => nameId > 0 &&
                 GetVerifiedRawSheet(nameSheet, nameSignature) is { } names && names.TryGetRow(nameId, out var nameRow)
                     ? ReadAnimationText(nameRow, 0) : null;
-            var jobId = kind == GameActionDetailKind.Trait ? (byte)row.ReadColumn(3) :
+            uint jobId = kind == GameActionDetailKind.Trait ? (byte)row.ReadColumn(3) :
                 row.ReadColumn(10) is sbyte actionJob && actionJob > 0 ? (byte)actionJob : 0u;
             string? job = NameOf("ClassJob", "a540f082", jobId);
-            if (job == null && kind == GameActionDetailKind.Action)
+            if (kind == GameActionDetailKind.Action && GetVerifiedRawSheet("ClassJobCategory", "6733e334") is { } categories &&
+                categories.TryGetRow((byte)row.ReadColumn(50), out var categoryRow))
             {
-                job = NameOf("ClassJobCategory", "6733e334", (byte)row.ReadColumn(50));
-                if (job is { Length: > 0 } && GetVerifiedRawSheet("ClassJob", "a540f082") is { } jobs)
-                    jobId = jobs.FirstOrDefault(candidate => ReadAnimationText(candidate, 0) == job).RowId;
+                if (ReadAnimationText(categoryRow, 0) is { Length: > 0 } categoryName) job = categoryName;
+                if (categoryRow.RowId != 1 && GetVerifiedRawSheet("ClassJob", "a540f082") is { } jobs)
+                {
+                    // 此 EXH 的职业布尔列从第 1 列起按职业编号排列。
+                    var compatible = jobs.Where(candidate => candidate.RowId is > 0 and < 46 &&
+                            categoryRow.ReadColumn((int)candidate.RowId + 1) is true)
+                        .Select(candidate => (Id: candidate.RowId, Name: ReadAnimationText(candidate, 0)))
+                        .Where(candidate => !string.IsNullOrEmpty(candidate.Name)).ToArray();
+                    if (compatible.Length > 0) job = string.Join(" ", compatible.Select(candidate => candidate.Name));
+                    if (jobId == 0 && compatible.Length == 1) jobId = compatible[0].Id;
+                    if (jobId == 0 && compatible.Any(candidate => candidate.Id == previewJob)) jobId = previewJob;
+                }
             }
+            uint unlockJobIcon = jobId is > 0 and < 46 ? 62000 + jobId : 0;
             var description = GetVerifiedRawSheet(sheet + "Transient", "debb20e3") is { } transient && transient.TryGetRow(id, out var textRow)
                 ? ReadActionDetailText(textRow.ReadColumn(0), colors, theme, jobId == 0 ? previewJob : jobId) : default;
             var segments = description.Text ?? [];
 
             if (kind == GameActionDetailKind.Trait)
                 return new(kind, id, name, ReadActionBarIcon(row, 1), "特性", (byte)row.ReadColumn(5), job,
-                    null, null, null, null, segments, description.Unresolved);
+                    null, null, null, null, segments, description.Unresolved) { UnlockJobIcon = unlockJobIcon };
 
             var category = NameOf("ActionCategory", "debb20e3", (byte)row.ReadColumn(3)) ?? "技能";
             int distance = (sbyte)row.ReadColumn(15);
+            int effectRange = (byte)row.ReadColumn(29);
             var action = ReadActionBarAction(row, id, name, 100);
             return new(kind, id, name, ReadActionBarIcon(row, 2), category, (byte)row.ReadColumn(12), job,
                 action.CastSeconds, action.RecastSeconds, distance < 0 ? null : distance,
-                (byte)row.ReadColumn(29), segments, description.Unresolved)
+                effectRange, segments, description.Unresolved)
             {
+                UsesMainHandRange = distance == -1,
+                UnlockJobIcon = unlockJobIcon,
                 MaxCharges = action.MaxCharges > 1 ? action.MaxCharges : null,
                 ComboAction = ReadActionDetailReference(GameActionDetailKind.Action, action.ComboActionId, rows),
                 RequiredStatus = action.ProcStatusId == 0 ? null :

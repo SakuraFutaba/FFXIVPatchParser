@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 
@@ -12,7 +11,7 @@ public sealed record ExeTableReference(string Sheet, uint? RowId = null, int? Co
 public partial class ExeFunctionResearchView
 {
     private static readonly Regex CodeWords = new(
-        """//[^\r\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<word>\b(?:[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*|(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*)\b)""",
+        """//[^\r\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<word>\b(?:[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*|(?:0[xX][0-9a-fA-F']+|0[bB][01']+|[0-9][0-9']*)[uUlL]*)\b)""",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex ActionJobCategoryRead = new(
         @"\bReadU8\s*\(\s*action\s*,\s*(?<offset>51|0x33)\s*\)",
@@ -24,15 +23,28 @@ public partial class ExeFunctionResearchView
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex CategoryJobFlag = new(@"\bReadU8\s*\(\s*category\s*,\s*4\s*\+\s*job\s*\)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static readonly Regex ActionIdEquality = new(@"\bactionId\s*(?:==|!=)\s*$",
+    private static readonly Regex ActionIdEquality = new(@"\b(?:actionId|sourceActionId|targetActionId|inputActionId|spellId)\s*(?:==|!=)\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static readonly Regex ClassJobIdEquality = new(@"\bclassJobId\s*(?:==|!=)\s*$",
+    private static readonly Regex TypedIdEquality = new(@"\b(?<kind>classJob|status|trait)Id\s*(?:==|!=)\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex ActionIdReturn = new(@"\breturn\s*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private sealed record CodeToken(int Line, string Text, Group Word)
     {
+        public int Column { get; init; } = -1;
         public string Name => Word.Value;
         public string Leaf => Name[(Name.LastIndexOf(':') + 1)..];
+        public (int Start, int Length) HoverSpan
+        {
+            get
+            {
+                int offset = Column - Word.Index;
+                if ((uint)offset >= (uint)Name.Length || Name[offset] == ':') return (Word.Index, Word.Length);
+                int start = Name.LastIndexOf(':', offset) + 1;
+                int end = Name.IndexOf(':', offset);
+                return (Word.Index + start, (end < 0 ? Name.Length : end) - start);
+            }
+        }
         public bool TryReadId(out uint id)
         {
             id = 0;
@@ -42,36 +54,55 @@ public partial class ExeFunctionResearchView
         }
     }
 
-    private sealed record CodeHelp(string Title, ClientFunctionDocumentation Doc, ExeTableReference? Table = null);
-    private (FrameworkElement Owner, CodeHelp Help, ToolTip Tip)? codeHelpHover;
+    private sealed record CodeHelp(string Title, ClientFunctionDocumentation Doc, ExeTableReference? Table = null, bool IsType = false);
+    private (FrameworkElement Anchor, Rect Bounds, CodeHelp Help, ToolTip Tip)? codeHelpHover;
 
     public event EventHandler<ExeTableReference>? TableNavigateRequested;
 
     private static CodeToken? TokenAt(CppCodeEditor editor, Point point)
     {
         if (!editor.TryCodeLocation(point, out int line, out int column, out string text)) return null;
+        return TokenAt(line, column, text);
+    }
+
+    private static CodeToken? TokenAtCaret(CppCodeEditor editor) => editor.CodeLine(editor.CaretLine) is { } text
+        ? TokenAt(editor.CaretLine, editor.TextArea.Caret.Column - 1, text) : null;
+
+    private static CodeToken? TokenAt(int line, int column, string text)
+    {
         foreach (Match match in CodeWords.Matches(text))
             if (match.Groups["word"] is { Success: true } word && column >= word.Index && column < word.Index + word.Length)
-                return new(line, text, word);
+                return new(line, text, word) { Column = column };
         return null;
     }
 
     private bool ShowCodeHelpUnderPointer(FrameworkElement view, object? target)
     {
-        CodeHelp? help = view is CppCodeEditor editor && TokenAt(editor, Mouse.GetPosition(editor.TextArea.TextView)) is { } token
-            ? GetCppHelp(token)
-            : target is Run { Tag: ClientInstructionTokenKind.FunctionSymbol, Parent: AssemblySyntaxText { DataContext: AssemblyRow row } } &&
-                row.Instruction.TargetRva is { } rva ? FunctionHelpAt(rva) : null;
-        if (help == null) { CloseCodeHelp(); return false; }
-        if (codeHelpHover is { } current && current.Owner == view &&
+        if (view is CppCodeEditor editor && TokenAt(editor, Mouse.GetPosition(editor.TextArea.TextView)) is { } token &&
+            GetCppHelp(token) is { } cppHelp)
+        {
+            return ShowCodeHelp(editor.TextArea.TextView, CppHoverBounds(editor, token), cppHelp);
+        }
+        if (target is Run { Tag: ClientInstructionTokenKind.FunctionSymbol,
+                Parent: AssemblySyntaxText { DataContext: AssemblyRow row } instructionText } run &&
+            (row.Instruction.TargetRva ?? row.ImageRow?.FunctionDeclaration?.Rva) is { } rva && FunctionHelpAt(rva) is { } functionHelp)
+        {
+            return ShowCodeHelp(instructionText, AssemblyHoverBounds(instructionText, run), functionHelp);
+        }
+        CloseCodeHelp();
+        return false;
+    }
+
+    private bool ShowCodeHelp(FrameworkElement anchor, Rect bounds, CodeHelp help)
+    {
+        if (bounds.IsEmpty) { CloseCodeHelp(); return false; }
+        if (codeHelpHover is { } current && current.Anchor == anchor && current.Bounds == bounds &&
             current.Help.Title == help.Title && current.Help.Doc.Summary == help.Doc.Summary) return true;
         CloseInstructionTooltip();
-        var tip = new ToolTip
-        {
-            PlacementTarget = view, Placement = PlacementMode.MousePoint, IsHitTestVisible = false,
-            Content = CodeHelpContent(help)
-        };
-        codeHelpHover = (view, help, tip);
+        CloseDefaultAssemblyTip();
+        var tip = CreateCodeHover(anchor, bounds);
+        tip.Content = CodeHelpContent(help);
+        codeHelpHover = (anchor, bounds, help, tip);
         tip.IsOpen = true;
         return true;
     }
@@ -85,9 +116,11 @@ public partial class ExeFunctionResearchView
     private FrameworkElement CodeHelpContent(CodeHelp help)
     {
         var panel = new StackPanel { MaxWidth = 460 };
-        var heading = InstructionTipText(help.Title);
-        heading.SetResourceReference(TextBlock.FontFamilyProperty, "DisassemblyFont");
-        heading.FontWeight = FontWeights.SemiBold;
+        bool isBareSymbol = help.Title.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or ':' or '.');
+        var heading = help.IsType
+            ? CppCodeEditor.HighlightFragment(help.Title, help.Title.LastIndexOf(' ') + 1, "Type")
+            : CppCodeEditor.HighlightFragment(help.Title, help.Title.Length - Leaf(help.Title).Length,
+                isBareSymbol ? "Function" : null);
         panel.Children.Add(heading);
         if (!string.IsNullOrWhiteSpace(help.Doc.Summary))
             panel.Children.Add(InstructionTipText(help.Doc.Summary, new Thickness(0, 6, 0, 0)));
@@ -105,8 +138,13 @@ public partial class ExeFunctionResearchView
         return panel;
     }
 
+    private CodeToken SemanticToken(CodeToken token) =>
+        CppEditor.OriginalNumberLocation(token.Line, token.Column < 0 ? token.Word.Index : token.Column) is { } original
+            ? TokenAt(token.Line, original.Column, original.Text) ?? token : token;
+
     private CodeHelp? GetCppHelp(CodeToken token)
     {
+        token = SemanticToken(token);
         var field = ActionJobCategoryRead.Match(token.Text);
         if (IsFieldToken(token, field))
             return new("Action.ClassJobCategory · 0x33", new(
@@ -123,6 +161,7 @@ public partial class ExeFunctionResearchView
             (token.Text.Contains("HasStatus(", StringComparison.Ordinal) || token.Text.Contains("GetStatusIndex(", StringComparison.Ordinal)))
             return new("状态来源 · 0xE0000000", new("查询状态时使用的默认来源值，表示不限制由哪个对象施加。", [], ""));
 
+        if (GetCppTypeHelp(token) is { } type) return type;
         if (!IsFollowingCall(token.Text, token.Word)) return null;
         if (token.Leaf == "ReadClassJobCategory")
             return new("ReadClassJobCategory(categoryId)", new("按行 ID 在 ClassJobCategory 表读取职业分类。",
@@ -178,7 +217,13 @@ public partial class ExeFunctionResearchView
     private static string Leaf(string name) => name[(Math.Max(name.LastIndexOf('.'), name.LastIndexOf(':')) + 1)..];
 
     private bool HasActionOnlyParameter => analysis?.Entry.Name is { } name &&
-        Leaf(name) is "GetMaxCharges" or "GetAdjustedActionId" or "CanUseActionOnTarget";
+        Leaf(name) is "GetMaxCharges" or "GetAdjustedActionId" or "CanUseActionOnTarget" or "GetExtraParamForSummonAction" or
+            "GetActionRange" or "GetActionInRangeOrLoS" or "ResolveActionByContentFlag17" or "SummonerAdjustedAction" or
+            "DancerAdjustedAction" or "ViperAdjustedAction" or "PictomancerAdjustedAction";
+
+    private bool ReturnsActionId => analysis?.Entry.Name is { } name &&
+        (Leaf(name) is "GetSpellIdForAction" or "GetAdjustedActionId" or "ResolveActionByContentFlag17" ||
+         Leaf(name).EndsWith("AdjustedAction", StringComparison.Ordinal));
 
     private static bool IsFieldToken(CodeToken token, Match field) => field.Success &&
         (token.Leaf == "ReadU8" || token.TryReadId(out _)) &&
@@ -187,8 +232,12 @@ public partial class ExeFunctionResearchView
     private static bool IsFollowingCall(string text, Group word) =>
         text.AsSpan(word.Index + word.Length).TrimStart() is ['(', ..];
 
-    private static bool TryCodeNumber(string text, out uint id) =>
-        TryLiteral(text.TrimEnd('u', 'U', 'l', 'L'), out id);
+    private static bool TryCodeNumber(string text, out uint id)
+    {
+        bool parsed = CodeNumberRadixMenu.TryParse(text.TrimEnd('u', 'U', 'l', 'L').Replace("'", ""), out ulong value);
+        id = (uint)value;
+        return parsed && value <= uint.MaxValue;
+    }
 
     private static (string Kind, uint Id)? FindCppReference(CodeToken token, bool reviewed)
     {
@@ -199,8 +248,13 @@ public partial class ExeFunctionResearchView
             if (match.Groups["word"] is not { Success: true } call || call.Index >= token.Word.Index) continue;
             if (!TryLiteralArgument(token.Text, call, token.Word, out int argument)) continue;
             string name = Leaf(call.Value);
-            if (argument == 1 && name is "ReadAction" or "ReadTrait" or "ReadClassJobCategory")
+            if (argument == 1 && name is "ReadAction" or "ReadStatus" or "ReadTrait" or "ReadClassJob" or "ReadClassJobCategory")
                 reference = (name[4..], id);
+            if (argument == 1 && name is "GetActionRange" or "GetExtraParamForSummonAction" or "GetMaxCharges") reference = ("Action", id);
+            if (argument == 2 && name is "GetCachedReplacementActionAvailability" or "LookupReplacementAction" or "ResolveActionByContentFlag17")
+                reference = ("Action", id);
+            if (argument == 2 && name is "HasReplacementStatus" or "HasReplacementTrait" or "CheckTraitRequirements")
+                reference = (name == "HasReplacementStatus" ? "Status" : "Trait", id);
             bool instanceSyntax = token.Text.AsSpan(0, call.Index).TrimEnd().EndsWith("->", StringComparison.Ordinal) ||
                 token.Text.AsSpan(0, call.Index).TrimEnd().EndsWith(".", StringComparison.Ordinal);
             foreach (var known in ClientCallArgument.Verified)
@@ -209,8 +263,10 @@ public partial class ExeFunctionResearchView
                     reference = (known.Kind, id);
         }
         if (reference != null) return reference;
+        if (id == 0) return null;
         string prefix = token.Text[..token.Word.Index];
-        if (ClassJobIdEquality.IsMatch(prefix)) return ("ClassJob", id);
+        if (TypedIdEquality.Match(prefix).Groups["kind"].Value is { Length: > 0 } kind)
+            return (char.ToUpperInvariant(kind[0]) + kind[1..], id);
         return reviewed && ActionIdEquality.IsMatch(prefix) ? ("Action", id) : null;
     }
 
@@ -259,24 +315,47 @@ public partial class ExeFunctionResearchView
     private static bool IsNavigableReference(string kind) =>
         kind is "Action" or "Status" or "Trait" or "ClassJob" or "ClassJobCategory" or "LogMessage";
 
-    private ExeTableReference? TableReferenceAtPointer(CppCodeEditor editor)
+    private IEnumerable<ClientFunctionAnnotation> CppGameReferencesOnLine(int line)
     {
-        if (TokenAt(editor, Mouse.GetPosition(editor.TextArea.TextView)) is not { } token) return null;
-        if (CppTableLink(token) is { } table) return table;
-        if (FindCppReference(token, cppDocument?.IsReviewed == true && HasActionOnlyParameter) is { } reference && IsNavigableReference(reference.Kind))
-            return new(reference.Kind, reference.Id);
-        if (!token.TryReadId(out uint id) || cppDocument is not { } doc || (uint)token.Line >= (uint)doc.Lines.Count ||
+        if (cppDocument is not { } document || (uint)line >= (uint)document.Lines.Count ||
+            instructionReferences is not { } references) return [];
+        return InstructionReferencesAt(document.GameReferenceAnchors(line)).Concat(document.LinkedGameReferences(line, references));
+    }
+
+    private ClientFunctionAnnotation? CppGameReference(CodeToken token)
+    {
+        token = SemanticToken(token);
+        if (!token.TryReadId(out uint id) || cppDocument is not { } document || (uint)token.Line >= (uint)document.Lines.Count ||
             instructionReferences is not { } references) return null;
-        var anchors = doc.Lines[token.Line].Rvas.Concat(doc.GameIdRvasByLine.GetValueOrDefault(token.Line) ?? []);
-        var matches = anchors.SelectMany(rva => references.GetValueOrDefault(rva) ?? [])
-            .Where(reference => reference.Id == id && IsNavigableReference(reference.Kind)).Select(reference => reference.Kind).Distinct().ToArray();
-        return matches.Length == 1 ? new(matches[0], id) : null;
+
+        var type = FindCppReference(token, document.IsReviewed && HasActionOnlyParameter);
+        // 某些人工稿展开了下游逻辑。这些返回值有明确类型，但在当前函数内没有独立指令地址。
+        if (type == null && document.IsReviewed && id != 0 && ReturnsActionId &&
+            ActionIdReturn.IsMatch(token.Text[..token.Word.Index]) &&
+            token.Text.AsSpan(token.Word.Index + token.Word.Length).TrimStart() is [';', ..])
+            type = ("Action", id);
+        var explicitMatches = InstructionReferencesAt(document.GameReferenceAnchors(token.Line)).Where(reference => reference.Id == id);
+        var matches = explicitMatches.DistinctBy(reference => reference.Kind).Take(2).ToArray();
+        if (matches.Length == 0)
+            matches = document.LinkedGameReferences(token.Line, references).Where(reference => reference.Id == id)
+                .DistinctBy(reference => reference.Kind).Take(2).ToArray();
+        if (matches.Length == 1) return matches[0];
+        return type is { } typed ? matches.FirstOrDefault(reference => reference.Kind == typed.Kind) ??
+            new(document.Lines[token.Line].Rvas.FirstOrDefault(), typed.Kind, typed.Id) : null;
+    }
+
+    private ExeTableReference? CppTableReference(CodeToken token)
+    {
+        if (CppTableLink(SemanticToken(token)) is { } table) return table;
+        if (CppGameReference(token) is { } reference && IsNavigableReference(reference.Kind))
+            return new(reference.Kind, reference.Id);
+        return null;
     }
 
     private void CppTableLinkClicked(object sender, MouseButtonEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Control || sender is not CppCodeEditor editor ||
-            TableReferenceAtPointer(editor) is not { } target) return;
+            TokenAt(editor, e.GetPosition(editor.TextArea.TextView)) is not { } token || CppTableReference(token) is not { } target) return;
         e.Handled = true;
         CloseInstructionTooltip();
         TableNavigateRequested?.Invoke(this, target);

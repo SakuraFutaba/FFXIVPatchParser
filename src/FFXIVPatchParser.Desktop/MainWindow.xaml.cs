@@ -31,7 +31,12 @@ public partial class MainWindow : Window
         InitializeWorkspace();
         SqPackView.NavigationStarting += RememberNavigation;
         SqPackView.GameDirectoryRequested += () => LocalGameFilesTab.IsChecked = true;
-        SqPackView.FunctionDirectoryRequested += () => LocalFunctionsTab.IsChecked = true;
+        PatchFunctions.OpenAddressRequested += async (path, address) =>
+        {
+            LocalGameFilesTab.IsChecked = true;
+            LocalFilesNav.IsChecked = true;
+            await SqPackView.ShowExecutableAddressAsync(path, address);
+        };
         SqPackView.UldDetailsRequested += () =>
         {
             UldPageTab.IsChecked = true;

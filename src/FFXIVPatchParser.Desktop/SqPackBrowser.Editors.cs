@@ -92,6 +92,8 @@ public partial class SqPackBrowser
         {
             PathTreeView.ClearSelection(GameFileResults);
             physicalFile = null;
+            showExecutableDiff = false;
+            LocalExecutableDiff.CancelWork();
             ClearGameFilePreview();
             GameFilePath.Text = "选择文件查看字节。";
             GameFileBytes.Clear(); GameFileOffset.Clear();

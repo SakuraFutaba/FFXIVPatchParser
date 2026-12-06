@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Reflection.PortableExecutable;
 using Iced.Intel;
 
@@ -7,24 +8,29 @@ namespace FFXIVPatchParser;
 public enum ClientInstructionTokenKind
 {
     Text, Keyword, Mnemonic, Register, Number, Address, Punctuation, OperandEncoding,
-    FunctionSymbol, VirtualTableSymbol, InstanceSymbol, StaticSymbol
+    FunctionSymbol, VirtualTableSymbol, InstanceSymbol, StaticSymbol, Type, Field, String
 }
 
 public readonly record struct ClientInstructionToken(string Text, ClientInstructionTokenKind Kind, uint? AddressRva = null);
 
 public sealed partial class ClientFunctionIndex
 {
+    public const ulong LargeIntegerHexThreshold = 0x10000000;
+    // 国服 7.59 有操作数的指令，助记符含前缀的 P95 为 5 个字符。
+    public const int DefaultInstructionOperandColumn = 5 + 1;
     [ThreadStatic] private static IntelFormatter? hexFormatter;
     [ThreadStatic] private static IntelFormatter? decimalFormatter;
+    [ThreadStatic] private static MasmFormatter? dosFormatter;
     private readonly HashSet<uint> relocatedPointers;
 
     public ClientInstructionToken[] FormatInstruction(ClientFunctionInstruction row, bool hexadecimal = false,
-        Func<uint, string?>? resolveName = null)
+        Func<uint, string?>? resolveName = null, int operandColumn = 0)
     {
         var instruction = row.Encoding;
         if (instruction.IsInvalid) return [new(row.Text, ClientInstructionTokenKind.Text)];
         var formatter = GetInstructionFormatter(hexadecimal);
-        var output = new InstructionTokenOutput(this, row, resolveName);
+        formatter.Options.FirstOperandCharIndex = operandColumn;
+        var output = new InstructionTokenOutput(this, row, resolveName, automaticRadix: !hexadecimal);
         formatter.Format(in instruction, output);
         return output.Tokens.ToArray();
     }
@@ -32,9 +38,30 @@ public sealed partial class ClientFunctionIndex
     public string FormatInstructionOperand(ClientFunctionInstruction row, int operand, bool hexadecimal)
     {
         var instruction = row.Encoding;
-        var output = new InstructionTokenOutput(this, row, null, useSymbols: false);
+        var output = new InstructionTokenOutput(this, row, null, useSymbols: false, automaticRadix: !hexadecimal);
         GetInstructionFormatter(hexadecimal).FormatOperand(in instruction, output, operand);
         return string.Concat(output.Tokens.Select(token => token.Text));
+    }
+
+    public ClientInstructionToken[] FormatDosInstruction(ClientFunctionInstruction row)
+    {
+        var formatter = dosFormatter ??= new MasmFormatter
+        {
+            Options =
+            {
+                UppercaseMnemonics = true,
+                UppercaseRegisters = true,
+                UppercaseHex = true,
+                LeadingZeros = true,
+                SmallHexNumbersInDecimal = false,
+                FirstOperandCharIndex = DefaultInstructionOperandColumn,
+                SpaceAfterOperandSeparator = true
+            }
+        };
+        var output = new InstructionTokenOutput(this, row, null, useSymbols: false, automaticRadix: false);
+        var instruction = row.Encoding;
+        formatter.Format(in instruction, output);
+        return output.Tokens.ToArray();
     }
 
     private static IntelFormatter GetInstructionFormatter(bool hexadecimal) =>
@@ -49,12 +76,13 @@ public sealed partial class ClientFunctionIndex
         formatter.Options.HexSuffix = "";
         formatter.Options.SmallHexNumbersInDecimal = false;
         formatter.Options.BranchLeadingZeros = false;
+        formatter.Options.TabSize = 0;
         formatter.Options.SpaceAfterOperandSeparator = true;
         return formatter;
     }
 
     private sealed class InstructionTokenOutput(ClientFunctionIndex index, ClientFunctionInstruction row,
-        Func<uint, string?>? resolveName, bool useSymbols = true) : FormatterOutput
+        Func<uint, string?>? resolveName, bool useSymbols = true, bool automaticRadix = true) : FormatterOutput
     {
         public List<ClientInstructionToken> Tokens { get; } = new(12);
 
@@ -83,6 +111,12 @@ public sealed partial class ClientFunctionIndex
             if (address == null && kind is not (FormatterTextKind.FunctionAddress or FormatterTextKind.LabelAddress or FormatterTextKind.SelectorValue) &&
                 !(opKind == OpKind.Memory && IsAbsoluteMemory(instruction)))
             {
+                if (automaticRadix)
+                {
+                    bool mask = opKind is >= OpKind.Immediate8 and <= OpKind.Immediate32to64 &&
+                        instruction.Mnemonic is Mnemonic.And or Mnemonic.Or or Mnemonic.Xor or Mnemonic.Test;
+                    text = FormatAutomaticInteger(text, mask);
+                }
                 Write(text, kind);
                 return;
             }
@@ -105,6 +139,16 @@ public sealed partial class ClientFunctionIndex
             }
             Tokens.Add(new(name ?? $"0x{value:X}", tokenKind, address));
         }
+    }
+
+    private static string FormatAutomaticInteger(string text, bool mask)
+    {
+        bool negative = text.StartsWith('-');
+        if (!ulong.TryParse(text.AsSpan(negative ? 1 : 0), NumberStyles.None, CultureInfo.InvariantCulture, out ulong magnitude))
+            return text;
+        string sign = negative ? "-" : "";
+        if (mask) return sign + "0b" + magnitude.ToString("B", CultureInfo.InvariantCulture);
+        return magnitude >= LargeIntegerHexThreshold ? $"{sign}0x{magnitude:X}" : text;
     }
 
     private static bool IsAbsoluteMemory(in Instruction instruction) =>
@@ -167,7 +211,7 @@ public sealed partial class ClientFunctionIndex
         return names[0];
     }
 
-    private HashSet<uint> ReadCodeRelocations(DirectoryEntry directory)
+    private HashSet<uint> ReadCodeRelocations(DirectoryEntry directory, bool executableOnly = true)
     {
         var pointers = new HashSet<uint>();
         if (directory.Size < 8 || !Map((uint)directory.RelativeVirtualAddress, false, out int offset, out int size) ||
@@ -180,7 +224,7 @@ public sealed partial class ClientFunctionIndex
             if (length < 8 || length > bytes.Length || (length & 1) != 0) break;
             var entries = bytes[8..length];
             bytes = bytes[length..];
-            if (!Map(page, true, out _, out _)) continue;
+            if (executableOnly && !Map(page, true, out _, out _)) continue;
             for (int i = 0; i < entries.Length; i += 2)
             {
                 ushort entry = BinaryPrimitives.ReadUInt16LittleEndian(entries[i..]);
@@ -201,7 +245,7 @@ public sealed partial class ClientFunctionIndex
             for (int i = 0; i < plain.Length; i++)
             {
                 string value = raw.Substring(i * 2, Math.Min(2, raw.Length - i * 2));
-                plain[i] = new(i == 0 ? value : " " + value, ClientInstructionTokenKind.Text);
+                plain[i] = new(ByteSeparator(i) + value, ClientInstructionTokenKind.Text);
             }
             return plain;
         }
@@ -242,8 +286,10 @@ public sealed partial class ClientFunctionIndex
             else if (i >= offsets.ImmediateOffset2 && i < offsets.ImmediateOffset2 + offsets.ImmediateSize2)
                 kind = ClientInstructionTokenKind.Number;
             string hex = row.Bytes.Substring(i * 2, 2);
-            tokens[i] = new(i == 0 ? hex : " " + hex, kind);
+            tokens[i] = new(ByteSeparator(i) + hex, kind);
         }
         return tokens;
+
+        static string ByteSeparator(int index) => index switch { 0 => "", 8 => "  ", _ => " " };
     }
 }

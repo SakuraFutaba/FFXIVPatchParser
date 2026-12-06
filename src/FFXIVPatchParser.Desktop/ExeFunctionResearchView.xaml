@@ -5,6 +5,18 @@
              FontFamily="{DynamicResource WorkbenchFont}" xml:lang="zh-Hans"
              IsVisibleChanged="ViewVisibilityChanged">
   <UserControl.Resources>
+    <SolidColorBrush x:Key="AssemblySelection" Color="#ADD6FF"/>
+    <SolidColorBrush x:Key="AssemblySelectionInactive" Color="#E5EBF1"/>
+    <SolidColorBrush x:Key="AssemblyDeclarationBackground" Color="#E8EFF8"/>
+    <SolidColorBrush x:Key="AssemblyDeclarationBorder" Color="#B9CBE1"/>
+    <Style x:Key="AssemblyTableCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+      <Setter Property="InputMethod.IsInputMethodEnabled" Value="False"/>
+      <Setter Property="Padding" Value="5,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style x:Key="FunctionHoverToolTip" TargetType="ToolTip" BasedOn="{StaticResource {x:Type ToolTip}}">
+      <Setter Property="Background" Value="{DynamicResource ShellRaised}"/>
+    </Style>
     <Style x:Key="InstructionCardToolTip" TargetType="ToolTip">
       <Setter Property="OverridesDefaultStyle" Value="True"/>
       <Setter Property="FontFamily" Value="{DynamicResource WorkbenchFont}"/>
@@ -40,22 +52,41 @@
     </Style>
     <Style x:Key="FunctionCodeCellText" TargetType="TextBlock" BasedOn="{StaticResource FunctionCellText}">
       <Setter Property="FontFamily" Value="{DynamicResource DisassemblyFont}"/>
-      <Setter Property="FontSize" Value="{DynamicResource DisassemblyFontSize}"/>
+      <Setter Property="FontSize" Value="{DynamicResource DisassemblyTableFontSize}"/>
       <Setter Property="FontWeight" Value="{DynamicResource DisassemblyFontWeight}"/>
       <Setter Property="local:FontPreferences.UseDisassemblyTypography" Value="True"/>
     </Style>
     <Style x:Key="AssemblyCellText" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{DynamicResource DisassemblyFont}"/>
-      <Setter Property="FontSize" Value="{DynamicResource DisassemblyFontSize}"/>
+      <Setter Property="FontSize" Value="{DynamicResource DisassemblyTableFontSize}"/>
       <Setter Property="FontWeight" Value="{DynamicResource DisassemblyFontWeight}"/>
       <Setter Property="local:FontPreferences.UseDisassemblyTypography" Value="True"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
+    <Style x:Key="AssemblyBytesText" TargetType="local:AssemblySyntaxText" BasedOn="{StaticResource AssemblyCellText}">
+      <Setter Property="Segments" Value="{Binding MachineTokens}"/>
+      <Setter Property="ToolTip" Value="字节"/>
+      <EventSetter Event="ToolTipOpening" Handler="AssemblyInstructionToolTipOpening"/>
+    </Style>
+    <Style x:Key="AssemblyInstructionText" TargetType="local:AssemblySyntaxText" BasedOn="{StaticResource AssemblyCellText}">
+      <Setter Property="ToolTip" Value="指令"/>
+      <Setter Property="ToolTipService.InitialShowDelay" Value="350"/>
+      <Setter Property="ToolTipService.ShowDuration" Value="15000"/>
+      <EventSetter Event="ToolTipOpening" Handler="AssemblyInstructionToolTipOpening"/>
+      <Setter Property="Comment" Value="{Binding Comment}"/>
+      <Setter Property="CommentPrefix" Value="{Binding CommentPrefix}"/>
+      <Setter Property="Segments" Value="{Binding HexInstruction}"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding AssemblyNumberFormatIndex, RelativeSource={RelativeSource AncestorType={x:Type local:ExeFunctionResearchView}}}" Value="1">
+          <Setter Property="Segments" Value="{Binding DecimalInstruction}"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
     <Style x:Key="AssemblyAddressCell" TargetType="TextBlock" BasedOn="{StaticResource AssemblyCellText}">
-      <Setter Property="Margin" Value="54,0,0,0"/>
+      <Setter Property="Margin" Value="{x:Static local:AssemblyBranchGutter.AddressMargin}"/>
     </Style>
     <Style x:Key="AssemblyAddressHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource WorkspaceTableHeader}">
-      <Setter Property="Padding" Value="59,0,5,0"/>
+      <Setter Property="Padding" Value="{x:Static local:AssemblyBranchGutter.AddressHeaderPadding}"/>
     </Style>
   </UserControl.Resources>
   <Grid x:Name="FunctionLayout">
@@ -84,6 +115,7 @@
           </TextBlock.Style>
         </TextBlock>
         <ListBox x:Name="FunctionList" Style="{StaticResource WorkspaceDirectoryList}"
+                 InputMethod.IsInputMethodEnabled="False" GotKeyboardFocus="FunctionListGotKeyboardFocus"
                  ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
                  VirtualizingPanel.VirtualizationMode="Recycling"
                  AutomationProperties.Name="函数列表" SelectionChanged="FunctionSelected"
@@ -111,118 +143,113 @@
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
-      <StackPanel>
-        <DockPanel x:Name="FunctionHeading" LastChildFill="True" Margin="0,0,0,4" Visibility="Collapsed">
-          <Button DockPanel.Dock="Right" x:Name="EntryBytesButton" Style="{StaticResource PreviewToolbarButton}"
-                  Content="入口字节" Click="OpenEntryBytes" Margin="8,0,0,0" VerticalAlignment="Top"/>
-          <StackPanel>
-            <TextBlock x:Name="FunctionTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-            <TextBlock TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}"><Run x:Name="FunctionCodeRange" FontFamily="{DynamicResource DisassemblyFont}"/><Run Text=" · 文件偏移 "/><Run x:Name="FunctionFileOffset" FontFamily="{DynamicResource DisassemblyFont}"/><Run x:Name="FunctionNameSource"/></TextBlock>
-          </StackPanel>
-        </DockPanel>
-        <WrapPanel x:Name="FunctionTabs" Margin="{StaticResource BrowserToolbarGap}" Visibility="Collapsed">
-          <RadioButton x:Name="AssemblyTab" Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="assembly"
-                       Content="汇编" IsChecked="True" Click="PageClicked" PreviewKeyDown="CodePageKeyDown"/>
-          <RadioButton x:Name="CppTab" Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="cpp"
-                       Content="C++" Click="PageClicked" PreviewKeyDown="CodePageKeyDown"
-                       ToolTip="C++ 伪代码（Tab 切换汇编）"/>
-          <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="calls" Content="调用" Click="PageClicked"/>
-          <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="evidence" Content="定位证据" Click="PageClicked"/>
-          <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="flow" Content="分支图" Click="PageClicked"/>
-          <RadioButton Style="{StaticResource WorkspacePageTab}" GroupName="ExeFunctionPage" Tag="compare" Content="构建对照" Click="PageClicked"/>
-        </WrapPanel>
+      <StackPanel Visibility="Collapsed">
+        <StackPanel x:Name="ExeActions" Orientation="Horizontal">
+          <Button x:Name="ImageBackButton" Style="{StaticResource PreviewToolbarButton}" Click="NavigateImageBack" ToolTip="上一个地址" AutomationProperties.Name="上一个地址">
+            <Path Width="13" Height="12" Stretch="Uniform" Data="M 5,0 L 0,5 L 5,10 M 0,5 H 11" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"/>
+          </Button>
+          <Button x:Name="ImageForwardButton" Style="{StaticResource PreviewToolbarButton}" Click="NavigateImageForward" ToolTip="下一个地址" AutomationProperties.Name="下一个地址">
+            <Path Width="13" Height="12" Stretch="Uniform" Data="M 6,0 L 11,5 L 6,10 M 11,5 H 0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"/>
+          </Button>
+          <Button x:Name="ImageSearchButton" Style="{StaticResource PreviewToolbarButton}" Click="OpenExeSearch" ToolTip="搜索 EXE" AutomationProperties.Name="搜索 EXE">
+            <Path Width="13" Height="13" Stretch="Uniform" Data="M 8.5,5 A 3.5,3.5 0 1 1 1.5,5 A 3.5,3.5 0 1 1 8.5,5 M 7.6,7.6 L 11.6,11.6" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3"/>
+          </Button>
+          <Button x:Name="ImageEvidenceButton" Style="{StaticResource PreviewToolbarButton}" Click="OpenImageEvidence" Content="定位证据"/>
+          <Button x:Name="ImageFlowButton" Style="{StaticResource PreviewToolbarButton}" Click="OpenImageFlow" Content="分支图"/>
+          <Button x:Name="ImageCompareButton" Style="{StaticResource PreviewToolbarButton}" Click="OpenImageCompare" Content="构建对照"/>
+        </StackPanel>
       </StackPanel>
       <Border Grid.Row="1" Style="{StaticResource RoundedPreviewFrame}">
         <Grid>
-          <DockPanel x:Name="AssemblyPage" PreviewKeyDown="CodePageKeyDown">
-            <WrapPanel DockPanel.Dock="Top" Margin="4,4,0,4">
-              <Button x:Name="BackButton" Style="{StaticResource PreviewToolbarButton}" Content="返回"
-                      IsEnabled="False" Click="BackFromJump"/>
-              <Button x:Name="AssemblyBytesButton" Style="{StaticResource PreviewToolbarButton}" Content="定位选中指令的字节"
-                      IsEnabled="False" Click="OpenInstructionBytes"/>
-              <Button x:Name="AssemblyTargetButton" Style="{StaticResource PreviewToolbarButton}" Content="跳转到目标"
-                      IsEnabled="False" Click="OpenInstructionTarget"/>
-              <Button x:Name="AssemblyTargetBytesButton" Style="{StaticResource PreviewToolbarButton}" Content="目标字节"
-                      IsEnabled="False" Click="OpenInstructionTargetBytes"/>
-              <Button Style="{StaticResource PreviewToolbarButton}" Content="查找字节…" Click="OpenByteLookup" ToolTip="Alt+B"/>
-              <Button Style="{StaticResource PreviewToolbarButton}" Content="按签名查找…" Click="OpenSignatureLookup" ToolTip="Alt+Shift+B"/>
-              <ComboBox x:Name="AssemblyNumberFormat" Style="{StaticResource PreviewToolbarComboBox}" Width="96"
-                        AutomationProperties.Name="指令数值进制"
-                        ToolTip="切换指令中的立即数和位移的进制"
-                        SelectedIndex="{Binding AssemblyNumberFormatIndex, RelativeSource={RelativeSource AncestorType={x:Type local:ExeFunctionResearchView}}, Mode=TwoWay}">
-                <ComboBoxItem Content="十六进制"/>
-                <ComboBoxItem Content="十进制"/>
-              </ComboBox>
-            </WrapPanel>
+          <DockPanel x:Name="AssemblyPage" Focusable="True" KeyboardNavigation.IsTabStop="False"
+                     InputMethod.IsInputMethodEnabled="False" PreviewKeyDown="CodePageKeyDown">
             <Grid ClipToBounds="True">
-              <TextBlock x:Name="AssemblyAddressMeasure" Text="0xFFFFFFFF" Style="{StaticResource AssemblyAddressCell}"
-                         Padding="5,0" HorizontalAlignment="Left" VerticalAlignment="Top"
-                         Visibility="Hidden" SizeChanged="AssemblyAddressMeasureChanged"/>
               <Canvas Height="0" IsHitTestVisible="False">
                 <TextBlock x:Name="AssemblyMachineCodeMeasure" Style="{StaticResource AssemblyCellText}"
                            Visibility="Hidden" LayoutUpdated="AssemblyMachineCodeLayoutUpdated"/>
               </Canvas>
               <DataGrid x:Name="AssemblyRows" Style="{StaticResource FunctionTable}"
+                        InputMethod.IsInputMethodEnabled="False"
                         IsVisibleChanged="AssemblyVisibilityChanged"
-                        AutomationProperties.Name="函数汇编" SelectionChanged="InstructionSelected"
+                        CellStyle="{StaticResource AssemblyTableCell}" GridLinesVisibility="None"
+                        AutomationProperties.Name="EXE 映像" SelectionChanged="InstructionSelected"
                         MouseDoubleClick="AssemblyDoubleClick" PreviewKeyDown="AssemblyKeyDown"
-                        FrozenColumnCount="1" CanUserReorderColumns="False"
+                        SelectionMode="Single" FrozenColumnCount="1" CanUserReorderColumns="False" ScrollViewer.CanContentScroll="True"
+                        VirtualizingPanel.ScrollUnit="Item" VirtualizingPanel.VirtualizationMode="Recycling"
+                        EnableRowVirtualization="True" EnableColumnVirtualization="False"
                         CopyingRowClipboardContent="CopyAssemblyRow" ContextMenuOpening="AssemblyContextMenuOpening">
                 <DataGrid.ContextMenu>
                   <ContextMenu>
-                    <MenuItem Header="查看引用…" InputGestureText="X / F12" Click="OpenSelectedReferences"/>
+                    <MenuItem x:Name="ImageAddressCopy" Header="复制地址" Visibility="Collapsed"/>
+                    <MenuItem Header="查看引用…" InputGestureText="X" Click="OpenSelectedReferences"/>
+                    <MenuItem Header="调用关系…" Click="OpenImageCalls"/>
                     <MenuItem Header="重命名符号…" InputGestureText="N" Click="RenameSelectedSymbol"/>
-                    <MenuItem Header="编辑注释…" InputGestureText=":" Click="EditAssemblyCommentClicked"/>
+                    <MenuItem Header="编辑注释…" InputGestureText="/" Click="EditAssemblyCommentClicked"/>
+                    <MenuItem Header="复制" Command="Copy" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" InputGestureText="Ctrl+C"/>
                     <MenuItem x:Name="AssemblyGameDataMenu" Header="打开 ULD 详情" Visibility="Collapsed"/>
                   </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.RowStyle>
                   <Style TargetType="DataGridRow">
-                    <Setter Property="ToolTip" Value="指令"/>
-                    <Setter Property="ToolTipService.InitialShowDelay" Value="350"/>
-                    <Setter Property="ToolTipService.ShowDuration" Value="15000"/>
-                    <EventSetter Event="ToolTipOpening" Handler="AssemblyInstructionToolTipOpening"/>
+                    <Setter Property="InputMethod.IsInputMethodEnabled" Value="False"/>
+                    <Setter Property="Background" Value="{DynamicResource WorkspaceSurface}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="DataGridRow">
+                          <Border x:Name="AssemblyRowBorder" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                            <DataGridCellsPresenter x:Name="PART_CellsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsFunctionDeclaration}" Value="True">
+                              <Setter TargetName="AssemblyRowBorder" Property="BorderBrush" Value="{StaticResource AssemblyDeclarationBorder}"/>
+                              <Setter TargetName="AssemblyRowBorder" Property="BorderThickness" Value="0,1,0,0"/>
+                            </DataTrigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                      <Trigger Property="AlternationIndex" Value="1">
+                        <Setter Property="Background" Value="{Binding AlternatingRowBackground, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                      </Trigger>
+                      <DataTrigger Binding="{Binding IsFunctionDeclaration}" Value="True">
+                        <Setter Property="Background" Value="{StaticResource AssemblyDeclarationBackground}"/>
+                      </DataTrigger>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="{StaticResource AssemblySelectionInactive}"/>
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsSelected" Value="True"/>
+                          <Condition Property="Selector.IsSelectionActive" Value="True"/>
+                        </MultiTrigger.Conditions>
+                        <Setter Property="Background" Value="{StaticResource AssemblySelection}"/>
+                      </MultiTrigger>
+                    </Style.Triggers>
                   </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                  <DataGridTextColumn x:Name="AssemblyRvaColumn" Header="RVA" Binding="{Binding Address}" Width="SizeToCells" MinWidth="130"
+                  <DataGridTextColumn x:Name="AssemblyRvaColumn" Header="地址" Binding="{Binding Address}" Width="SizeToCells"
+                                      MinWidth="{x:Static local:AssemblyBranchGutter.MinimumAddressWidth}"
                                       HeaderStyle="{StaticResource AssemblyAddressHeader}" ElementStyle="{StaticResource AssemblyAddressCell}"/>
-                  <DataGridTemplateColumn x:Name="AssemblyMachineCodeColumn" Header="机器码" ClipboardContentBinding="{Binding MachineCode}">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <local:AssemblySyntaxText Style="{StaticResource AssemblyCellText}" Segments="{Binding MachineTokens}"/>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-                  <DataGridTemplateColumn x:Name="AssemblyInstructionColumn" Header="指令" Width="*" MinWidth="132"
-                                          ClipboardContentBinding="{Binding Instruction.Text}">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <local:AssemblySyntaxText Comment="{Binding Comment}">
-                          <local:AssemblySyntaxText.Style>
-                            <Style TargetType="local:AssemblySyntaxText" BasedOn="{StaticResource AssemblyCellText}">
-                              <Setter Property="Segments" Value="{Binding HexInstruction}"/>
-                              <Style.Triggers>
-                                <DataTrigger Binding="{Binding AssemblyNumberFormatIndex, RelativeSource={RelativeSource AncestorType={x:Type local:ExeFunctionResearchView}}}" Value="1">
-                                  <Setter Property="Segments" Value="{Binding DecimalInstruction}"/>
-                                </DataTrigger>
-                              </Style.Triggers>
-                            </Style>
-                          </local:AssemblySyntaxText.Style>
-                        </local:AssemblySyntaxText>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
+                  <local:AssemblySyntaxColumn x:Name="AssemblyMachineCodeColumn" Header="字节" HeaderStyle="{StaticResource WorkspaceTableHeader}"
+                                              ElementStyle="{StaticResource AssemblyBytesText}" ClipboardContentBinding="{Binding MachineCode}"/>
+                  <local:AssemblySyntaxColumn x:Name="AssemblyInstructionColumn" Header="内容" Width="*" MinWidth="132"
+                                              HeaderStyle="{StaticResource WorkspaceTableHeader}" ElementStyle="{StaticResource AssemblyInstructionText}"
+                                              ClipboardContentBinding="{Binding Instruction.Text}"/>
                 </DataGrid.Columns>
               </DataGrid>
               <local:AssemblyBranchGutter x:Name="AssemblyBranches" IsHitTestVisible="False"/>
             </Grid>
           </DockPanel>
           <Grid x:Name="CppPage" Visibility="Collapsed" PreviewKeyDown="CodePageKeyDown">
-            <local:CppCodeEditor x:Name="CppEditor" IsVisibleChanged="CppVisibilityChanged"
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <TextBlock x:Name="CppDocumentation" Margin="8,5" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
+            <local:CppCodeEditor x:Name="CppEditor" Grid.Row="1" IsVisibleChanged="CppVisibilityChanged"
+                                 InputMethod.IsInputMethodEnabled="False" Loaded="CppShortcutSurfaceLoaded"
                                  AutomationProperties.Name="C++ 伪代码"/>
-            <TextBlock x:Name="CppStatus" Style="{StaticResource WorkspaceEmptyNotice}" Visibility="Collapsed"
+            <TextBlock x:Name="CppStatus" Grid.Row="1" Style="{StaticResource WorkspaceEmptyNotice}" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite"/>
           </Grid>
           <DockPanel x:Name="CallsPage" Visibility="Collapsed">
@@ -251,31 +278,6 @@
                           AutomationProperties.Name="函数分支流程图">
               <Canvas x:Name="FlowCanvas"/>
             </ScrollViewer>
-          </DockPanel>
-          <DockPanel x:Name="ComparePage" Visibility="Collapsed">
-            <WrapPanel DockPanel.Dock="Top" Margin="4,4,0,4">
-              <Button x:Name="ChooseComparisonButton" Style="{StaticResource PreviewToolbarButton}" Content="选择对照 EXE…"
-                      Click="ChooseComparison"/>
-              <Button x:Name="ClearComparisonButton" Style="{StaticResource PreviewToolbarButton}" Content="清除对照"
-                      Click="ClearComparison" IsEnabled="False"/>
-              <TextBox x:Name="ComparisonRva" Width="110" Style="{StaticResource PreviewToolbarTextBox}"
-                       Tag="对照 RVA" IsEnabled="False" KeyDown="ComparisonRvaKeyDown"
-                       AutomationProperties.Name="手工指定对照 RVA" ToolTip="手工指定十六进制 RVA。留空时使用两个构建中同名的已核函数。"/>
-              <Button x:Name="ApplyComparisonButton" Style="{StaticResource PreviewToolbarButton}" Content="应用 RVA"
-                      IsEnabled="False" Click="ApplyComparison"/>
-            </WrapPanel>
-            <TextBlock x:Name="CompareSummary" DockPanel.Dock="Top" Margin="8,0,8,5" Foreground="{StaticResource Muted}"
-                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            <DataGrid x:Name="CompareRows" Style="{StaticResource FunctionTable}"
-                      AutomationProperties.Name="按构建对照函数汇编">
-              <DataGrid.Columns>
-                <DataGridTextColumn Header="差异" Binding="{Binding Change}" Width="66"/>
-                <DataGridTextColumn Header="对照 RVA" Binding="{Binding OtherAddress}" Width="91" ElementStyle="{StaticResource FunctionCodeCellText}"/>
-                <DataGridTextColumn Header="对照指令" Binding="{Binding OtherText}" Width="*" MinWidth="180" ElementStyle="{StaticResource FunctionCodeCellText}"/>
-                <DataGridTextColumn Header="当前 RVA" Binding="{Binding CurrentAddress}" Width="91" ElementStyle="{StaticResource FunctionCodeCellText}"/>
-                <DataGridTextColumn Header="当前指令" Binding="{Binding CurrentText}" Width="*" MinWidth="180" ElementStyle="{StaticResource FunctionCodeCellText}"/>
-              </DataGrid.Columns>
-            </DataGrid>
           </DockPanel>
           <TextBlock x:Name="ReadStatus" Style="{StaticResource WorkspaceEmptyNotice}"/>
         </Grid>

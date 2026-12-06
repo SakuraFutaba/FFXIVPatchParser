@@ -38,6 +38,7 @@ flowchart LR
 | 角色肤色与发色从哪读，PAP 怎样查到技能和情感动作名称？ | [角色配色](models-animation.md#角色配色与装备基色) · [PAP 动作名称](models-animation.md#从-pap-路径查动作名称) |
 | 地图名称、区域 ID、3D 布局和二维贴图怎样对应？ | [地图目录与场景](territories.md) |
 | 模型怎样选择着色器，树叶和贴花的透明信息存在哪里？ | [Shader 资源、模型材质与预览](shaders.md) |
+| smsm-ff14 能帮助离线调用游戏 shader、还原光照和材质吗？ | [smsm-ff14 源码评估与验证计划](smsm-ff14.md) |
 | 怎样在国服 EXE 定位函数，核对 MapEffect、TMB、AVFX 或 ULD 的运行规则？ | [客户端执行逻辑与地址核对](client-runtime.md) |
 | 怎样重做一次验证，判断读到了正确的构建、行或资源？ | [复现实验与验证](verification.md) |
 

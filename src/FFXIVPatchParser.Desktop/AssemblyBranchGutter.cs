@@ -9,49 +9,87 @@ namespace FFXIVPatchParser.Desktop;
 
 public sealed class AssemblyBranchGutter : FrameworkElement
 {
-    public const double GutterWidth = 54;
-    private const int LaneCount = 7;
-    private const int TargetPortCount = 3;
-    private const double LaneSpacing = 5;
-    private const double HitRadius = 3;
-    private const double CrossingGap = 1.8;
+    public const int LaneCount = 10;
+    private const double LaneSpacing = 4;
+    private const double SparseLaneSpacing = 12;
+    public const double GutterWidth = 18 + (LaneCount - 1) * LaneSpacing;
+    public const double AddressInset = GutterWidth + 2;
+    public const double MinimumAddressWidth = AddressInset + 18;
+    public static Thickness AddressMargin { get; } = new(AddressInset, 0, 0, 0);
+    public static Thickness AddressHeaderPadding { get; } = new(AddressInset + 5, 0, 5, 0);
 
-    private readonly record struct Branch(int Source, int Target, int Lane, int Port)
-    {
-        public int First => Math.Min(Source, Target);
-        public int Last => Math.Max(Source, Target);
-    }
+    internal readonly record struct Edge(int Source, int Target, bool Conditional, bool Remote = false);
 
-    private readonly record struct Route(Branch Branch, Point Source, Point Target);
-    private readonly record struct HitLine(Branch Branch, Point From, Point To);
+    private sealed record Branch(int Target, Edge[] Edges, int First, int Last, int Lane);
+    private sealed record Route(Branch Branch, double X, double Top, double Bottom, double? SolidTop, double? SolidBottom);
+    private readonly record struct HitLine(int Target, Point From, Point To);
+    private readonly record struct Stroke(HitLine Line, bool Dashed);
+    private readonly record struct ArrowHead(int Target, Point Tip, bool? Up);
 
-    private readonly Brush normalBrush = CreateBrush(Color.FromRgb(126, 144, 167));
-    private readonly Brush selectedBrush = CreateBrush(Color.FromRgb(55, 108, 195));
-    private readonly Brush hoverBrush = CreateBrush(Color.FromRgb(22, 87, 190));
-    private readonly List<Branch>[] lanes = Enumerable.Range(0, LaneCount).Select(_ => new List<Branch>()).ToArray();
-    private readonly Dictionary<int, Branch> bySource = [];
-    private readonly Dictionary<int, int> targetPortCounts = [];
+    private static readonly Brush NormalBrush = CreateBrush(Color.FromRgb(126, 144, 167));
+    private static readonly Brush SelectedBrush = CreateBrush(Color.FromRgb(55, 108, 195));
+    private static readonly Brush HoverBrush = CreateBrush(Color.FromRgb(22, 87, 190));
     private readonly List<HitLine> hitLines = [];
+    private readonly List<Stroke> strokes = [];
+    private readonly List<ArrowHead> heads = [];
+    private readonly DrawingVisual branchDrawing = new();
+    private readonly DrawingVisual hoverDrawing = new();
+    private Geometry? sceneClip;
+    private DpiScale sceneDpi;
     private DataGrid? grid;
+    private Func<int, int, IReadOnlyList<Edge>>? imageEdges;
+    private (int First, int Last)? imageRange;
+    private (int First, int Last, int Selected)? arrangedRange;
+    private IReadOnlyList<Edge> viewportEdges = [];
+    private Branch[] branches = [];
+    private Edge[] markers = [];
     private Rect hitBounds = Rect.Empty;
     private Point? pointer;
-    private Branch? hovered;
+    private int? hoveredTarget;
+    private int? selectedTarget;
     private bool redrawQueued;
 
     public AssemblyBranchGutter()
     {
         IsHitTestVisible = false;
         Focusable = false;
+        AddVisualChild(branchDrawing);
+        AddVisualChild(hoverDrawing);
         Loaded += (_, _) => QueueRedraw();
         IsVisibleChanged += (_, _) =>
         {
             pointer = null;
-            hovered = null;
+            UpdateHover(null);
             QueueRedraw();
         };
     }
 
-    public bool IsPointerOverBranch => pointer is { } position && FindBranch(position) != null;
+    protected override int VisualChildrenCount => 2;
+
+    protected override Visual GetVisualChild(int index) => index switch
+    {
+        0 => branchDrawing,
+        1 => hoverDrawing,
+        _ => throw new ArgumentOutOfRangeException(nameof(index))
+    };
+
+    public bool IsPointerOverBranch => hoveredTarget.HasValue;
+
+    internal bool ContainsGutter(Point position) => hitBounds.Contains(position);
+
+    internal bool TrySelectArrow(Point position)
+    {
+        int? target = FindTarget(position);
+        SelectArrow(target);
+        return target.HasValue;
+    }
+
+    private void SelectArrow(int? target)
+    {
+        if (selectedTarget == target) return;
+        selectedTarget = target;
+        QueueRedraw();
+    }
 
     public void Attach(DataGrid grid)
     {
@@ -63,7 +101,6 @@ public sealed class AssemblyBranchGutter : FrameworkElement
             old.UnloadingRow -= RowsChanged;
             old.SelectionChanged -= SelectionChanged;
             old.SizeChanged -= GridResized;
-            old.ColumnDisplayIndexChanged -= ColumnMoved;
             old.PreviewMouseMove -= PointerMoved;
             old.MouseLeave -= PointerLeft;
         }
@@ -73,91 +110,132 @@ public sealed class AssemblyBranchGutter : FrameworkElement
         grid.UnloadingRow += RowsChanged;
         grid.SelectionChanged += SelectionChanged;
         grid.SizeChanged += GridResized;
-        grid.ColumnDisplayIndexChanged += ColumnMoved;
         grid.PreviewMouseMove += PointerMoved;
         grid.MouseLeave += PointerLeft;
         QueueRedraw();
     }
 
-    public void SetInstructions(IReadOnlyList<ClientFunctionInstruction>? instructions)
+    internal void SetImageSource(Func<int, int, IReadOnlyList<Edge>>? getEdges)
     {
-        bySource.Clear();
-        targetPortCounts.Clear();
-        foreach (var lane in lanes) lane.Clear();
-        hitLines.Clear();
-        hovered = null;
+        imageEdges = getEdges;
+        imageRange = null;
+        viewportEdges = [];
+        arrangedRange = null;
+        selectedTarget = null;
+        QueueRedraw();
+    }
+
+    public void SetInstructions(IReadOnlyList<ClientFunctionInstruction>? instructions, Func<uint, int>? rowIndex = null)
+    {
+        if (imageEdges != null) return;
+        var edges = new List<Edge>();
         if (instructions is { Count: > 0 })
         {
             var indexes = new Dictionary<uint, int>(instructions.Count);
-            for (int i = 0; i < instructions.Count; i++) indexes.Add(instructions[i].Rva, i);
-            var branches = new List<Branch>();
-            for (int source = 0; source < instructions.Count; source++)
+            for (int i = 0; i < instructions.Count; i++) indexes[instructions[i].Rva] = rowIndex?.Invoke(instructions[i].Rva) ?? i;
+            foreach (var instruction in instructions)
             {
-                var row = instructions[source];
-                if (row.Flow is not ("ConditionalBranch" or "UnconditionalBranch") ||
-                    row.TargetRva is not { } address || !indexes.TryGetValue(address, out var target)) continue;
-                branches.Add(new(source, target, -1, -1));
-            }
-
-            foreach (var branch in branches.OrderBy(edge => edge.First).ThenBy(edge => edge.Last))
-            {
-                int port = targetPortCounts.GetValueOrDefault(branch.Target);
-                int lane = port < TargetPortCount
-                    ? Array.FindIndex(lanes, list => list.Count == 0 || list[^1].Last < branch.First)
-                    : -1;
-                if (lane < 0)
-                {
-                    bySource.Add(branch.Source, branch);
-                    continue;
-                }
-
-                var placed = branch with { Lane = lane, Port = port };
-                lanes[lane].Add(placed);
-                targetPortCounts[branch.Target] = port + 1;
-                bySource.Add(branch.Source, placed);
+                int start = indexes[instruction.Rva];
+                if (instruction.Flow is not ("ConditionalBranch" or "UnconditionalBranch") ||
+                    instruction.TargetRva is not uint target || !indexes.TryGetValue(target, out int end) || end < 0 ||
+                    start < 0) continue;
+                edges.Add(new(start, end, instruction.Flow == "ConditionalBranch"));
             }
         }
+        viewportEdges = edges;
+        arrangedRange = null;
         QueueRedraw();
+    }
+
+    private void ArrangeBranches(int first, int last, int selected)
+    {
+        var lanes = Enumerable.Range(0, LaneCount).Select(_ => new List<Branch>()).ToArray();
+        var result = new List<Branch>();
+        var remote = viewportEdges.Where(edge => edge.Remote && IsVisible(edge.Source)).ToList();
+        var groups = viewportEdges.Where(edge => !edge.Remote).Distinct().GroupBy(edge => edge.Target)
+            .Select(group => new Branch(group.Key, group.OrderBy(edge => edge.Source).ToArray(),
+                Math.Min(group.Key, group.Min(edge => edge.Source)), Math.Max(group.Key, group.Max(edge => edge.Source)), -1))
+            .Where(branch => branch.First <= last && branch.Last >= first)
+            .OrderBy(Priority)
+            .ThenBy(branch => branch.Last - branch.First).ThenBy(branch => branch.Target);
+        foreach (var branch in groups)
+        {
+            int lane = Array.FindIndex(lanes, occupied => !occupied.Exists(other =>
+                other.Last >= branch.First && other.First <= branch.Last));
+            if (lane < 0)
+            {
+                remote.AddRange(branch.Edges.Where(edge => IsVisible(edge.Source)));
+                continue;
+            }
+            lanes[lane].Add(branch);
+            result.Add(branch with { Lane = lane });
+        }
+        branches = result.ToArray();
+        markers = remote.ToArray();
+
+        bool IsVisible(int row) => row >= first && row <= last;
+
+        int Priority(Branch branch)
+        {
+            if (IsVisible(selected) && (selected == branch.Target || branch.Edges.Any(edge => edge.Source == selected))) return 1;
+            bool targetVisible = IsVisible(branch.Target);
+            bool sourceVisible = branch.Edges.Any(edge => IsVisible(edge.Source));
+            return targetVisible && sourceVisible ? 2 : targetVisible || sourceVisible ? 3 : 4;
+        }
     }
 
     private void PointerMoved(object sender, MouseEventArgs e)
     {
         pointer = e.GetPosition(this);
-        if (FindBranch(pointer.Value) != hovered) QueueRedraw();
+        UpdateHover(FindTarget(pointer.Value));
     }
 
     private void PointerLeft(object sender, MouseEventArgs e)
     {
         pointer = null;
-        if (hovered != null) QueueRedraw();
+        UpdateHover(null);
     }
 
-    private Branch? FindBranch(Point position)
+    private void UpdateHover(int? target, bool repaint = false)
+    {
+        if (!repaint && target == hoveredTarget) return;
+        hoveredTarget = target;
+        using var drawing = hoverDrawing.RenderOpen();
+        if (target is not int address || sceneClip == null) return;
+        drawing.PushClip(sceneClip);
+        DrawStrokes(drawing, strokes.Where(stroke => stroke.Line.Target == address), _ => HoverBrush, sceneDpi, highlight: true);
+        foreach (var head in heads)
+            if (head.Target == address) DrawHead(drawing, head, HoverBrush);
+        drawing.Pop();
+    }
+
+    private int? FindTarget(Point position)
     {
         if (!hitBounds.Contains(position)) return null;
-        var bestDistance = HitRadius * HitRadius;
-        Branch? found = null;
+        double best = 9;
+        int? target = null;
         foreach (var line in hitLines)
         {
-            if (position.X < Math.Min(line.From.X, line.To.X) - HitRadius ||
-                position.X > Math.Max(line.From.X, line.To.X) + HitRadius ||
-                position.Y < Math.Min(line.From.Y, line.To.Y) - HitRadius ||
-                position.Y > Math.Max(line.From.Y, line.To.Y) + HitRadius) continue;
+            if (position.X < Math.Min(line.From.X, line.To.X) - 3 || position.X > Math.Max(line.From.X, line.To.X) + 3 ||
+                position.Y < Math.Min(line.From.Y, line.To.Y) - 3 || position.Y > Math.Max(line.From.Y, line.To.Y) + 3) continue;
             var span = line.To - line.From;
-            var progress = span.LengthSquared == 0 ? 0 : Math.Clamp(((position - line.From) * span) / span.LengthSquared, 0, 1);
-            var distance = (position - (line.From + span * progress)).LengthSquared;
-            if (distance > bestDistance || distance == bestDistance && line.Branch != hovered) continue;
-            bestDistance = distance;
-            found = line.Branch;
+            double progress = span.LengthSquared == 0 ? 0 : Math.Clamp((position - line.From) * span / span.LengthSquared, 0, 1);
+            double distance = (position - (line.From + span * progress)).LengthSquared;
+            if (distance > best || distance == best && line.Target != hoveredTarget) continue;
+            best = distance;
+            target = line.Target;
         }
-        return found;
+        return target;
     }
 
     private void GridScrolled(object sender, ScrollChangedEventArgs e) => QueueRedraw();
     private void RowsChanged(object? sender, DataGridRowEventArgs e) => QueueRedraw();
-    private void SelectionChanged(object sender, SelectionChangedEventArgs e) => QueueRedraw();
+    private void SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        SelectArrow(null);
+        QueueRedraw();
+    }
     private void GridResized(object sender, SizeChangedEventArgs e) => QueueRedraw();
-    private void ColumnMoved(object? sender, DataGridColumnEventArgs e) => QueueRedraw();
 
     private void QueueRedraw()
     {
@@ -166,164 +244,134 @@ public sealed class AssemblyBranchGutter : FrameworkElement
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             redrawQueued = false;
-            InvalidateVisual();
+            RenderBranches();
         });
     }
 
-    protected override void OnRender(DrawingContext drawing)
+    private void RenderBranches()
     {
-        base.OnRender(drawing);
-        hitLines.Clear();
+        // 更新保留绘图层，避免每滚动一行都重新安排表格和分支栏的布局。
+        using var drawing = branchDrawing.RenderOpen();
+        ClearScene();
         hitBounds = Rect.Empty;
-        if (grid is not { IsVisible: true, Columns.Count: > 0 } || bySource.Count == 0 ||
-            FindChild<ScrollContentPresenter>(grid) is not { ActualHeight: > 0 } viewport) return;
+        if (grid is not { IsVisible: true, Columns.Count: > 0 } table) return;
+        var scroller = table.Template?.FindName("DG_ScrollViewer", table) as ScrollViewer ?? FindChild<ScrollViewer>(table);
+        var viewport = scroller?.Template?.FindName("PART_ScrollContentPresenter", scroller) as ScrollContentPresenter
+            ?? (scroller == null ? null : FindChild<ScrollContentPresenter>(scroller));
+        if (viewport == null || viewport.ActualHeight <= 0) return;
         var clip = new Rect(viewport.TranslatePoint(default, this), viewport.RenderSize);
         var rows = new Dictionary<int, (double Top, double Height)>();
-        double? columnLeft = null;
         CollectRows(viewport);
-        if (columnLeft is not { } left || rows.Count == 0) return;
-        clip.Intersect(new Rect(left, clip.Top, Math.Min(grid.Columns[0].ActualWidth, GutterWidth), clip.Height));
-        if (clip.IsEmpty) return;
+        if (rows.Count == 0) return;
+        double left = clip.Left;
+        clip.Width = Math.Min(clip.Width, Math.Min(table.Columns[0].ActualWidth, GutterWidth));
+        if (clip.Width <= 0) return;
         hitBounds = clip;
-
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var origin = PresentationSource.FromVisual(this) != null ? PointToScreen(default) : default;
-        var normalPens = CreatePens(normalBrush, 1);
-        var selectedPens = CreatePens(selectedBrush, 1);
-        var hoverPens = CreatePens(hoverBrush, 2);
-        double step = Math.Round(LaneSpacing * dpi.DpiScaleX) / dpi.DpiScaleX;
         int first = rows.Keys.Min(), last = rows.Keys.Max();
-        var routes = new List<Route>();
-        foreach (var lane in lanes)
+        if (imageEdges is { } getEdges && imageRange != (first, last))
         {
-            int lo = 0, hi = lane.Count;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) / 2;
-                if (lane[mid].Last < first) lo = mid + 1;
-                else hi = mid;
-            }
-            for (int i = lo; i < lane.Count && lane[i].First <= last; i++)
-                routes.Add(CreateRoute(lane[i]));
+            imageRange = (first, last);
+            viewportEdges = getEdges(first, last);
+        }
+        int selected = table.SelectedIndex;
+        if (arrangedRange != (first, last, selected))
+        {
+            arrangedRange = (first, last, selected);
+            ArrangeBranches(first, last, selected);
         }
 
-        var stubs = new List<Branch>();
-        foreach (int row in rows.Keys)
-            if (bySource.TryGetValue(row, out var branch) && branch.Lane < 0)
-                stubs.Add(branch);
-
-        // 轨道满或目标行空间不足时，源行保留短标记。悬停或选中源行后沿预留通道显示完整连线。
-        Branch? selectedOverflow = bySource.TryGetValue(grid.SelectedIndex, out var selected) && selected.Lane < 0 ? selected : null;
-        var previousOverflow = hovered is { Lane: < 0 } previous ? previous : selectedOverflow;
-        AddOverflow(previousOverflow);
-        RecordHitLines();
-        hovered = pointer is { } position ? FindBranch(position) : null;
-        var activeOverflow = hovered is { Lane: < 0 } overflow ? overflow : selectedOverflow;
-        if (activeOverflow != previousOverflow)
-        {
-            if (routes.Count > 0 && routes[^1].Branch.Lane < 0) routes.RemoveAt(routes.Count - 1);
-            AddOverflow(activeOverflow);
-            RecordHitLines();
-        }
-
-        drawing.PushClip(new RectangleGeometry(clip));
-        foreach (var route in routes.Where(route => route.Branch != hovered)) DrawRoute(route, false);
-        if (hovered is { } hot && hot.First <= last && first <= hot.Last) DrawRoute(CreateRoute(hot), true);
-        foreach (var stub in stubs.Where(branch => branch != activeOverflow))
-            Stroke(new Point(Tip() - 5, SourceY(stub)), new Point(Tip(), SourceY(stub)), normalBrush, false);
-        drawing.Pop();
-
+        var dpi = sceneDpi = VisualTreeHelper.GetDpi(this);
+        var origin = PresentationSource.FromVisual(this) != null ? PointToScreen(default) : default;
         double PixelX(double x) => PixelCenter(x, origin.X, dpi.DpiScaleX);
         double PixelY(double y) => PixelCenter(y, origin.Y, dpi.DpiScaleY);
-        double Tip() => PixelX(left + GutterWidth - 4);
+        double tip = PixelX(left + clip.Width - 3);
         double Y(int row, double fraction) => rows.TryGetValue(row, out var bounds)
-            ? PixelY(bounds.Top + bounds.Height * fraction) : row < first ? clip.Top - 4 : clip.Bottom + 4;
-        double SourceY(Branch edge) => Y(edge.Source, targetPortCounts.ContainsKey(edge.Source) || edge.Source == edge.Target ? .16 : .5);
-        (Pen Vertical, Pen Horizontal) CreatePens(Brush brush, int pixels) =>
-            (new(brush, pixels / dpi.DpiScaleX), new(brush, pixels / dpi.DpiScaleY));
+            ? PixelY(bounds.Top + bounds.Height * fraction) : row < first ? clip.Top - 5 : clip.Bottom + 5;
 
-        void AddOverflow(Branch? branch)
+        var visible = branches.Where(branch => branch.First <= last && branch.Last >= first).ToArray();
+        int lastLane = visible.Length == 0 ? 0 : visible.Max(branch => branch.Lane);
+        double laneSpacing = lastLane == 0 ? 0 : Math.Min(SparseLaneSpacing, Math.Max(0, clip.Width - 18) / lastLane);
+        var targetRows = visible.Select(branch => branch.Target).ToHashSet();
+        double SourceY(int row) => Y(row, targetRows.Contains(row) ? .26 : .5);
+        double TargetY(int row) => Y(row, .56);
+        var routes = visible.Select(branch =>
         {
-            if (branch is { } edge && edge.First <= last && first <= edge.Last) routes.Add(CreateRoute(edge));
-        }
+            double x = PixelX(tip - 9 - branch.Lane * laneSpacing);
+            double target = TargetY(branch.Target);
+            double top = Math.Min(target, SourceY(branch.Edges[0].Source));
+            double bottom = Math.Max(target, SourceY(branch.Edges[^1].Source));
+            var jumps = branch.Edges.Where(edge => !edge.Conditional).ToArray();
+            return new Route(branch, x, top, bottom,
+                jumps.Length == 0 ? null : Math.Min(target, SourceY(jumps[0].Source)),
+                jumps.Length == 0 ? null : Math.Max(target, SourceY(jumps[^1].Source)));
+        }).ToArray();
+        var routesByX = routes.OrderBy(route => route.X).ToArray();
 
-        Route CreateRoute(Branch edge)
+        foreach (var route in routes)
         {
-            double x = PixelX(left + GutterWidth - 13) - (edge.Lane < 0 ? LaneCount : edge.Lane) * step;
-            int count = targetPortCounts.GetValueOrDefault(edge.Target);
-            double targetFraction = edge.Port < 0 ? .86
-                : (bySource.ContainsKey(edge.Target) ? .55 : .5) + (edge.Port - (count - 1) / 2d) * .18;
-            return new(edge, new(x, SourceY(edge)), new(x, Y(edge.Target, targetFraction)));
-        }
-
-        void RecordHitLines()
-        {
-            hitLines.Clear();
-            foreach (var route in routes)
+            int target = route.Branch.Target;
+            if (route.SolidTop is double solidTop && route.SolidBottom is double solidBottom)
             {
-                hitLines.Add(new(route.Branch, route.Source, route.Target));
-                if (rows.ContainsKey(route.Branch.Source))
-                    hitLines.AddRange(ArmSections(route.Branch, route.Source));
-                if (rows.ContainsKey(route.Branch.Target))
-                    hitLines.AddRange(ArmSections(route.Branch, route.Target));
+                Add(target, new(route.X, route.Top), new(route.X, solidTop), true);
+                Add(target, new(route.X, solidTop), new(route.X, solidBottom), false);
+                Add(target, new(route.X, solidBottom), new(route.X, route.Bottom), true);
             }
-            foreach (var stub in stubs)
-                hitLines.Add(new(stub, new(Tip() - 5, SourceY(stub)), new(Tip(), SourceY(stub))));
-        }
+            else Add(target, new(route.X, route.Top), new(route.X, route.Bottom), true);
 
-        IEnumerable<HitLine> ArmSections(Branch branch, Point start)
-        {
-            // 横线在穿越另一条轨道时留空，避免交叉点看成合流节点。
-            var crossings = routes.Where(other => other.Branch != branch && other.Source.X > start.X &&
-                    start.Y >= Math.Min(other.Source.Y, other.Target.Y) && start.Y <= Math.Max(other.Source.Y, other.Target.Y))
-                .Select(other => other.Source.X).Order();
-            double x = start.X;
-            foreach (double crossing in crossings)
+            foreach (var edge in route.Branch.Edges)
+                if (rows.ContainsKey(edge.Source)) Arm(route, SourceY(edge.Source), edge.Conditional);
+            if (rows.ContainsKey(target))
             {
-                double stop = crossing - CrossingGap;
-                if (stop > x) yield return new(branch, new(x, start.Y), new(stop, start.Y));
-                x = crossing + CrossingGap;
-            }
-            if (Tip() > x) yield return new(branch, new(x, start.Y), new(Tip(), start.Y));
-        }
-
-        void DrawRoute(Route route, bool active)
-        {
-            var brush = active ? hoverBrush
-                : route.Branch.Source == grid.SelectedIndex || route.Branch.Target == grid.SelectedIndex ? selectedBrush : normalBrush;
-            Stroke(route.Source, route.Target, brush, active);
-            if (rows.ContainsKey(route.Branch.Source)) DrawArm(route.Source, false);
-            if (rows.ContainsKey(route.Branch.Target)) DrawArm(route.Target, true);
-
-            void DrawArm(Point start, bool incoming)
-            {
-                double tip = Tip();
-                foreach (var line in ArmSections(route.Branch, start)) Stroke(line.From, line.To, brush, active);
-                if (!incoming) return;
-                double h = active ? 2.4 : 1.7;
-                var head = new StreamGeometry();
-                using (var path = head.Open())
-                {
-                    path.BeginFigure(new(tip - (active ? 5 : 4), start.Y - h), true, true);
-                    path.LineTo(new(tip, start.Y), true, false);
-                    path.LineTo(new(tip - (active ? 5 : 4), start.Y + h), true, false);
-                }
-                drawing.DrawGeometry(brush, null, head);
+                var y = TargetY(target);
+                Arm(route, y, route.SolidTop == null);
+                heads.Add(new(target, new(tip, y), null));
             }
         }
-
-        void Stroke(Point from, Point to, Brush brush, bool active)
+        foreach (var edge in markers)
         {
-            bool vertical = from.X == to.X;
-            double scale = vertical ? dpi.DpiScaleX : dpi.DpiScaleY;
-            if (active)
+            if (!rows.ContainsKey(edge.Source)) continue;
+            double y = SourceY(edge.Source);
+            double x = tip - 5;
+            bool up = edge.Target < edge.Source;
+            var end = new Point(x, y + (up ? -5 : 5));
+            Add(edge.Target, new(tip, y), new(x, y), edge.Conditional);
+            Add(edge.Target, new(x, y), end, edge.Conditional);
+            heads.Add(new(edge.Target, end, up));
+        }
+
+        var selectedTargets = routes.Where(route => route.Branch.Target == selected ||
+            route.Branch.Edges.Any(edge => edge.Source == selected)).Select(route => route.Branch.Target)
+            .Concat(markers.Where(edge => edge.Source == selected).Select(edge => edge.Target)).ToHashSet();
+        Brush ForTarget(int target) => target == selectedTarget || selectedTargets.Contains(target) ? SelectedBrush : NormalBrush;
+        sceneClip = new RectangleGeometry(clip);
+        sceneClip.Freeze();
+        drawing.PushClip(sceneClip);
+        DrawStrokes(drawing, strokes, ForTarget, dpi, highlight: false);
+        foreach (var head in heads) DrawHead(drawing, head, ForTarget(head.Target));
+        drawing.Pop();
+        UpdateHover(pointer is { } position ? FindTarget(position) : null, repaint: true);
+
+        void Add(int target, Point from, Point to, bool dashed)
+        {
+            if (from == to) return;
+            var line = new HitLine(target, from, to);
+            hitLines.Add(line);
+            strokes.Add(new(line, dashed));
+        }
+
+        void Arm(Route route, double y, bool dashed)
+        {
+            // 断开横线的交叉点，只有指向同一地址的线显示为合流。
+            double x = route.X;
+            foreach (var other in routesByX)
             {
-                var move = vertical ? new Vector(-.5 / scale, 0) : new Vector(0, -.5 / scale);
-                from += move;
-                to += move;
+                double crossing = other.X;
+                if (crossing <= x || y < other.Top || y > other.Bottom) continue;
+                double stop = crossing - 1.15;
+                if (stop > x) Add(route.Branch.Target, new(x, y), new(stop, y), dashed);
+                x = crossing + 1.15;
             }
-            var pens = active ? hoverPens : brush == selectedBrush ? selectedPens : normalPens;
-            drawing.DrawLine(vertical ? pens.Vertical : pens.Horizontal, from, to);
+            if (tip > x) Add(route.Branch.Target, new(x, y), new(tip, y), dashed);
         }
 
         void CollectRows(DependencyObject parent)
@@ -334,18 +382,58 @@ public sealed class AssemblyBranchGutter : FrameworkElement
                 if (child is not DataGridRow row) { CollectRows(child); continue; }
                 int index = row.GetIndex();
                 if (index < 0 || !row.IsVisible || row.ActualHeight <= 0) continue;
-                var top = row.TranslatePoint(default, this).Y;
-                if (top >= clip.Bottom || top + row.ActualHeight <= clip.Top) continue;
-                rows[index] = (top, row.ActualHeight);
-                if (!columnLeft.HasValue)
-                {
-                    DependencyObject? content = grid.Columns[0].GetCellContent(row);
-                    while (content != null && content != row && content is not DataGridCell)
-                        content = VisualTreeHelper.GetParent(content);
-                    if (content is DataGridCell cell) columnLeft = cell.TranslatePoint(default, this).X;
-                }
+                double top = row.TranslatePoint(default, this).Y;
+                if (top < clip.Bottom && top + row.ActualHeight > clip.Top) rows[index] = (top, row.ActualHeight);
             }
         }
+    }
+
+    private void ClearScene()
+    {
+        hitLines.Clear();
+        strokes.Clear();
+        heads.Clear();
+        sceneClip = null;
+        UpdateHover(null);
+    }
+
+    private static void DrawStrokes(DrawingContext drawing, IEnumerable<Stroke> lines, Func<int, Brush> brush,
+        DpiScale dpi, bool highlight)
+    {
+        var groups = lines.GroupBy(stroke => (Color: brush(stroke.Line.Target), stroke.Dashed,
+            Vertical: stroke.Line.From.X == stroke.Line.To.X));
+        foreach (var group in groups)
+        {
+            var geometry = new StreamGeometry();
+            using (var path = geometry.Open())
+                foreach (var stroke in group)
+                {
+                    path.BeginFigure(stroke.Line.From, false, false);
+                    path.LineTo(stroke.Line.To, true, false);
+                }
+            geometry.Freeze();
+            double scale = group.Key.Vertical ? dpi.DpiScaleX : dpi.DpiScaleY;
+            double pixels = highlight ? 2 : 1;
+            var pen = new Pen(group.Key.Color, pixels / scale);
+            if (group.Key.Dashed) pen.DashStyle = new DashStyle([3 / pixels, 2 / pixels], 0);
+            pen.Freeze();
+            drawing.DrawGeometry(null, pen, geometry);
+        }
+    }
+
+    private static void DrawHead(DrawingContext drawing, ArrowHead arrow, Brush brush)
+    {
+        var head = new StreamGeometry();
+        Vector side = arrow.Up == null ? new(0, 2) : new(2, 0);
+        Vector back = arrow.Up == null ? new(-4, 0) : new(0, arrow.Up.Value ? 4 : -4);
+        using (var path = head.Open())
+        {
+            path.BeginFigure(arrow.Tip + back + side, true, true);
+            path.LineTo(arrow.Tip, true, false);
+            path.LineTo(arrow.Tip + back - side, true, false);
+        }
+        head.Freeze();
+        drawing.DrawGeometry(brush, null, head);
     }
 
     private static T? FindChild<T>(DependencyObject root) where T : DependencyObject

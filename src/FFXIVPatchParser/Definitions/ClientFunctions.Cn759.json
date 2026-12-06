@@ -54,6 +54,70 @@
   ],
   "functions": [
     {
+      "name": "ActionManager.sub_8E7280",
+      "title": "ActionManager 辅助函数 0x8E7280",
+      "category": "技能",
+      "rva": 9335424,
+      "endRva": 9336617,
+      "evidence": "调用方在 0xBE3AC4 通过 LEA 将 ActionManager 单例地址 RVA 0x28B0EC0 放入 RCX，在 0xBE3AD7 直接调用此入口。",
+      "functionDocumentation": {
+        "summary": "已确认该调用的首参数为 ActionManager 单例，具体职责仍待核实。",
+        "parameters": [{ "name": "actionManager", "description": "客户端动作管理器实例。" }],
+        "returns": ""
+      },
+      "pseudocode": [],
+      "annotations": [],
+      "cppPseudocode": []
+    },
+    {
+      "name": "ActionManager.sub_8ECB20",
+      "title": "ActionManager 辅助函数 0x8ECB20",
+      "category": "技能",
+      "rva": 9358112,
+      "endRva": 9358229,
+      "evidence": "调用方在 0xBE5F53 通过 LEA 将 ActionManager 单例地址 RVA 0x28B0EC0 放入 RCX，在 0xBE5F6B 直接调用此入口。",
+      "functionDocumentation": {
+        "summary": "替换规则分支调用此入口，首参数是 ActionManager 单例。",
+        "parameters": [{ "name": "actionManager", "description": "客户端动作管理器实例。" }],
+        "returns": ""
+      },
+      "pseudocode": [],
+      "annotations": [],
+      "cppPseudocode": []
+    },
+    {
+      "name": "ActionManager.sub_8EE230",
+      "title": "ActionManager 辅助函数 0x8EE230",
+      "category": "技能",
+      "rva": 9364016,
+      "endRva": 9364036,
+      "evidence": "调用方在 0xB2B841 通过 LEA 将 ActionManager 单例地址 RVA 0x28B0EC0 放入 RCX，在 0xB2B848 直接调用此入口。",
+      "functionDocumentation": {
+        "summary": "已确认该调用的首参数为 ActionManager 单例，具体职责仍待核实。",
+        "parameters": [{ "name": "actionManager", "description": "客户端动作管理器实例。" }],
+        "returns": ""
+      },
+      "pseudocode": [],
+      "annotations": [],
+      "cppPseudocode": []
+    },
+    {
+      "name": "ActionManager.sub_8F1A20",
+      "title": "ActionManager 辅助函数 0x8F1A20",
+      "category": "技能",
+      "rva": 9378336,
+      "endRva": 9378413,
+      "evidence": "调用方在 0xBE58AB 通过 LEA 将 ActionManager 单例地址 RVA 0x28B0EC0 放入 RCX，在 0xBE58B2 直接调用此入口。",
+      "functionDocumentation": {
+        "summary": "已确认该调用的首参数为 ActionManager 单例，具体职责仍待核实。",
+        "parameters": [{ "name": "actionManager", "description": "客户端动作管理器实例。" }],
+        "returns": ""
+      },
+      "pseudocode": [],
+      "annotations": [],
+      "cppPseudocode": []
+    },
+    {
       "name": "PlayNodeTimelineLabel",
       "title": "播放节点时间轴标签",
       "category": "职业量谱",
@@ -1299,7 +1363,14 @@
         "uVar8": "resultCode"
       },
       "pseudocode": [],
-      "annotations": [],
+      "annotations": [
+        {
+          "rva": 9286951,
+          "kind": "Action",
+          "id": 7415,
+          "evidence": "与入口经 ReadAction 核实的技能编号直接比较。"
+        }
+      ],
       "cppPseudocode": [
         {
           "rva": 0,
@@ -1932,6 +2003,9 @@
         {
           "rva": 9286951,
           "text": "        if (((actionId == 0x1cf7) && (actionRowOrObject = sub_C21780(&DAT_142ad7ed0), actionRowOrObject != 0)) &&",
+          "gameIdRvas": [
+            9286951
+          ],
           "comment": "使用 RVA 0xC21780 的调用结果决定分支，该入口的业务含义仍待核实。"
         },
         {
@@ -2003,6 +2077,48 @@
       "endRva": 9290452,
       "annotations": [
         {
+          "rva": 9288016,
+          "kind": "Action",
+          "id": 29054,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9288028,
+          "kind": "Action",
+          "id": 29055,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9288037,
+          "kind": "Action",
+          "id": 29057,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9288118,
+          "kind": "ClassJob",
+          "id": 7,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9288131,
+          "kind": "ClassJob",
+          "id": 25,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9288136,
+          "kind": "Action",
+          "id": 152,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9288150,
+          "kind": "Status",
+          "id": 167,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
           "rva": 9288257,
           "kind": "Status",
           "id": 1238,
@@ -2051,6 +2167,18 @@
           "evidence": "0x8DBAD2 将 841 写入 EDX，0x8DBAD7 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9288439,
+          "kind": "Status",
+          "id": 841,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9288476,
+          "kind": "ClassJob",
+          "id": 27,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
           "rva": 9288617,
           "kind": "Status",
           "id": 4318,
@@ -2063,6 +2191,18 @@
           "evidence": "0x8DBBA9 将 4318 写入 EDX，0x8DBBB1 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9288659,
+          "kind": "ClassJob",
+          "id": 25,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9288680,
+          "kind": "Action",
+          "id": 7422,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
           "rva": 9288709,
           "kind": "Trait",
           "id": 461,
@@ -2073,6 +2213,12 @@
           "kind": "Trait",
           "id": 461,
           "evidence": "0x8DBC05 将 461 写入 EDX，0x8DBC0A 调用已确认的 Trait 查询函数。"
+        },
+        {
+          "rva": 9288728,
+          "kind": "Action",
+          "id": 16505,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
         },
         {
           "rva": 9288757,
@@ -2099,6 +2245,48 @@
           "evidence": "0x8DBC73 将 4324 写入 EDX，0x8DBC7B 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9288888,
+          "kind": "Action",
+          "id": 34664,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DBCBA。"
+        },
+        {
+          "rva": 9288888,
+          "kind": "Action",
+          "id": 34665,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DBCBA。"
+        },
+        {
+          "rva": 9288888,
+          "kind": "Action",
+          "id": 34666,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DBCBA。"
+        },
+        {
+          "rva": 9288888,
+          "kind": "Action",
+          "id": 34667,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DBCBA。"
+        },
+        {
+          "rva": 9288888,
+          "kind": "Action",
+          "id": 34668,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DBCBA。"
+        },
+        {
+          "rva": 9288888,
+          "kind": "Action",
+          "id": 34669,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DBCBA。"
+        },
+        {
+          "rva": 9288888,
+          "kind": "Action",
+          "id": 34688,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DBCFB。"
+        },
+        {
           "rva": 9288955,
           "kind": "Status",
           "id": 3679,
@@ -2109,6 +2297,24 @@
           "kind": "Status",
           "id": 3679,
           "evidence": "0x8DBCFB 将 3679 写入 EDX，0x8DBD03 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9288997,
+          "kind": "ClassJob",
+          "id": 19,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9289002,
+          "kind": "Action",
+          "id": 7384,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9289010,
+          "kind": "Action",
+          "id": 16458,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
         },
         {
           "rva": 9289018,
@@ -2123,6 +2329,18 @@
           "evidence": "0x8DBD3A 将 2673 写入 EDX，0x8DBD42 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9289067,
+          "kind": "Status",
+          "id": 1369,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9289076,
+          "kind": "Status",
+          "id": 1368,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
           "rva": 9289127,
           "kind": "Status",
           "id": 4260,
@@ -2133,6 +2351,12 @@
           "kind": "Status",
           "id": 4260,
           "evidence": "0x8DBDA7 将 4260 写入 EDX，0x8DBDAF 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9289164,
+          "kind": "Status",
+          "id": 4260,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
         },
         {
           "rva": 9289227,
@@ -2171,6 +2395,12 @@
           "evidence": "0x8DBE4E 将 2560 写入 EDX，0x8DBE56 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9289336,
+          "kind": "ClassJob",
+          "id": 31,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
           "rva": 9289348,
           "kind": "Status",
           "id": 853,
@@ -2183,6 +2413,18 @@
           "evidence": "0x8DBE84 将 853 写入 EDX，0x8DBE8C 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9289377,
+          "kind": "ClassJob",
+          "id": 25,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9289448,
+          "kind": "ClassJob",
+          "id": 34,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
           "rva": 9289474,
           "kind": "Trait",
           "id": 277,
@@ -2193,6 +2435,138 @@
           "kind": "Trait",
           "id": 277,
           "evidence": "0x8DBF02 将 277 写入 EDX，0x8DBF07 调用已确认的 Trait 查询函数。"
+        },
+        {
+          "rva": 9289533,
+          "kind": "ClassJob",
+          "id": 39,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9289605,
+          "kind": "Action",
+          "id": 24387,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9289670,
+          "kind": "ClassJob",
+          "id": 42,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9289688,
+          "kind": "Action",
+          "id": 39200,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289700,
+          "kind": "Action",
+          "id": 39201,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289709,
+          "kind": "Action",
+          "id": 39202,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289718,
+          "kind": "Action",
+          "id": 39203,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289727,
+          "kind": "Action",
+          "id": 39204,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289820,
+          "kind": "Action",
+          "id": 34689,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9289861,
+          "kind": "Action",
+          "id": 34664,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC0BF。"
+        },
+        {
+          "rva": 9289861,
+          "kind": "Action",
+          "id": 34665,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC0BF。"
+        },
+        {
+          "rva": 9289861,
+          "kind": "Action",
+          "id": 34666,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC0BF。"
+        },
+        {
+          "rva": 9289861,
+          "kind": "Action",
+          "id": 34667,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC0BF。"
+        },
+        {
+          "rva": 9289861,
+          "kind": "Action",
+          "id": 34668,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC0BF。"
+        },
+        {
+          "rva": 9289861,
+          "kind": "Action",
+          "id": 34669,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC0BF。"
+        },
+        {
+          "rva": 9289863,
+          "kind": "Action",
+          "id": 39201,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9289873,
+          "kind": "Action",
+          "id": 34690,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289881,
+          "kind": "Action",
+          "id": 34691,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289886,
+          "kind": "Action",
+          "id": 39200,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289897,
+          "kind": "Action",
+          "id": 39202,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289905,
+          "kind": "Action",
+          "id": 39203,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9289910,
+          "kind": "Action",
+          "id": 39204,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
         },
         {
           "rva": 9290329,
@@ -2460,7 +2834,10 @@
         },
         {
           "rva": 9288016,
-          "text": "    if (actionId == 0x717e) {"
+          "text": "    if (actionId == 0x717e) {",
+          "gameIdRvas": [
+            9288016
+          ]
         },
         {
           "rva": 9288169,
@@ -2472,7 +2849,10 @@
         },
         {
           "rva": 9288028,
-          "text": "    if (actionId == 0x717f) {"
+          "text": "    if (actionId == 0x717f) {",
+          "gameIdRvas": [
+            9288028
+          ]
         },
         {
           "rva": 9288169,
@@ -2485,7 +2865,10 @@
         {
           "rva": 9288037,
           "text": "    if (actionId == 0x7181) {",
-          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8DC0BF。"
+          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8DC0BF。",
+          "gameIdRvas": [
+            9288037
+          ]
         },
         {
           "rva": 9288169,
@@ -2533,12 +2916,20 @@
         {
           "rva": 9288118,
           "text": "    if (((jobOrLevel == 7) || (jobOrLevel = ReadCharacterClassJobId(characterData), jobOrLevel == 0x19)) &&",
-          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8DB9C8。"
+          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8DB9C8。",
+          "gameIdRvas": [
+            9288118,
+            9288131
+          ]
         },
         {
           "rva": 9288136,
           "text": "       ((actionId == 0x98 && (cVar3 = HasStatus(character,0xa5), cVar3 != '\\0')))) {",
-          "comment": "检查角色状态槽。"
+          "comment": "检查角色状态槽。",
+          "gameIdRvas": [
+            9288136,
+            9288150
+          ]
         },
         {
           "rva": 9288159,
@@ -2755,7 +3146,10 @@
         {
           "rva": 9288447,
           "text": "          modifier = sub_8A60A0(uVar11,0x349,0xE0000000);",
-          "comment": "进入 RVA 0x8A60A0 的辅助函数，其输入输出的业务含义待核实。"
+          "comment": "进入 RVA 0x8A60A0 的辅助函数，其输入输出的业务含义待核实。",
+          "gameIdRvas": [
+            9288439
+          ]
         },
         {
           "rva": 9288452,
@@ -2796,7 +3190,10 @@
         {
           "rva": 9288476,
           "text": "    if (((jobOrLevel == 0x1b) && (*(char *)(sourceRow + 0x22) == '\\x02')) &&",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBBCB。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBBCB。",
+          "gameIdRvas": [
+            9288476
+          ]
         },
         {
           "rva": 9288503,
@@ -2948,7 +3345,10 @@
         {
           "rva": 9288659,
           "text": "    if (((jobOrLevel == 0x19) && (*(char *)(sourceRow + 0x22) == '\\x02')) &&",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBC47。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBC47。",
+          "gameIdRvas": [
+            9288659
+          ]
         },
         {
           "rva": 9288671,
@@ -2958,7 +3358,10 @@
         {
           "rva": 9288680,
           "text": "      if (actionId == 0x1cfe) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBC18。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBC18。",
+          "gameIdRvas": [
+            9288680
+          ]
         },
         {
           "rva": 9288714,
@@ -2980,7 +3383,10 @@
         {
           "rva": 9288728,
           "text": "        if (actionId != 0x4079) goto LAB_1408dbc47;",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBC47。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBC47。",
+          "gameIdRvas": [
+            9288728
+          ]
         },
         {
           "rva": 9288762,
@@ -3088,27 +3494,45 @@
         },
         {
           "rva": 9288897,
-          "text": "        case 0x8768:"
+          "text": "        case 0x8768:",
+          "gameIdRvas": [
+            9288888
+          ]
         },
         {
           "rva": 9288897,
-          "text": "        case 0x8769:"
+          "text": "        case 0x8769:",
+          "gameIdRvas": [
+            9288888
+          ]
         },
         {
           "rva": 9288897,
-          "text": "        case 0x876a:"
+          "text": "        case 0x876a:",
+          "gameIdRvas": [
+            9288888
+          ]
         },
         {
           "rva": 9288897,
-          "text": "        case 0x876b:"
+          "text": "        case 0x876b:",
+          "gameIdRvas": [
+            9288888
+          ]
         },
         {
           "rva": 9288897,
-          "text": "        case 0x876c:"
+          "text": "        case 0x876c:",
+          "gameIdRvas": [
+            9288888
+          ]
         },
         {
           "rva": 9288897,
-          "text": "        case 0x876d:"
+          "text": "        case 0x876d:",
+          "gameIdRvas": [
+            9288888
+          ]
         },
         {
           "rva": 9288897,
@@ -3159,7 +3583,10 @@
         },
         {
           "rva": 9288963,
-          "text": "        case 0x8780:"
+          "text": "        case 0x8780:",
+          "gameIdRvas": [
+            9288888
+          ]
         },
         {
           "rva": 9288963,
@@ -3219,12 +3646,19 @@
         {
           "rva": 9288997,
           "text": "    if (jobOrLevel == 0x13) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBD93。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBD93。",
+          "gameIdRvas": [
+            9288997
+          ]
         },
         {
           "rva": 9289002,
           "text": "      if (((actionId == 0x1cd8) || (actionId == 0x404a)) &&",
-          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8DBD3A。"
+          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8DBD3A。",
+          "gameIdRvas": [
+            9289002,
+            9289010
+          ]
         },
         {
           "rva": 9289026,
@@ -3272,7 +3706,10 @@
         },
         {
           "rva": 9289067,
-          "text": "        uVar11 = 0x559;"
+          "text": "        uVar11 = 0x559;",
+          "gameIdRvas": [
+            9289067
+          ]
         },
         {
           "rva": 9289072,
@@ -3281,7 +3718,10 @@
         },
         {
           "rva": 9289076,
-          "text": "          uVar11 = 0x558;"
+          "text": "          uVar11 = 0x558;",
+          "gameIdRvas": [
+            9289076
+          ]
         },
         {
           "rva": 0,
@@ -3379,7 +3819,10 @@
         {
           "rva": 9289178,
           "text": "          modifier = sub_8A60A0(uVar11,0x10a4,0xE0000000);",
-          "comment": "进入 RVA 0x8A60A0 的辅助函数，其输入输出的业务含义待核实。"
+          "comment": "进入 RVA 0x8A60A0 的辅助函数，其输入输出的业务含义待核实。",
+          "gameIdRvas": [
+            9289164
+          ]
         },
         {
           "rva": 9289183,
@@ -3527,7 +3970,10 @@
         {
           "rva": 9289336,
           "text": "    if (((jobOrLevel == 0x1f) && (*(char *)(sourceRow + 0x22) == '\\x03')) &&",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBE99。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBE99。",
+          "gameIdRvas": [
+            9289336
+          ]
         },
         {
           "rva": 9289356,
@@ -3553,7 +3999,10 @@
         {
           "rva": 9289377,
           "text": "    if ((jobOrLevel == 0x19) && (*(char *)(sourceRow + 0x22) == '\\x02')) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBEE0。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBEE0。",
+          "gameIdRvas": [
+            9289377
+          ]
         },
         {
           "rva": 9289394,
@@ -3622,7 +4071,10 @@
         {
           "rva": 9289448,
           "text": "    if (((jobOrLevel == 0x22) &&",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBF35。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBF35。",
+          "gameIdRvas": [
+            9289448
+          ]
         },
         {
           "rva": 9289479,
@@ -3662,7 +4114,10 @@
         {
           "rva": 9289533,
           "text": "    if (jobOrLevel == 0x27) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBFBE。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBFBE。",
+          "gameIdRvas": [
+            9289533
+          ]
         },
         {
           "rva": 9289538,
@@ -3727,7 +4182,10 @@
         {
           "rva": 9289605,
           "text": "      if ((actionId == 0x5f43) && ((*(byte *)((longlong)character + 0x1d4) & 2) == 0)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBFB9。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DBFB9。",
+          "gameIdRvas": [
+            9289605
+          ]
         },
         {
           "rva": 9289623,
@@ -3778,7 +4236,10 @@
         {
           "rva": 9289670,
           "text": "    if (jobOrLevel == 0x2a) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC008。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC008。",
+          "gameIdRvas": [
+            9289670
+          ]
         },
         {
           "rva": 9289675,
@@ -3792,7 +4253,10 @@
         },
         {
           "rva": 9289688,
-          "text": "        if (actionId == 0x9920) {"
+          "text": "        if (actionId == 0x9920) {",
+          "gameIdRvas": [
+            9289688
+          ]
         },
         {
           "rva": 9288169,
@@ -3804,7 +4268,10 @@
         },
         {
           "rva": 9289700,
-          "text": "        if (actionId == 0x9921) {"
+          "text": "        if (actionId == 0x9921) {",
+          "gameIdRvas": [
+            9289700
+          ]
         },
         {
           "rva": 9288169,
@@ -3816,7 +4283,10 @@
         },
         {
           "rva": 9289709,
-          "text": "        if (actionId == 0x9922) {"
+          "text": "        if (actionId == 0x9922) {",
+          "gameIdRvas": [
+            9289709
+          ]
         },
         {
           "rva": 9288169,
@@ -3828,7 +4298,10 @@
         },
         {
           "rva": 9289718,
-          "text": "        if (actionId == 0x9923) {"
+          "text": "        if (actionId == 0x9923) {",
+          "gameIdRvas": [
+            9289718
+          ]
         },
         {
           "rva": 9288169,
@@ -3840,7 +4313,10 @@
         },
         {
           "rva": 9289727,
-          "text": "        bVar14 = actionId == 0x9924;"
+          "text": "        bVar14 = actionId == 0x9924;",
+          "gameIdRvas": [
+            9289727
+          ]
         },
         {
           "rva": 9289730,
@@ -3869,7 +4345,10 @@
         {
           "rva": 9289820,
           "text": "        if (actionId == 0x8781) {",
-          "comment": "机器码在有符号大于时转至 RVA 0x8DC087。"
+          "comment": "机器码在有符号大于时转至 RVA 0x8DC087。",
+          "gameIdRvas": [
+            9289820
+          ]
         },
         {
           "rva": 9288169,
@@ -3885,27 +4364,45 @@
         },
         {
           "rva": 9289919,
-          "text": "        case 0x8768:"
+          "text": "        case 0x8768:",
+          "gameIdRvas": [
+            9289861
+          ]
         },
         {
           "rva": 9289919,
-          "text": "        case 0x8769:"
+          "text": "        case 0x8769:",
+          "gameIdRvas": [
+            9289861
+          ]
         },
         {
           "rva": 9289919,
-          "text": "        case 0x876a:"
+          "text": "        case 0x876a:",
+          "gameIdRvas": [
+            9289861
+          ]
         },
         {
           "rva": 9289919,
-          "text": "        case 0x876b:"
+          "text": "        case 0x876b:",
+          "gameIdRvas": [
+            9289861
+          ]
         },
         {
           "rva": 9289919,
-          "text": "        case 0x876c:"
+          "text": "        case 0x876c:",
+          "gameIdRvas": [
+            9289861
+          ]
         },
         {
           "rva": 9289919,
-          "text": "        case 0x876d:"
+          "text": "        case 0x876d:",
+          "gameIdRvas": [
+            9289861
+          ]
         },
         {
           "rva": 9289919,
@@ -3930,7 +4427,10 @@
         {
           "rva": 9289863,
           "text": "          if (actionId == 0x9921) {",
-          "comment": "机器码在有符号大于时转至 RVA 0x8DC0A9。"
+          "comment": "机器码在有符号大于时转至 RVA 0x8DC0A9。",
+          "gameIdRvas": [
+            9289863
+          ]
         },
         {
           "rva": 9288169,
@@ -3942,7 +4442,10 @@
         },
         {
           "rva": 9289873,
-          "text": "          if (actionId == 0x8782) {"
+          "text": "          if (actionId == 0x8782) {",
+          "gameIdRvas": [
+            9289873
+          ]
         },
         {
           "rva": 9288169,
@@ -3954,7 +4457,10 @@
         },
         {
           "rva": 9289881,
-          "text": "          if (actionId == 0x8783) {"
+          "text": "          if (actionId == 0x8783) {",
+          "gameIdRvas": [
+            9289881
+          ]
         },
         {
           "rva": 9288169,
@@ -3966,7 +4472,10 @@
         },
         {
           "rva": 9289886,
-          "text": "          bVar14 = actionId == 0x9920;"
+          "text": "          bVar14 = actionId == 0x9920;",
+          "gameIdRvas": [
+            9289886
+          ]
         },
         {
           "rva": 9289730,
@@ -3978,7 +4487,10 @@
         },
         {
           "rva": 9289897,
-          "text": "        if (actionId == 0x9922) {"
+          "text": "        if (actionId == 0x9922) {",
+          "gameIdRvas": [
+            9289897
+          ]
         },
         {
           "rva": 9288169,
@@ -3990,7 +4502,10 @@
         },
         {
           "rva": 9289905,
-          "text": "        if (actionId == 0x9923) {"
+          "text": "        if (actionId == 0x9923) {",
+          "gameIdRvas": [
+            9289905
+          ]
         },
         {
           "rva": 9288169,
@@ -4003,7 +4518,10 @@
         {
           "rva": 9289910,
           "text": "        if (actionId == 0x9924) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC008。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC008。",
+          "gameIdRvas": [
+            9289910
+          ]
         },
         {
           "rva": 9288169,
@@ -4380,6 +4898,30 @@
       "endRva": 9292732,
       "annotations": [
         {
+          "rva": 9290685,
+          "kind": "Action",
+          "id": 184,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9290693,
+          "kind": "Action",
+          "id": 16801,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9290701,
+          "kind": "Action",
+          "id": 16802,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9290706,
+          "kind": "Action",
+          "id": 16803,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
           "rva": 9290723,
           "kind": "Trait",
           "id": 213,
@@ -4390,6 +4932,18 @@
           "kind": "Trait",
           "id": 213,
           "evidence": "0x8DC3E3 将 213 写入 EDX，0x8DC3EF 调用已确认的 Trait 查询函数。"
+        },
+        {
+          "rva": 9290765,
+          "kind": "ClassJob",
+          "id": 25,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9290770,
+          "kind": "Action",
+          "id": 158,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
         },
         {
           "rva": 9290794,
@@ -4404,6 +4958,18 @@
           "evidence": "0x8DC42A 将 463 写入 EDX，0x8DC436 调用已确认的 Trait 查询函数。"
         },
         {
+          "rva": 9290836,
+          "kind": "ClassJob",
+          "id": 35,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9290841,
+          "kind": "Action",
+          "id": 7519,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
           "rva": 9290865,
           "kind": "Trait",
           "id": 306,
@@ -4414,6 +4980,18 @@
           "kind": "Trait",
           "id": 306,
           "evidence": "0x8DC471 将 306 写入 EDX，0x8DC47D 调用已确认的 Trait 查询函数。"
+        },
+        {
+          "rva": 9290907,
+          "kind": "ClassJob",
+          "id": 33,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9290912,
+          "kind": "Action",
+          "id": 3606,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
         },
         {
           "rva": 9290936,
@@ -4428,6 +5006,48 @@
           "evidence": "0x8DC4B8 将 189 写入 EDX，0x8DC4C4 调用已确认的 Trait 查询函数。"
         },
         {
+          "rva": 9290978,
+          "kind": "ClassJob",
+          "id": 40,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9290983,
+          "kind": "Action",
+          "id": 24300,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9290991,
+          "kind": "Trait",
+          "id": 378,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9290998,
+          "kind": "Action",
+          "id": 24294,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291006,
+          "kind": "Trait",
+          "id": 636,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9291064,
+          "kind": "ClassJob",
+          "id": 31,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9291069,
+          "kind": "Action",
+          "id": 16889,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
           "rva": 9291093,
           "kind": "Trait",
           "id": 452,
@@ -4438,6 +5058,48 @@
           "kind": "Trait",
           "id": 452,
           "evidence": "0x8DC555 将 452 写入 EDX，0x8DC561 调用已确认的 Trait 查询函数。"
+        },
+        {
+          "rva": 9291135,
+          "kind": "ClassJob",
+          "id": 28,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9291140,
+          "kind": "Action",
+          "id": 3585,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291148,
+          "kind": "Trait",
+          "id": 494,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9291155,
+          "kind": "Action",
+          "id": 16542,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291163,
+          "kind": "Trait",
+          "id": 629,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9291221,
+          "kind": "ClassJob",
+          "id": 38,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9291226,
+          "kind": "Action",
+          "id": 16012,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
         },
         {
           "rva": 9291250,
@@ -4452,6 +5114,18 @@
           "evidence": "0x8DC5F2 将 456 写入 EDX，0x8DC5FE 调用已确认的 Trait 查询函数。"
         },
         {
+          "rva": 9291292,
+          "kind": "ClassJob",
+          "id": 23,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9291297,
+          "kind": "Action",
+          "id": 7405,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
           "rva": 9291321,
           "kind": "Trait",
           "id": 447,
@@ -4462,6 +5136,24 @@
           "kind": "Trait",
           "id": 447,
           "evidence": "0x8DC639 将 447 写入 EDX，0x8DC645 调用已确认的 Trait 查询函数。"
+        },
+        {
+          "rva": 9291363,
+          "kind": "ClassJob",
+          "id": 34,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9291368,
+          "kind": "Action",
+          "id": 7496,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291376,
+          "kind": "Action",
+          "id": 16481,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
         },
         {
           "rva": 9291400,
@@ -4476,16 +5168,346 @@
           "evidence": "0x8DC688 将 591 写入 EDX，0x8DC694 调用已确认的 Trait 查询函数。"
         },
         {
+          "rva": 9291442,
+          "kind": "ClassJob",
+          "id": 43,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9291447,
+          "kind": "Action",
+          "id": 44904,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291455,
+          "kind": "Trait",
+          "id": 757,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9291462,
+          "kind": "Action",
+          "id": 44905,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291470,
+          "kind": "Trait",
+          "id": 756,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9291477,
+          "kind": "Action",
+          "id": 7561,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291485,
+          "kind": "Trait",
+          "id": 644,
+          "evidence": "此常量作为已确认的状态或特性查询函数的表行号参数。"
+        },
+        {
+          "rva": 9291586,
+          "kind": "Action",
+          "id": 29054,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9291598,
+          "kind": "Action",
+          "id": 29055,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9291607,
+          "kind": "Action",
+          "id": 29057,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9291634,
+          "kind": "ClassJob",
+          "id": 31,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
           "rva": 9291658,
           "kind": "Status",
           "id": 853,
           "evidence": "同一基本块将常数写入 EDX 并直接传给 FFXIV.Client.Game.StatusManager.GetStatusIndex 的第 2 个参数。"
         },
         {
+          "rva": 9291727,
+          "kind": "ClassJob",
+          "id": 38,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17767,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC830。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17768,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC830。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17769,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC830。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17770,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC830。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17771,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17772,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17773,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17825,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17826,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17827,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17828,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291775,
+          "kind": "Action",
+          "id": 17829,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291777,
+          "kind": "Action",
+          "id": 36984,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 15997,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC854。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 15998,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC854。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 15999,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC830。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16000,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC830。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16001,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC830。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16002,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC830。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16003,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16004,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16191,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16192,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16193,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16194,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16195,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291822,
+          "kind": "Action",
+          "id": 16196,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC842。"
+        },
+        {
+          "rva": 9291875,
+          "kind": "ClassJob",
+          "id": 31,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9291880,
+          "kind": "Action",
+          "id": 7410,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291888,
+          "kind": "Action",
+          "id": 16497,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291896,
+          "kind": "Action",
+          "id": 36978,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9291928,
+          "kind": "ClassJob",
+          "id": 39,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
           "rva": 9291939,
           "kind": "Action",
           "id": 29543,
           "evidence": "LEA 对当前技能编号减去 29543，紧邻的无符号范围检查覆盖 2 个编号。"
+        },
+        {
+          "rva": 9291954,
+          "kind": "Action",
+          "id": 24380,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9291962,
+          "kind": "Action",
+          "id": 24381,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9291967,
+          "kind": "Action",
+          "id": 24395,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9291972,
+          "kind": "Action",
+          "id": 24396,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9291977,
+          "kind": "Action",
+          "id": 24397,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9292015,
+          "kind": "ClassJob",
+          "id": 40,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9292026,
+          "kind": "Action",
+          "id": 24290,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9292039,
+          "kind": "Action",
+          "id": 24318,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9292071,
+          "kind": "ClassJob",
+          "id": 33,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
+        },
+        {
+          "rva": 9292076,
+          "kind": "Action",
+          "id": 25874,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9292106,
+          "kind": "ClassJob",
+          "id": 42,
+          "evidence": "比较 ReadCharacterClassJobId 返回的 ClassJob 表行号。"
         },
         {
           "rva": 9292121,
@@ -4498,6 +5520,102 @@
           "kind": "Status",
           "id": 3689,
           "evidence": "0x8DC959 将 3689 写入 EDX，0x8DC961 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9292193,
+          "kind": "Action",
+          "id": 39200,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9292201,
+          "kind": "Action",
+          "id": 39201,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9292206,
+          "kind": "Action",
+          "id": 39202,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9292211,
+          "kind": "Action",
+          "id": 39203,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9292216,
+          "kind": "Action",
+          "id": 39204,
+          "evidence": "在 Action 数据行检查通过后对技能编号执行逐次减法和等值判断。标注记录还原后的技能编号。"
+        },
+        {
+          "rva": 9292237,
+          "kind": "Action",
+          "id": 39200,
+          "evidence": "在 Action 数据行检查通过后执行技能编号的等值判断。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34664,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34665,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34666,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34667,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34668,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34669,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34688,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DCA18。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34689,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34690,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
+        },
+        {
+          "rva": 9292281,
+          "kind": "Action",
+          "id": 34691,
+          "evidence": "以技能编号索引跳转表，此编号的表项转至 RVA 0x8DC9FB。"
         },
         {
           "rva": 9292312,
@@ -4694,11 +5812,19 @@
         },
         {
           "rva": 9290681,
-          "text": "     (((((traitRow = 0, actionId == 0xb8 || (actionId == 0x41a1)) || (actionId == 0x41a2)) ||"
+          "text": "     (((((traitRow = 0, actionId == 0xb8 || (actionId == 0x41a1)) || (actionId == 0x41a2)) ||",
+          "gameIdRvas": [
+            9290685,
+            9290693,
+            9290701
+          ]
         },
         {
           "rva": 9290706,
-          "text": "       (actionId == 0x41a3)) &&"
+          "text": "       (actionId == 0x41a3)) &&",
+          "gameIdRvas": [
+            9290706
+          ]
         },
         {
           "rva": 9290719,
@@ -4724,7 +5850,11 @@
         {
           "rva": 9290765,
           "text": "  if ((iVar9 == 0x19) && (actionId == 0x9e)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC44C。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC44C。",
+          "gameIdRvas": [
+            9290765,
+            9290770
+          ]
         },
         {
           "rva": 9290781,
@@ -4763,7 +5893,11 @@
         {
           "rva": 9290836,
           "text": "  if ((iVar9 == 0x23) && (actionId == 0x1d5f)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC493。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC493。",
+          "gameIdRvas": [
+            9290836,
+            9290841
+          ]
         },
         {
           "rva": 9290852,
@@ -4802,7 +5936,11 @@
         {
           "rva": 9290907,
           "text": "  if ((iVar9 == 0x21) && (actionId == 0xe16)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC4DA。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC4DA。",
+          "gameIdRvas": [
+            9290907,
+            9290912
+          ]
         },
         {
           "rva": 9290923,
@@ -4841,16 +5979,25 @@
         {
           "rva": 9290978,
           "text": "  if (iVar9 == 0x28) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC530。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC530。",
+          "gameIdRvas": [
+            9290978
+          ]
         },
         {
           "rva": 9290983,
           "text": "    if (actionId == 0x5eec) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC4F6。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC4F6。",
+          "gameIdRvas": [
+            9290983
+          ]
         },
         {
           "rva": 9290991,
-          "text": "      uVar8 = 0x17a;"
+          "text": "      uVar8 = 0x17a;",
+          "gameIdRvas": [
+            9290991
+          ]
         },
         {
           "rva": 0,
@@ -4863,11 +6010,17 @@
         {
           "rva": 9290998,
           "text": "      if (actionId != 0x5ee6) goto LAB_1408dc530;",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC530。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC530。",
+          "gameIdRvas": [
+            9290998
+          ]
         },
         {
           "rva": 9291006,
-          "text": "      uVar8 = 0x27c;"
+          "text": "      uVar8 = 0x27c;",
+          "gameIdRvas": [
+            9291006
+          ]
         },
         {
           "rva": 0,
@@ -4911,7 +6064,11 @@
         {
           "rva": 9291064,
           "text": "  if ((iVar9 == 0x1f) && (actionId == 0x41f9)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC577。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC577。",
+          "gameIdRvas": [
+            9291064,
+            9291069
+          ]
         },
         {
           "rva": 9291080,
@@ -4950,16 +6107,25 @@
         {
           "rva": 9291135,
           "text": "  if (iVar9 == 0x1c) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC5CD。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC5CD。",
+          "gameIdRvas": [
+            9291135
+          ]
         },
         {
           "rva": 9291140,
           "text": "    if (actionId == 0xe01) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC593。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC593。",
+          "gameIdRvas": [
+            9291140
+          ]
         },
         {
           "rva": 9291148,
-          "text": "      uVar8 = 0x1ee;"
+          "text": "      uVar8 = 0x1ee;",
+          "gameIdRvas": [
+            9291148
+          ]
         },
         {
           "rva": 0,
@@ -4972,11 +6138,17 @@
         {
           "rva": 9291155,
           "text": "      if (actionId != 0x409e) goto LAB_1408dc5cd;",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC5CD。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC5CD。",
+          "gameIdRvas": [
+            9291155
+          ]
         },
         {
           "rva": 9291163,
-          "text": "      uVar8 = 0x275;"
+          "text": "      uVar8 = 0x275;",
+          "gameIdRvas": [
+            9291163
+          ]
         },
         {
           "rva": 0,
@@ -5020,7 +6192,11 @@
         {
           "rva": 9291221,
           "text": "  if ((iVar9 == 0x26) && (actionId == 0x3e8c)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC614。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC614。",
+          "gameIdRvas": [
+            9291221,
+            9291226
+          ]
         },
         {
           "rva": 9291237,
@@ -5059,7 +6235,11 @@
         {
           "rva": 9291292,
           "text": "  if ((iVar9 == 0x17) && (actionId == 0x1ced)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC65B。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC65B。",
+          "gameIdRvas": [
+            9291292,
+            9291297
+          ]
         },
         {
           "rva": 9291308,
@@ -5098,7 +6278,12 @@
         {
           "rva": 9291363,
           "text": "  if ((iVar9 == 0x22) && ((actionId == 0x1d48 || (actionId == 0x4061)))) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC6AA。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC6AA。",
+          "gameIdRvas": [
+            9291363,
+            9291368,
+            9291376
+          ]
         },
         {
           "rva": 9291387,
@@ -5137,16 +6322,25 @@
         {
           "rva": 9291442,
           "text": "  if (iVar9 == 0x2b) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC6D5。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC6D5。",
+          "gameIdRvas": [
+            9291442
+          ]
         },
         {
           "rva": 9291447,
           "text": "    if (actionId == 0xaf68) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC6C6。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC6C6。",
+          "gameIdRvas": [
+            9291447
+          ]
         },
         {
           "rva": 9291455,
-          "text": "      uVar8 = 0x2f5;"
+          "text": "      uVar8 = 0x2f5;",
+          "gameIdRvas": [
+            9291455
+          ]
         },
         {
           "rva": 0,
@@ -5159,11 +6353,17 @@
         {
           "rva": 9291462,
           "text": "      if (actionId != 0xaf69) goto LAB_1408dc6d5;",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC6D5。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC6D5。",
+          "gameIdRvas": [
+            9291462
+          ]
         },
         {
           "rva": 9291470,
-          "text": "      uVar8 = 0x2f4;"
+          "text": "      uVar8 = 0x2f4;",
+          "gameIdRvas": [
+            9291470
+          ]
         },
         {
           "rva": 0,
@@ -5211,11 +6411,17 @@
         {
           "rva": 9291477,
           "text": "    if (actionId == 0x1d89) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC70F。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC70F。",
+          "gameIdRvas": [
+            9291477
+          ]
         },
         {
           "rva": 9291485,
-          "text": "      uVar8 = 0x284;"
+          "text": "      uVar8 = 0x284;",
+          "gameIdRvas": [
+            9291485
+          ]
         },
         {
           "rva": 9291490,
@@ -5259,12 +6465,19 @@
         {
           "rva": 9291574,
           "text": "      ((((*(char *)(sourceRow + 0x2f) == ':' || (actionId == 0x717e)) || (actionId == 0x717f)) ||",
-          "comment": "读取 sourceRow 起点后 47 字节处的 8 位字段。"
+          "comment": "读取 sourceRow 起点后 47 字节处的 8 位字段。",
+          "gameIdRvas": [
+            9291586,
+            9291598
+          ]
         },
         {
           "rva": 9291607,
           "text": "       (actionId == 0x7181)))) || (*(char *)(sourceRow + 0x23) == '\\x10')) goto LAB_1408dc9c1;",
-          "comment": "读取 sourceRow 起点后 35 字节处的 8 位字段。"
+          "comment": "读取 sourceRow 起点后 35 字节处的 8 位字段。",
+          "gameIdRvas": [
+            9291607
+          ]
         },
         {
           "rva": 9291629,
@@ -5273,7 +6486,10 @@
         {
           "rva": 9291634,
           "text": "  if ((workingValue == 0x1f) && (*(char *)(sourceRow + 0x22) == '\\x03')) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC7C0。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC7C0。",
+          "gameIdRvas": [
+            9291634
+          ]
         },
         {
           "rva": 9291645,
@@ -5314,7 +6530,10 @@
         {
           "rva": 9291727,
           "text": "  if (workingValue == 0x26) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC85B。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC85B。",
+          "gameIdRvas": [
+            9291727
+          ]
         },
         {
           "rva": 9291736,
@@ -5328,7 +6547,10 @@
         {
           "rva": 9291777,
           "text": "        if (actionId != 0x9078) {",
-          "comment": "机器码在有符号大于时转至 RVA 0x8DC85B。"
+          "comment": "机器码在有符号大于时转至 RVA 0x8DC85B。",
+          "gameIdRvas": [
+            9291777
+          ]
         },
         {
           "rva": 9291822,
@@ -5336,11 +6558,17 @@
         },
         {
           "rva": 9291860,
-          "text": "          case 0x3e7d:"
+          "text": "          case 0x3e7d:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291860,
-          "text": "          case 0x3e7e:"
+          "text": "          case 0x3e7e:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 0,
@@ -5348,19 +6576,31 @@
         },
         {
           "rva": 9291829,
-          "text": "          case 15999:"
+          "text": "          case 15999:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291829,
-          "text": "          case 16000:"
+          "text": "          case 16000:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291829,
-          "text": "          case 0x3e81:"
+          "text": "          case 0x3e81:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291829,
-          "text": "          case 0x3e82:"
+          "text": "          case 0x3e82:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 0,
@@ -5368,35 +6608,59 @@
         },
         {
           "rva": 9291847,
-          "text": "          case 0x3e83:"
+          "text": "          case 0x3e83:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291847,
-          "text": "          case 0x3e84:"
+          "text": "          case 0x3e84:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291847,
-          "text": "          case 0x3f3f:"
+          "text": "          case 0x3f3f:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291847,
-          "text": "          case 0x3f40:"
+          "text": "          case 0x3f40:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291847,
-          "text": "          case 0x3f41:"
+          "text": "          case 0x3f41:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291847,
-          "text": "          case 0x3f42:"
+          "text": "          case 0x3f42:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291847,
-          "text": "          case 0x3f43:"
+          "text": "          case 0x3f43:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 9291847,
-          "text": "          case 0x3f44:"
+          "text": "          case 0x3f44:",
+          "gameIdRvas": [
+            9291822
+          ]
         },
         {
           "rva": 0,
@@ -5441,19 +6705,31 @@
         },
         {
           "rva": 9291829,
-          "text": "      case 0x4567:"
+          "text": "      case 0x4567:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291829,
-          "text": "      case 0x4568:"
+          "text": "      case 0x4568:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291829,
-          "text": "      case 0x4569:"
+          "text": "      case 0x4569:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291829,
-          "text": "      case 0x456a:"
+          "text": "      case 0x456a:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 0,
@@ -5474,35 +6750,59 @@
         },
         {
           "rva": 9291847,
-          "text": "      case 0x456b:"
+          "text": "      case 0x456b:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291847,
-          "text": "      case 0x456c:"
+          "text": "      case 0x456c:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291847,
-          "text": "      case 0x456d:"
+          "text": "      case 0x456d:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291847,
-          "text": "      case 0x45a1:"
+          "text": "      case 0x45a1:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291847,
-          "text": "      case 0x45a2:"
+          "text": "      case 0x45a2:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291847,
-          "text": "      case 0x45a3:"
+          "text": "      case 0x45a3:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291847,
-          "text": "      case 0x45a4:"
+          "text": "      case 0x45a4:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 9291847,
-          "text": "      case 0x45a5:"
+          "text": "      case 0x45a5:",
+          "gameIdRvas": [
+            9291775
+          ]
         },
         {
           "rva": 0,
@@ -5540,7 +6840,13 @@
         {
           "rva": 9291875,
           "text": "  if ((workingValue == 0x1f) && (((actionId == 0x1cf2 || (actionId == 0x4071)) || (actionId == 0x9072)))) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC890。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC890。",
+          "gameIdRvas": [
+            9291875,
+            9291880,
+            9291888,
+            9291896
+          ]
         },
         {
           "rva": 9291909,
@@ -5562,7 +6868,10 @@
         {
           "rva": 9291928,
           "text": "  if (workingValue == 0x27) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC8E7。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC8E7。",
+          "gameIdRvas": [
+            9291928
+          ]
         },
         {
           "rva": 9291933,
@@ -5571,7 +6880,11 @@
         },
         {
           "rva": 9291954,
-          "text": "      if ((actionId == 0x5f3c) || (actionId == 0x5f3d)) {"
+          "text": "      if ((actionId == 0x5f3c) || (actionId == 0x5f3d)) {",
+          "gameIdRvas": [
+            9291954,
+            9291962
+          ]
         },
         {
           "rva": 9292000,
@@ -5584,7 +6897,12 @@
         },
         {
           "rva": 9291967,
-          "text": "      else if (((actionId == 0x5f4b) || (actionId == 0x5f4c)) || (actionId == 0x5f4d))"
+          "text": "      else if (((actionId == 0x5f4b) || (actionId == 0x5f4c)) || (actionId == 0x5f4d))",
+          "gameIdRvas": [
+            9291967,
+            9291972,
+            9291977
+          ]
         },
         {
           "rva": 9291982,
@@ -5630,12 +6948,18 @@
         {
           "rva": 9292015,
           "text": "  if ((workingValue == 0x28) && ((*(byte *)(sourceRow + 0x3d) & 4) == 0)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC91F。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC91F。",
+          "gameIdRvas": [
+            9292015
+          ]
         },
         {
           "rva": 9292026,
           "text": "    if (actionId == 0x5ee2) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC907。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC907。",
+          "gameIdRvas": [
+            9292026
+          ]
         },
         {
           "rva": 9292034,
@@ -5652,7 +6976,10 @@
         {
           "rva": 9292039,
           "text": "      if (actionId != 0x5efe) goto LAB_1408dc91f;",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC91F。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC91F。",
+          "gameIdRvas": [
+            9292039
+          ]
         },
         {
           "rva": 9292047,
@@ -5686,7 +7013,11 @@
         {
           "rva": 9292071,
           "text": "  if ((workingValue == 0x21) && (actionId == 0x6512)) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC942。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DC942。",
+          "gameIdRvas": [
+            9292071,
+            9292076
+          ]
         },
         {
           "rva": 9292087,
@@ -5708,7 +7039,10 @@
         {
           "rva": 9292106,
           "text": "  if (workingValue == 0x2a) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DCA51。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DCA51。",
+          "gameIdRvas": [
+            9292106
+          ]
         },
         {
           "rva": 9292115,
@@ -5766,7 +7100,10 @@
         },
         {
           "rva": 9292193,
-          "text": "      if (actionId == 0x9920) goto LAB_1408dc9c1;"
+          "text": "      if (actionId == 0x9920) goto LAB_1408dc9c1;",
+          "gameIdRvas": [
+            9292193
+          ]
         },
         {
           "rva": 0,
@@ -5779,7 +7116,10 @@
         {
           "rva": 9292237,
           "text": "      if (actionId != 0x9920) {",
-          "comment": "机器码在有符号大于时转至 RVA 0x8DCA3F。"
+          "comment": "机器码在有符号大于时转至 RVA 0x8DCA3F。",
+          "gameIdRvas": [
+            9292237
+          ]
         },
         {
           "rva": 9292281,
@@ -5787,39 +7127,66 @@
         },
         {
           "rva": 9292283,
-          "text": "        case 0x8768:"
+          "text": "        case 0x8768:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292283,
-          "text": "        case 0x8769:"
+          "text": "        case 0x8769:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292283,
-          "text": "        case 0x876a:"
+          "text": "        case 0x876a:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292283,
-          "text": "        case 0x876b:"
+          "text": "        case 0x876b:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292283,
-          "text": "        case 0x876c:"
+          "text": "        case 0x876c:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292283,
-          "text": "        case 0x876d:"
+          "text": "        case 0x876d:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292283,
-          "text": "        case 0x8781:"
+          "text": "        case 0x8781:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292283,
-          "text": "        case 0x8782:"
+          "text": "        case 0x8782:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292283,
-          "text": "        case 0x8783:"
+          "text": "        case 0x8783:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 0,
@@ -5835,7 +7202,10 @@
         },
         {
           "rva": 9292320,
-          "text": "        case 0x8780:"
+          "text": "        case 0x8780:",
+          "gameIdRvas": [
+            9292281
+          ]
         },
         {
           "rva": 9292320,
@@ -5886,7 +7256,13 @@
         },
         {
           "rva": 9292201,
-          "text": "    if ((((actionId == 0x9921) || (actionId == 0x9922)) || (actionId == 0x9923)) || (actionId == 0x9924)"
+          "text": "    if ((((actionId == 0x9921) || (actionId == 0x9922)) || (actionId == 0x9923)) || (actionId == 0x9924)",
+          "gameIdRvas": [
+            9292201,
+            9292206,
+            9292211,
+            9292216
+          ]
         },
         {
           "rva": 0,
@@ -6039,6 +7415,174 @@
           "kind": "Status",
           "id": 3905,
           "evidence": "同一基本块将常数写入 EDX 并直接传给 FFXIV.Client.Game.Character.Character.HasStatus 的第 2 个参数。"
+        },
+        {
+          "rva": 9293519,
+          "kind": "Action",
+          "id": 135,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x87。"
+        },
+        {
+          "rva": 9293527,
+          "kind": "Status",
+          "id": 155,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 lea edx,[rdi+0x14]。"
+        },
+        {
+          "rva": 9293532,
+          "kind": "Action",
+          "id": 152,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x98。"
+        },
+        {
+          "rva": 9293591,
+          "kind": "Action",
+          "id": 185,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub ecx,0xB9。"
+        },
+        {
+          "rva": 9293599,
+          "kind": "Action",
+          "id": 186,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub ecx,1。"
+        },
+        {
+          "rva": 9293604,
+          "kind": "Action",
+          "id": 3583,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub ecx,0xD45。"
+        },
+        {
+          "rva": 9293612,
+          "kind": "Action",
+          "id": 7434,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub ecx,0xF0B。"
+        },
+        {
+          "rva": 9293620,
+          "kind": "Action",
+          "id": 37013,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp ecx,0x738B。"
+        },
+        {
+          "rva": 9293540,
+          "kind": "Status",
+          "id": 165,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 lea edx,[rdi+0xD]。"
+        },
+        {
+          "rva": 9293692,
+          "kind": "Action",
+          "id": 16470,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x4056。"
+        },
+        {
+          "rva": 9293702,
+          "kind": "Action",
+          "id": 16466,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub edi,0x4052。"
+        },
+        {
+          "rva": 9293710,
+          "kind": "Action",
+          "id": 16467,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub edi,r14d。"
+        },
+        {
+          "rva": 9293715,
+          "kind": "Action",
+          "id": 16469,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,2。"
+        },
+        {
+          "rva": 9293722,
+          "kind": "Action",
+          "id": 17701,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x4525。"
+        },
+        {
+          "rva": 9293730,
+          "kind": "Action",
+          "id": 18908,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x49DC。"
+        },
+        {
+          "rva": 9293907,
+          "kind": "Trait",
+          "id": 207,
+          "evidence": "该值流入 CheckTraitRequirements 的特性编号参数。对应指令为 lea edx,[rdi+0x6B]。"
+        },
+        {
+          "rva": 9294282,
+          "kind": "Action",
+          "id": 162,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0xA2。"
+        },
+        {
+          "rva": 9294615,
+          "kind": "Status",
+          "id": 1177,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 mov edx,0x499。"
+        },
+        {
+          "rva": 9294645,
+          "kind": "Action",
+          "id": 29088,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x71A0。"
+        },
+        {
+          "rva": 9294653,
+          "kind": "Action",
+          "id": 17700,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x4524。"
+        },
+        {
+          "rva": 9294747,
+          "kind": "Status",
+          "id": 1972,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 mov edx,0x7B4。"
+        },
+        {
+          "rva": 9294890,
+          "kind": "Action",
+          "id": 3583,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0xDFF。"
+        },
+        {
+          "rva": 9294898,
+          "kind": "Action",
+          "id": 7434,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x1D0A。"
+        },
+        {
+          "rva": 9294906,
+          "kind": "Status",
+          "id": 1896,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 mov edx,0x768。"
+        },
+        {
+          "rva": 9294926,
+          "kind": "Status",
+          "id": 3875,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 mov edx,0xF23。"
+        },
+        {
+          "rva": 9294933,
+          "kind": "Status",
+          "id": 3864,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 mov edx,0xF18。"
+        },
+        {
+          "rva": 9294913,
+          "kind": "Status",
+          "id": 3671,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 mov edx,0xE57。"
+        },
+        {
+          "rva": 9294940,
+          "kind": "Status",
+          "id": 3690,
+          "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 mov edx,0xE6A。"
         }
       ],
       "cppPseudocode": [
@@ -6262,7 +7806,10 @@
         {
           "rva": 9293407,
           "text": "    if ((*(char *)(actionRow + 0x2b) == '\\f') && (cVar1 = Character::HasStatus(localCharacter,0x2f0), cVar1 == '\\0')) {",
-          "comment": "检查角色状态槽。"
+          "comment": "检查角色状态槽。",
+          "gameIdRvas": [
+            9293496
+          ]
         },
         {
           "rva": 9293557,
@@ -6301,11 +7848,18 @@
         },
         {
           "rva": 9293591,
-          "text": "          if (((((actionId == 0xb9) || (actionId == 0xba)) || (actionId == 0xdff)) ||"
+          "text": "          if (((((actionId == 0xb9) || (actionId == 0xba)) || (actionId == 0xdff)) ||",
+          "gameIdRvas": [
+            9293599,
+            9293604
+          ]
         },
         {
           "rva": 9293612,
-          "text": "              ((actionId == 0x1d0a || (actionId == 0x9095)))) &&"
+          "text": "              ((actionId == 0x1d0a || (actionId == 0x9095)))) &&",
+          "gameIdRvas": [
+            9293620
+          ]
         },
         {
           "rva": 9293636,
@@ -6368,7 +7922,10 @@
         {
           "rva": 9293645,
           "text": "    if ((*(short *)(actionRow + 0x18) == 4) && (cVar1 = Character::HasStatus(localCharacter,0xa4), cVar1 == '\\x01')) {",
-          "comment": "检查角色状态槽。"
+          "comment": "检查角色状态槽。",
+          "gameIdRvas": [
+            9293652
+          ]
         },
         {
           "rva": 9293557,
@@ -6395,7 +7952,11 @@
         {
           "rva": 9293692,
           "text": "        if ((((actionId != 0x4056) && (actionId != 0x4052)) && (actionId != 0x4053)) &&",
-          "comment": "机器码在有符号大于时转至 RVA 0x8DCF9A。"
+          "comment": "机器码在有符号大于时转至 RVA 0x8DCF9A。",
+          "gameIdRvas": [
+            9293702,
+            9293710
+          ]
         },
         {
           "rva": 9293715,
@@ -6407,7 +7968,10 @@
         },
         {
           "rva": 9293722,
-          "text": "      else if ((actionId != 0x4525) && (actionId != 0x49dc)) goto code_r0x0001408dcfc9;"
+          "text": "      else if ((actionId != 0x4525) && (actionId != 0x49dc)) goto code_r0x0001408dcfc9;",
+          "gameIdRvas": [
+            9293730
+          ]
         },
         {
           "rva": 9293745,
@@ -6588,7 +8152,10 @@
         {
           "rva": 9293898,
           "text": "          cVar1 = CheckTraitRequirements(PlayerState::Instance,0xcf,alStack_38,0,0);",
-          "comment": "核对特性的职业、等级和解锁条件。"
+          "comment": "核对特性的职业、等级和解锁条件。",
+          "gameIdRvas": [
+            9293907
+          ]
         },
         {
           "rva": 9293922,
@@ -6745,7 +8312,10 @@
         {
           "rva": 9294272,
           "text": "    if ((((actionType == 1) && (actionId == 0xa2)) && (JobGaugeManager::Instance != 0)) &&",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DD487。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DD487。",
+          "gameIdRvas": [
+            9294282
+          ]
         },
         {
           "rva": 9294317,
@@ -6936,7 +8506,10 @@
         {
           "rva": 9294645,
           "text": "      if ((actionId == 0x71a0) || (actionId == 0x4524)) {",
-          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8DD349。"
+          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8DD349。",
+          "gameIdRvas": [
+            9294653
+          ]
         },
         {
           "rva": 9294665,
@@ -7097,7 +8670,11 @@
         {
           "rva": 9294884,
           "text": "    if ((actionType != 1) || ((actionId != 0xdff && (actionId != 0x1d0a)))) goto LAB_1408dd487;",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DD487。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8DD487。",
+          "gameIdRvas": [
+            9294890,
+            9294898
+          ]
         },
         {
           "rva": 9294906,
@@ -11569,6 +13146,30 @@
           "kind": "Action",
           "id": 20061,
           "evidence": "比较 GetSpellIdForAction 的返回值或已进入 Action 分支的技能参数。"
+        },
+        {
+          "rva": 9307429,
+          "kind": "Action",
+          "id": 2261,
+          "evidence": "动作类型 1 分支，以 2259 为基址，经上界与 0x15 位图选中三个技能。"
+        },
+        {
+          "rva": 9307429,
+          "kind": "Action",
+          "id": 2263,
+          "evidence": "动作类型 1 分支，以 2259 为基址，经上界与 0x15 位图选中三个技能。"
+        },
+        {
+          "rva": 9307450,
+          "kind": "Action",
+          "id": 18806,
+          "evidence": "减去基址后无符号比较 2，选中三个连续技能。"
+        },
+        {
+          "rva": 9307450,
+          "kind": "Action",
+          "id": 18807,
+          "evidence": "减去基址后无符号比较 2，选中三个连续技能。"
         }
       ],
       "entrySignature": "48 89 5C 24 08 44 89 44 24 18 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 F1",
@@ -11657,6 +13258,12 @@
           "evidence": "0x8E3182 将 2693 写入 EDX，0x8E318A 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9318807,
+          "kind": "Status",
+          "id": 3017,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
           "rva": 9318817,
           "kind": "Status",
           "id": 2694,
@@ -11669,10 +13276,88 @@
           "evidence": "0x8E31A1 将 2694 写入 EDX，0x8E31A9 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9318838,
+          "kind": "Status",
+          "id": 3018,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
           "rva": 9319332,
           "kind": "Status",
           "id": 3691,
           "evidence": "同一基本块将常数写入 EDX 并直接传给 HasReplacementStatus 的第 2 个参数。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34650,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E3503。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34651,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E35D7。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34652,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E35F6。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34653,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E3615。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34654,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E36E9。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34655,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E3708。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34656,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E356D。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34657,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E35D7。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34658,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E35F6。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34659,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E367F。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34660,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E36E9。"
+        },
+        {
+          "rva": 9319681,
+          "kind": "Action",
+          "id": 34661,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E3708。"
         },
         {
           "rva": 9319683,
@@ -11759,6 +13444,12 @@
           "evidence": "0x8E35D7 将 3674 写入 EDX，0x8E35DF 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9319916,
+          "kind": "Status",
+          "id": 3675,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
           "rva": 9319926,
           "kind": "Status",
           "id": 3674,
@@ -11769,6 +13460,12 @@
           "kind": "Status",
           "id": 3674,
           "evidence": "0x8E35F6 将 3674 写入 EDX，0x8E35FE 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9319947,
+          "kind": "Status",
+          "id": 3676,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
         },
         {
           "rva": 9319957,
@@ -11855,6 +13552,12 @@
           "evidence": "0x8E36E9 将 3674 写入 EDX，0x8E36F1 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9320190,
+          "kind": "Status",
+          "id": 3675,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
           "rva": 9320200,
           "kind": "Status",
           "id": 3674,
@@ -11865,6 +13568,48 @@
           "kind": "Status",
           "id": 3674,
           "evidence": "0x8E3708 将 3674 写入 EDX，0x8E3710 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9320221,
+          "kind": "Status",
+          "id": 3676,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
+          "rva": 9320259,
+          "kind": "Action",
+          "id": 39191,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E3745。"
+        },
+        {
+          "rva": 9320259,
+          "kind": "Action",
+          "id": 39192,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E3756。"
+        },
+        {
+          "rva": 9320259,
+          "kind": "Action",
+          "id": 39193,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E3775。"
+        },
+        {
+          "rva": 9320259,
+          "kind": "Action",
+          "id": 39194,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E3794。"
+        },
+        {
+          "rva": 9320259,
+          "kind": "Action",
+          "id": 39195,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E37DD。"
+        },
+        {
+          "rva": 9320259,
+          "kind": "Action",
+          "id": 39196,
+          "evidence": "统一按 Action 类型读取动作行后，以技能编号索引跳转表。此编号转至 RVA 0x8E37FC。"
         },
         {
           "rva": 9320261,
@@ -11891,6 +13636,12 @@
           "evidence": "0x8E3756 将 4102 写入 EDX，0x8E375E 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9320299,
+          "kind": "Status",
+          "id": 4100,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
           "rva": 9320309,
           "kind": "Status",
           "id": 4102,
@@ -11901,6 +13652,12 @@
           "kind": "Status",
           "id": 4102,
           "evidence": "0x8E3775 将 4102 写入 EDX，0x8E377D 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9320330,
+          "kind": "Status",
+          "id": 4101,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
         },
         {
           "rva": 9320340,
@@ -11951,6 +13708,12 @@
           "evidence": "0x8E37DD 将 4102 写入 EDX，0x8E37E5 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9320434,
+          "kind": "Status",
+          "id": 4100,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
           "rva": 9320444,
           "kind": "Status",
           "id": 4102,
@@ -11963,6 +13726,18 @@
           "evidence": "0x8E37FC 将 4102 写入 EDX，0x8E3804 调用已确认的 Status 查询函数。"
         },
         {
+          "rva": 9320465,
+          "kind": "Status",
+          "id": 4101,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
+          "rva": 9320520,
+          "kind": "Status",
+          "id": 3870,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
+        },
+        {
           "rva": 9320588,
           "kind": "Status",
           "id": 3861,
@@ -11973,6 +13748,12 @@
           "kind": "Status",
           "id": 3861,
           "evidence": "0x8E388C 将 3861 写入 EDX，0x8E3894 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9320609,
+          "kind": "Status",
+          "id": 128,
+          "evidence": "写入 EDX 后转到共用的 HasStatus 调用，作为 Status 表行号。"
         }
       ],
       "pseudocode": [
@@ -14863,7 +16644,10 @@
         },
         {
           "rva": 9318807,
-          "text": "    resourceOrStatusId = 0xbc9;"
+          "text": "    resourceOrStatusId = 0xbc9;",
+          "gameIdRvas": [
+            9318807
+          ]
         },
         {
           "rva": 0,
@@ -14889,7 +16673,10 @@
         },
         {
           "rva": 9318838,
-          "text": "    resourceOrStatusId = 0xbca;"
+          "text": "    resourceOrStatusId = 0xbca;",
+          "gameIdRvas": [
+            9318838
+          ]
         },
         {
           "rva": 0,
@@ -15419,7 +17206,10 @@
         },
         {
           "rva": 9320269,
-          "text": "      case 0x9917:"
+          "text": "      case 0x9917:",
+          "gameIdRvas": [
+            9320259
+          ]
         },
         {
           "rva": 9320269,
@@ -15440,7 +17230,10 @@
         },
         {
           "rva": 9320286,
-          "text": "      case 0x9918:"
+          "text": "      case 0x9918:",
+          "gameIdRvas": [
+            9320259
+          ]
         },
         {
           "rva": 9320286,
@@ -15466,7 +17259,10 @@
         },
         {
           "rva": 9320299,
-          "text": "        resourceOrStatusId = 0x1004;"
+          "text": "        resourceOrStatusId = 0x1004;",
+          "gameIdRvas": [
+            9320299
+          ]
         },
         {
           "rva": 0,
@@ -15474,7 +17270,10 @@
         },
         {
           "rva": 9320317,
-          "text": "      case 0x9919:"
+          "text": "      case 0x9919:",
+          "gameIdRvas": [
+            9320259
+          ]
         },
         {
           "rva": 9320317,
@@ -15500,7 +17299,10 @@
         },
         {
           "rva": 9320330,
-          "text": "        resourceOrStatusId = 0x1005;"
+          "text": "        resourceOrStatusId = 0x1005;",
+          "gameIdRvas": [
+            9320330
+          ]
         },
         {
           "rva": 0,
@@ -15508,7 +17310,10 @@
         },
         {
           "rva": 9320348,
-          "text": "      case 0x991a:"
+          "text": "      case 0x991a:",
+          "gameIdRvas": [
+            9320259
+          ]
         },
         {
           "rva": 9320348,
@@ -15576,7 +17381,10 @@
         },
         {
           "rva": 9320421,
-          "text": "      case 0x991b:"
+          "text": "      case 0x991b:",
+          "gameIdRvas": [
+            9320259
+          ]
         },
         {
           "rva": 9320421,
@@ -15602,7 +17410,10 @@
         },
         {
           "rva": 9320434,
-          "text": "        resourceOrStatusId = 0x1004;"
+          "text": "        resourceOrStatusId = 0x1004;",
+          "gameIdRvas": [
+            9320434
+          ]
         },
         {
           "rva": 0,
@@ -15610,7 +17421,10 @@
         },
         {
           "rva": 9320452,
-          "text": "      case 0x991c:"
+          "text": "      case 0x991c:",
+          "gameIdRvas": [
+            9320259
+          ]
         },
         {
           "rva": 9320452,
@@ -15636,7 +17450,10 @@
         },
         {
           "rva": 9320465,
-          "text": "        resourceOrStatusId = 0x1005;"
+          "text": "        resourceOrStatusId = 0x1005;",
+          "gameIdRvas": [
+            9320465
+          ]
         },
         {
           "rva": 0,
@@ -15668,7 +17485,10 @@
         },
         {
           "rva": 9319691,
-          "text": "    case 0x875a:"
+          "text": "    case 0x875a:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9319691,
@@ -15738,11 +17558,17 @@
         },
         {
           "rva": 9319903,
-          "text": "    case 0x875b:"
+          "text": "    case 0x875b:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9319903,
-          "text": "    case 0x8761:"
+          "text": "    case 0x8761:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9319903,
@@ -15768,7 +17594,10 @@
         },
         {
           "rva": 9319916,
-          "text": "      resourceOrStatusId = 0xe5b;"
+          "text": "      resourceOrStatusId = 0xe5b;",
+          "gameIdRvas": [
+            9319916
+          ]
         },
         {
           "rva": 0,
@@ -15776,11 +17605,17 @@
         },
         {
           "rva": 9319934,
-          "text": "    case 0x875c:"
+          "text": "    case 0x875c:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9319934,
-          "text": "    case 0x8762:"
+          "text": "    case 0x8762:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9319934,
@@ -15806,7 +17641,10 @@
         },
         {
           "rva": 9319947,
-          "text": "      resourceOrStatusId = 0xe5c;"
+          "text": "      resourceOrStatusId = 0xe5c;",
+          "gameIdRvas": [
+            9319947
+          ]
         },
         {
           "rva": 0,
@@ -15814,7 +17652,10 @@
         },
         {
           "rva": 9319965,
-          "text": "    case 0x875d:"
+          "text": "    case 0x875d:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9319965,
@@ -15884,11 +17725,17 @@
         },
         {
           "rva": 9320177,
-          "text": "    case 0x875e:"
+          "text": "    case 0x875e:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9320177,
-          "text": "    case 0x8764:"
+          "text": "    case 0x8764:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9320177,
@@ -15914,7 +17761,10 @@
         },
         {
           "rva": 9320190,
-          "text": "      resourceOrStatusId = 0xe5b;"
+          "text": "      resourceOrStatusId = 0xe5b;",
+          "gameIdRvas": [
+            9320190
+          ]
         },
         {
           "rva": 0,
@@ -15922,11 +17772,17 @@
         },
         {
           "rva": 9320208,
-          "text": "    case 0x875f:"
+          "text": "    case 0x875f:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9320208,
-          "text": "    case 0x8765:"
+          "text": "    case 0x8765:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9320208,
@@ -15952,7 +17808,10 @@
         },
         {
           "rva": 9320221,
-          "text": "      resourceOrStatusId = 0xe5c;"
+          "text": "      resourceOrStatusId = 0xe5c;",
+          "gameIdRvas": [
+            9320221
+          ]
         },
         {
           "rva": 0,
@@ -15960,7 +17819,10 @@
         },
         {
           "rva": 9319797,
-          "text": "    case 0x8760:"
+          "text": "    case 0x8760:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9319797,
@@ -16030,7 +17892,10 @@
         },
         {
           "rva": 9320071,
-          "text": "    case 0x8763:"
+          "text": "    case 0x8763:",
+          "gameIdRvas": [
+            9319681
+          ]
         },
         {
           "rva": 9320071,
@@ -16151,7 +18016,10 @@
         },
         {
           "rva": 9320520,
-          "text": "    resourceOrStatusId = 0xf1e;"
+          "text": "    resourceOrStatusId = 0xf1e;",
+          "gameIdRvas": [
+            9320520
+          ]
         },
         {
           "rva": 0,
@@ -16223,7 +18091,10 @@
         },
         {
           "rva": 9320609,
-          "text": "    resourceOrStatusId = 0x80;"
+          "text": "    resourceOrStatusId = 0x80;",
+          "gameIdRvas": [
+            9320609
+          ]
         },
         {
           "rva": 0,
@@ -19151,7 +21022,182 @@
       "rva": 9337008,
       "endRva": 9344820,
       "evidence": "FFXIVClientStructs ActionManager.cs 第 113 行签名 E8 ?? ?? ?? ?? 4C 8B 6C 24 ?? 85 C0 74 ，对应当前构建的 .pdata。复唱和咏唱开关分别在对应分支使用，第七参数在部分失败路径中写入原因。",
-      "annotations": [],
+      "annotations": [
+        {
+          "rva": 9337219,
+          "kind": "Action",
+          "id": 4,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,4。"
+        },
+        {
+          "rva": 9338611,
+          "kind": "Action",
+          "id": 29056,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x7180。"
+        },
+        {
+          "rva": 9338685,
+          "kind": "Action",
+          "id": 1,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,1。"
+        },
+        {
+          "rva": 9338827,
+          "kind": "Action",
+          "id": 4582,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x11E6。"
+        },
+        {
+          "rva": 9338836,
+          "kind": "Action",
+          "id": 2470,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x9A6。"
+        },
+        {
+          "rva": 9338910,
+          "kind": "Action",
+          "id": 2471,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x9A7。"
+        },
+        {
+          "rva": 9338942,
+          "kind": "Action",
+          "id": 2472,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x9A8。"
+        },
+        {
+          "rva": 9339821,
+          "kind": "Action",
+          "id": 5,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,5。"
+        },
+        {
+          "rva": 9339926,
+          "kind": "Action",
+          "id": 6,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,6。"
+        },
+        {
+          "rva": 9339932,
+          "kind": "Action",
+          "id": 23907,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x5D63。"
+        },
+        {
+          "rva": 9339941,
+          "kind": "Action",
+          "id": 29573,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x7385。"
+        },
+        {
+          "rva": 9339950,
+          "kind": "Action",
+          "id": 42149,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0xA4A5。"
+        },
+        {
+          "rva": 9339959,
+          "kind": "Action",
+          "id": 41343,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0xA17F。"
+        },
+        {
+          "rva": 9340062,
+          "kind": "Action",
+          "id": 10061,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x274D。"
+        },
+        {
+          "rva": 9340167,
+          "kind": "Action",
+          "id": 25798,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x64C6。"
+        },
+        {
+          "rva": 9340176,
+          "kind": "Action",
+          "id": 17215,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 lea eax,[r12-0x433F]。"
+        },
+        {
+          "rva": 9340189,
+          "kind": "Action",
+          "id": 44881,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 lea eax,[r12-0xAF51]。"
+        },
+        {
+          "rva": 9340257,
+          "kind": "Action",
+          "id": 5,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub ecx,5。"
+        },
+        {
+          "rva": 9340262,
+          "kind": "Action",
+          "id": 6,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub ecx,1。"
+        },
+        {
+          "rva": 9340267,
+          "kind": "Action",
+          "id": 29573,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 sub ecx,0x737F。"
+        },
+        {
+          "rva": 9340275,
+          "kind": "Action",
+          "id": 42149,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp ecx,0x3120。"
+        },
+        {
+          "rva": 9340881,
+          "kind": "Action",
+          "id": 2360,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x938。"
+        },
+        {
+          "rva": 9341125,
+          "kind": "Action",
+          "id": 23416,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp edi,0x5B78。"
+        },
+        {
+          "rva": 9341120,
+          "kind": "Action",
+          "id": 23269,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 mov eax,0x5AE5。"
+        },
+        {
+          "rva": 9343241,
+          "kind": "Action",
+          "id": 5097,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 cmp r12d,0x13E9。"
+        },
+        {
+          "rva": 9337786,
+          "kind": "Action",
+          "id": 43357,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 mov edi,0xA95D。"
+        },
+        {
+          "rva": 9337826,
+          "kind": "Action",
+          "id": 5,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 mov edi,5。"
+        },
+        {
+          "rva": 9337872,
+          "kind": "Action",
+          "id": 10061,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 mov edi,0x274D。"
+        },
+        {
+          "rva": 9337891,
+          "kind": "Action",
+          "id": 41343,
+          "evidence": "按技能分支的数据流还原 Action 编号。对应指令为 mov edi,0xA17F。"
+        }
+      ],
       "pseudocode": [
         {
           "rva": 9337008,
@@ -20232,7 +22278,10 @@
         {
           "rva": 9338827,
           "text": "        if (((uVar8 == 0x11e6) || (uVar8 == 0x9a6)) && (_DAT_142ad35f0 != 0)) {",
-          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E7FDD。"
+          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E7FDD。",
+          "gameIdRvas": [
+            9338836
+          ]
         },
         {
           "rva": 9338855,
@@ -20994,11 +23043,18 @@
         {
           "rva": 9339926,
           "text": "          if (((uVar8 == 6) || (uVar8 == 0x5d63)) ||",
-          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E8440。"
+          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E8440。",
+          "gameIdRvas": [
+            9339932
+          ]
         },
         {
           "rva": 9339941,
-          "text": "             ((uVar8 == 0x7385 || ((uVar8 == 0xa4a5 || (uVar8 == 0xa17f)))))) {"
+          "text": "             ((uVar8 == 0x7385 || ((uVar8 == 0xa4a5 || (uVar8 == 0xa17f)))))) {",
+          "gameIdRvas": [
+            9339950,
+            9339959
+          ]
         },
         {
           "rva": 9339980,
@@ -21140,7 +23196,10 @@
         {
           "rva": 9340167,
           "text": "          if (((uVar8 == 0x64c6) || (uVar8 - 0x433f < 2)) ||",
-          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E8534。"
+          "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E8534。",
+          "gameIdRvas": [
+            9340176
+          ]
         },
         {
           "rva": 9340189,
@@ -21260,11 +23319,18 @@
         },
         {
           "rva": 9340238,
-          "text": "        else if ((((*(char *)((int64_t)plVar2 + 0x2364) == '\\n') && (uVar8 != 5)) && (uVar8 != 6))"
+          "text": "        else if ((((*(char *)((int64_t)plVar2 + 0x2364) == '\\n') && (uVar8 != 5)) && (uVar8 != 6))",
+          "gameIdRvas": [
+            9340257,
+            9340262
+          ]
         },
         {
           "rva": 9340267,
-          "text": "                && ((uVar8 != 0x7385 && (uVar8 != 0xa4a5)))) {"
+          "text": "                && ((uVar8 != 0x7385 && (uVar8 != 0xa4a5)))) {",
+          "gameIdRvas": [
+            9340275
+          ]
         },
         {
           "rva": 9337435,
@@ -21746,7 +23812,7 @@
         },
         {
           "rva": 9340953,
-          "text": "          cVar3 = sub_8E7280(this,1,uVar8,auStack_58,1);",
+          "text": "          cVar3 = ActionManager.sub_8E7280(this,1,uVar8,auStack_58,1);",
           "comment": "进入 RVA 0x8E7280 的辅助函数，其输入输出的业务含义待核实。"
         },
         {
@@ -21874,7 +23940,10 @@
         },
         {
           "rva": 9341131,
-          "text": "                actionId = 0x5ae5;"
+          "text": "                actionId = 0x5ae5;",
+          "gameIdRvas": [
+            9341120
+          ]
         },
         {
           "rva": 0,
@@ -25061,7 +27130,7 @@
         },
         {
           "rva": 9344996,
-          "text": "           sub_8E7280(&manager, actionType, actionId, 0, true) == 1 &&",
+          "text": "           ActionManager.sub_8E7280(&manager, actionType, actionId, 0, true) == 1 &&",
           "comment": "使用 RVA 0x8E7280 的调用结果决定分支，该入口的业务含义仍待核实。"
         },
         {
@@ -25269,6 +27338,558 @@
           "kind": "Status",
           "id": 2513,
           "evidence": "同一基本块将常数写入 EDX 并直接传给 HasReplacementStatus 的第 2 个参数。"
+        },
+        {
+          "rva": 9345384,
+          "kind": "Action",
+          "id": 39166,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9345526,
+          "kind": "Action",
+          "id": 16146,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9345682,
+          "kind": "Action",
+          "id": 24395,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9345710,
+          "kind": "Action",
+          "id": 24396,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9345742,
+          "kind": "Action",
+          "id": 34636,
+          "evidence": "Action 行读取成功后，将动作号减去 0x874C 作为跳转表下标。该表项指向 0x8E9B5E。"
+        },
+        {
+          "rva": 9345742,
+          "kind": "Action",
+          "id": 34637,
+          "evidence": "Action 行读取成功后，将动作号减去 0x874C 作为跳转表下标。该表项指向 0x8E9B5E。"
+        },
+        {
+          "rva": 9345742,
+          "kind": "Action",
+          "id": 34638,
+          "evidence": "Action 行读取成功后，将动作号减去 0x874C 作为跳转表下标。该表项指向 0x8E9B5E。"
+        },
+        {
+          "rva": 9345742,
+          "kind": "Action",
+          "id": 34639,
+          "evidence": "Action 行读取成功后，将动作号减去 0x874C 作为跳转表下标。该表项指向 0x8E9B5E。"
+        },
+        {
+          "rva": 9345742,
+          "kind": "Action",
+          "id": 34644,
+          "evidence": "Action 行读取成功后，将动作号减去 0x874C 作为跳转表下标。该表项指向 0x8E9B5E。"
+        },
+        {
+          "rva": 9345742,
+          "kind": "Action",
+          "id": 34645,
+          "evidence": "Action 行读取成功后，将动作号减去 0x874C 作为跳转表下标。该表项指向 0x8E9B5E。"
+        },
+        {
+          "rva": 9345816,
+          "kind": "Action",
+          "id": 34650,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9345824,
+          "kind": "Action",
+          "id": 34656,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9345829,
+          "kind": "Action",
+          "id": 39191,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9345837,
+          "kind": "Action",
+          "id": 39194,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9345891,
+          "kind": "Action",
+          "id": 24382,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9345909,
+          "kind": "Action",
+          "id": 16467,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9345927,
+          "kind": "Action",
+          "id": 16000,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9345945,
+          "kind": "Action",
+          "id": 7384,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9345961,
+          "kind": "Action",
+          "id": 3541,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9345973,
+          "kind": "Action",
+          "id": 3555,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9345978,
+          "kind": "Action",
+          "id": 3582,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346046,
+          "kind": "Action",
+          "id": 7410,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346058,
+          "kind": "Action",
+          "id": 8851,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346070,
+          "kind": "Action",
+          "id": 15999,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346087,
+          "kind": "Action",
+          "id": 16196,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346103,
+          "kind": "Action",
+          "id": 16001,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346115,
+          "kind": "Action",
+          "id": 16002,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346124,
+          "kind": "Action",
+          "id": 16192,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346137,
+          "kind": "Action",
+          "id": 16458,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346145,
+          "kind": "Action",
+          "id": 16466,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346231,
+          "kind": "Action",
+          "id": 17767,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346249,
+          "kind": "Action",
+          "id": 16497,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346261,
+          "kind": "Action",
+          "id": 16469,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346273,
+          "kind": "Action",
+          "id": 16470,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346282,
+          "kind": "Action",
+          "id": 16496,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346362,
+          "kind": "Action",
+          "id": 17701,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346374,
+          "kind": "Action",
+          "id": 17751,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346429,
+          "kind": "Action",
+          "id": 17773,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346449,
+          "kind": "Action",
+          "id": 17768,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346457,
+          "kind": "Action",
+          "id": 17769,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346462,
+          "kind": "Action",
+          "id": 17770,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346502,
+          "kind": "Action",
+          "id": 17767,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346514,
+          "kind": "Action",
+          "id": 15999,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346602,
+          "kind": "Action",
+          "id": 17829,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346614,
+          "kind": "Action",
+          "id": 18908,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346672,
+          "kind": "Status",
+          "id": 2589,
+          "evidence": "该前驱将状态号写入 EDX，随后汇入 Character::HasStatus 调用点。"
+        },
+        {
+          "rva": 9346682,
+          "kind": "Action",
+          "id": 34629,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346700,
+          "kind": "Action",
+          "id": 28509,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346718,
+          "kind": "Action",
+          "id": 25755,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346734,
+          "kind": "Action",
+          "id": 24383,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346742,
+          "kind": "Action",
+          "id": 24398,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346747,
+          "kind": "Action",
+          "id": 25748,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346810,
+          "kind": "Status",
+          "id": 2588,
+          "evidence": "该前驱将状态号写入 EDX，随后汇入 Character::HasStatus 调用点。"
+        },
+        {
+          "rva": 9346831,
+          "kind": "Status",
+          "id": 2587,
+          "evidence": "该前驱将状态号写入 EDX，随后汇入 Character::HasStatus 调用点。"
+        },
+        {
+          "rva": 9346843,
+          "kind": "Action",
+          "id": 25774,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346855,
+          "kind": "Action",
+          "id": 25830,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346864,
+          "kind": "Action",
+          "id": 25836,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346878,
+          "kind": "Action",
+          "id": 29554,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9346890,
+          "kind": "Action",
+          "id": 29095,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346902,
+          "kind": "Action",
+          "id": 29232,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346910,
+          "kind": "Action",
+          "id": 29233,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346989,
+          "kind": "Action",
+          "id": 34627,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9346997,
+          "kind": "Action",
+          "id": 34628,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347035,
+          "kind": "Action",
+          "id": 39173,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347049,
+          "kind": "Action",
+          "id": 36971,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347061,
+          "kind": "Action",
+          "id": 34630,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347069,
+          "kind": "Action",
+          "id": 34631,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347074,
+          "kind": "Action",
+          "id": 36970,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347086,
+          "kind": "Status",
+          "id": 2589,
+          "evidence": "该前驱将状态号写入 EDX，随后汇入 Character::HasStatus 调用点。"
+        },
+        {
+          "rva": 9347093,
+          "kind": "Status",
+          "id": 2588,
+          "evidence": "该前驱将状态号写入 EDX，随后汇入 Character::HasStatus 调用点。"
+        },
+        {
+          "rva": 9347114,
+          "kind": "Status",
+          "id": 3858,
+          "evidence": "该前驱将状态号写入 EDX，随后汇入 Character::HasStatus 调用点。"
+        },
+        {
+          "rva": 9347126,
+          "kind": "Action",
+          "id": 36978,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347138,
+          "kind": "Action",
+          "id": 36996,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347221,
+          "kind": "Action",
+          "id": 42060,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347235,
+          "kind": "Action",
+          "id": 39212,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347243,
+          "kind": "Action",
+          "id": 41468,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347251,
+          "kind": "Action",
+          "id": 42038,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347379,
+          "kind": "Action",
+          "id": 44921,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347387,
+          "kind": "Action",
+          "id": 44924,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347391,
+          "kind": "Status",
+          "id": 4612,
+          "evidence": "该前驱将状态号写入 EDX，随后汇入 Character::HasStatus 调用点。"
+        },
+        {
+          "rva": 9347398,
+          "kind": "Status",
+          "id": 4611,
+          "evidence": "该前驱将状态号写入 EDX，随后汇入 Character::HasStatus 调用点。"
+        },
+        {
+          "rva": 9347508,
+          "kind": "Action",
+          "id": 66,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347521,
+          "kind": "Action",
+          "id": 53,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347530,
+          "kind": "Action",
+          "id": 54,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347539,
+          "kind": "Action",
+          "id": 56,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347548,
+          "kind": "Action",
+          "id": 61,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347585,
+          "kind": "Action",
+          "id": 62,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347590,
+          "kind": "Action",
+          "id": 25767,
+          "evidence": "Action 行读取成功后，对动作号执行等值分支比较。"
+        },
+        {
+          "rva": 9347749,
+          "kind": "Action",
+          "id": 74,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347758,
+          "kind": "Action",
+          "id": 36945,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347766,
+          "kind": "Action",
+          "id": 36946,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
+        },
+        {
+          "rva": 9347771,
+          "kind": "Action",
+          "id": 36947,
+          "evidence": "Action 行读取成功后，对动作号的偏移值执行等值分支比较。"
         }
       ],
       "cppPseudocode": [
@@ -25422,7 +28043,7 @@
         },
         {
           "rva": 9345205,
-          "text": "  result = sub_8E7280(manager,1,actionId,0,true);",
+          "text": "  result = ActionManager.sub_8E7280(manager,1,actionId,0,true);",
           "comment": "进入 RVA 0x8E7280 的辅助函数，其输入输出的业务含义待核实。"
         },
         {
@@ -25552,6 +28173,9 @@
         {
           "rva": 9345370,
           "text": "  else if (((*(char *)(rowOrContext + 0x2c) == -0x6f) && (actionId != 0x98fe)) &&",
+          "gameIdRvas": [
+            9345384
+          ],
           "comment": "读取 rowOrContext 起点后 44 字节处的 8 位字段。"
         },
         {
@@ -25778,6 +28402,9 @@
         {
           "rva": 9345526,
           "text": "      if (actionId != 0x3f12) {",
+          "gameIdRvas": [
+            9345526
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA411。"
         },
         {
@@ -25884,15 +28511,18 @@
         {
           "rva": 9345682,
           "text": "      if (actionId == 0x5f4b) {",
+          "gameIdRvas": [
+            9345682
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8E9AAE。"
         },
         {
           "rva": 9345698,
           "text": "        result = Character::Character::HasStatus(character,0xa1f);",
-          "comment": "检查角色状态槽。",
           "gameIdRvas": [
             9345690
-          ]
+          ],
+          "comment": "检查角色状态槽。"
         },
         {
           "rva": 9345703,
@@ -25909,6 +28539,9 @@
         {
           "rva": 9345710,
           "text": "        if (actionId != 0x5f4c) {",
+          "gameIdRvas": [
+            9345710
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA411。"
         },
         {
@@ -25922,10 +28555,10 @@
         {
           "rva": 9345730,
           "text": "        result = Character::Character::HasStatus(character,0xa1e);",
-          "comment": "检查角色状态槽。",
           "gameIdRvas": [
             9345722
-          ]
+          ],
+          "comment": "检查角色状态槽。"
         },
         {
           "rva": 9345735,
@@ -25953,15 +28586,25 @@
         },
         {
           "rva": 9345816,
-          "text": "    if (((actionId != 0x875a) && (actionId != 0x8760)) &&"
+          "text": "    if (((actionId != 0x875a) && (actionId != 0x8760)) &&",
+          "gameIdRvas": [
+            9345816,
+            9345824
+          ]
         },
         {
           "rva": 9345829,
-          "text": "       ((actionId != 0x9917 &&"
+          "text": "       ((actionId != 0x9917 &&",
+          "gameIdRvas": [
+            9345829
+          ]
         },
         {
           "rva": 9345837,
           "text": "        (((actionId != 0x991a && (resultCode = ActionManager::CheckActionResources(manager,1,actionId,rowOrContext), resultCode == 0)) &&",
+          "gameIdRvas": [
+            9345837
+          ],
           "comment": "检查技能资源。"
         },
         {
@@ -25991,27 +28634,45 @@
         },
         {
           "rva": 9345886,
-          "text": "    case 0x874c:"
+          "text": "    case 0x874c:",
+          "gameIdRvas": [
+            9345742
+          ]
         },
         {
           "rva": 9345886,
-          "text": "    case 0x874d:"
+          "text": "    case 0x874d:",
+          "gameIdRvas": [
+            9345742
+          ]
         },
         {
           "rva": 9345886,
-          "text": "    case 0x874e:"
+          "text": "    case 0x874e:",
+          "gameIdRvas": [
+            9345742
+          ]
         },
         {
           "rva": 9345886,
-          "text": "    case 0x874f:"
+          "text": "    case 0x874f:",
+          "gameIdRvas": [
+            9345742
+          ]
         },
         {
           "rva": 9345886,
-          "text": "    case 0x8754:"
+          "text": "    case 0x8754:",
+          "gameIdRvas": [
+            9345742
+          ]
         },
         {
           "rva": 9345886,
-          "text": "    case 0x8755:"
+          "text": "    case 0x8755:",
+          "gameIdRvas": [
+            9345742
+          ]
         },
         {
           "rva": 0,
@@ -26040,6 +28701,9 @@
         {
           "rva": 9345891,
           "text": "    if (actionId == 0x5f3e) {",
+          "gameIdRvas": [
+            9345891
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9E7A。"
         },
         {
@@ -26049,6 +28713,11 @@
         {
           "rva": 9346818,
           "text": "      result = Character::Character::HasStatus(character, actionId == 24382 ? 2589 : 2588);",
+          "gameIdRvas": [
+            9345891,
+            9346672,
+            9346810
+          ],
           "comment": "检查角色状态槽。"
         },
         {
@@ -26067,6 +28736,13 @@
         {
           "rva": 9347340,
           "text": "        result = Character::Character::HasStatus(character, actionId == 39212 ? ReadU16(rowOrContext, 0x10) : (actionId == 36970 || actionId == 36971 ? 3858 : 2587));",
+          "gameIdRvas": [
+            9347235,
+            9347074,
+            9347049,
+            9347114,
+            9346831
+          ],
           "comment": "检查角色状态槽。"
         },
         {
@@ -26101,6 +28777,9 @@
         {
           "rva": 9345909,
           "text": "      if (actionId == 0x4053) {",
+          "gameIdRvas": [
+            9345909
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9CB7。"
         },
         {
@@ -26143,6 +28822,9 @@
         {
           "rva": 9345927,
           "text": "          if (actionId != 16000) {",
+          "gameIdRvas": [
+            9345927
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9C27。"
         },
         {
@@ -26152,15 +28834,24 @@
         {
           "rva": 9345945,
           "text": "              if (actionId == 0x1cd8) goto LAB_1408e9c6f;",
+          "gameIdRvas": [
+            9345945
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9BFE。"
         },
         {
           "rva": 9345961,
-          "text": "              if (actionId == 0xdd5) goto LAB_1408e9ca1;"
+          "text": "              if (actionId == 0xdd5) goto LAB_1408e9ca1;",
+          "gameIdRvas": [
+            9345961
+          ]
         },
         {
           "rva": 9345973,
-          "text": "              if (actionId == 0xde3) {"
+          "text": "              if (actionId == 0xde3) {",
+          "gameIdRvas": [
+            9345973
+          ]
         },
         {
           "rva": 9345999,
@@ -26193,7 +28884,10 @@
         },
         {
           "rva": 9345978,
-          "text": "              else if (actionId == 0xdfe) goto LAB_1408ea04b;"
+          "text": "              else if (actionId == 0xdfe) goto LAB_1408ea04b;",
+          "gameIdRvas": [
+            9345978
+          ]
         },
         {
           "rva": 0,
@@ -26206,11 +28900,18 @@
         {
           "rva": 9346046,
           "text": "              if ((actionId == 0x1cf2) || (actionId == 0x2293)) goto LAB_1408e9d4f;",
+          "gameIdRvas": [
+            9346046,
+            9346058
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E9D4F。"
         },
         {
           "rva": 9346070,
           "text": "              if (actionId == 15999) goto LAB_1408e9da7;",
+          "gameIdRvas": [
+            9346070
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E9DA7。"
         },
         {
@@ -26239,7 +28940,10 @@
         },
         {
           "rva": 9346137,
-          "text": "            if (actionId == 0x404a) {"
+          "text": "            if (actionId == 0x404a) {",
+          "gameIdRvas": [
+            9346137
+          ]
         },
         {
           "rva": 9346159,
@@ -26301,6 +29005,9 @@
         {
           "rva": 9346145,
           "text": "            if (actionId != 0x4052) goto LAB_1408ea15b;",
+          "gameIdRvas": [
+            9346145
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x8E9E42。"
         },
         {
@@ -26314,6 +29021,9 @@
         {
           "rva": 9346087,
           "text": "          if (actionId == 0x3f44) {",
+          "gameIdRvas": [
+            9346087
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9C57。"
         },
         {
@@ -26326,11 +29036,18 @@
         },
         {
           "rva": 9346103,
-          "text": "          if ((actionId != 0x3e81) && (actionId != 0x3e82)) {"
+          "text": "          if ((actionId != 0x3e81) && (actionId != 0x3e82)) {",
+          "gameIdRvas": [
+            9346103,
+            9346115
+          ]
         },
         {
           "rva": 9346124,
-          "text": "            matched = actionId == 0x3f40;"
+          "text": "            matched = actionId == 0x3f40;",
+          "gameIdRvas": [
+            9346124
+          ]
         },
         {
           "rva": 9347413,
@@ -26368,6 +29085,10 @@
         {
           "rva": 9346502,
           "text": "            if ((actionId != 0x4567) && (actionId != 15999)) {",
+          "gameIdRvas": [
+            9346502,
+            9346514
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9DE6。"
         },
         {
@@ -26481,6 +29202,9 @@
         {
           "rva": 9346231,
           "text": "      if (actionId == 0x4567) goto LAB_1408e9da7;",
+          "gameIdRvas": [
+            9346231
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9D7D。"
         },
         {
@@ -26490,15 +29214,25 @@
         {
           "rva": 9346249,
           "text": "        if (actionId != 0x4071) {",
+          "gameIdRvas": [
+            9346249
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9D38。"
         },
         {
           "rva": 9346261,
-          "text": "          if ((actionId != 0x4055) && (actionId != 0x4056)) {"
+          "text": "          if ((actionId != 0x4055) && (actionId != 0x4056)) {",
+          "gameIdRvas": [
+            9346261,
+            9346273
+          ]
         },
         {
           "rva": 9346282,
           "text": "            if (((actionId == 0x4070) && (activeJobGauge != (intptr_t *)0x0)) &&",
+          "gameIdRvas": [
+            9346282
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA15B。"
         },
         {
@@ -26552,11 +29286,17 @@
         },
         {
           "rva": 9346362,
-          "text": "        if (actionId == 0x4525) goto LAB_1408e9e42;"
+          "text": "        if (actionId == 0x4525) goto LAB_1408e9e42;",
+          "gameIdRvas": [
+            9346362
+          ]
         },
         {
           "rva": 9346374,
           "text": "        if (actionId != 0x4557) goto LAB_1408ea15b;",
+          "gameIdRvas": [
+            9346374
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA15B。"
         },
         {
@@ -26599,6 +29339,9 @@
         {
           "rva": 9346429,
           "text": "      if (actionId == 0x456d) {",
+          "gameIdRvas": [
+            9346429
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9E2A。"
         },
         {
@@ -26611,7 +29354,12 @@
         },
         {
           "rva": 9346449,
-          "text": "      if (((actionId == 0x4568) || (actionId == 0x4569)) || (actionId == 0x456a)) goto LAB_1408e9da7;"
+          "text": "      if (((actionId == 0x4568) || (actionId == 0x4569)) || (actionId == 0x456a)) goto LAB_1408e9da7;",
+          "gameIdRvas": [
+            9346449,
+            9346457,
+            9346462
+          ]
         },
         {
           "rva": 0,
@@ -26624,6 +29372,9 @@
         {
           "rva": 9346602,
           "text": "      if (actionId == 0x45a5) {",
+          "gameIdRvas": [
+            9346602
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x8EA411。"
         },
         {
@@ -26637,6 +29388,9 @@
         {
           "rva": 9346614,
           "text": "      if (actionId == 0x49dc) goto LAB_1408e9e42;",
+          "gameIdRvas": [
+            9346614
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA15B。"
         },
         {
@@ -26654,6 +29408,9 @@
         {
           "rva": 9346682,
           "text": "    if (actionId == 0x8745) {",
+          "gameIdRvas": [
+            9346682
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9FDB。"
         },
         {
@@ -26688,6 +29445,9 @@
         {
           "rva": 9346700,
           "text": "      if (actionId == 0x6f5d) {",
+          "gameIdRvas": [
+            9346700
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9F3E。"
         },
         {
@@ -26705,15 +29465,24 @@
         {
           "rva": 9346718,
           "text": "        if (actionId == 0x649b) goto LAB_1408ea04b;",
+          "gameIdRvas": [
+            9346718
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9F19。"
         },
         {
           "rva": 9346734,
-          "text": "        if (actionId == 0x5f3f) goto LAB_1408e9eff;"
+          "text": "        if (actionId == 0x5f3f) goto LAB_1408e9eff;",
+          "gameIdRvas": [
+            9346734
+          ]
         },
         {
           "rva": 9346742,
-          "text": "        if (actionId == 0x5f4e) {"
+          "text": "        if (actionId == 0x5f4e) {",
+          "gameIdRvas": [
+            9346742
+          ]
         },
         {
           "rva": 9346771,
@@ -26741,7 +29510,10 @@
         },
         {
           "rva": 9346747,
-          "text": "        else if (actionId == 0x6494) goto LAB_1408ea04b;"
+          "text": "        else if (actionId == 0x6494) goto LAB_1408ea04b;",
+          "gameIdRvas": [
+            9346747
+          ]
         },
         {
           "rva": 0,
@@ -26749,7 +29521,12 @@
         },
         {
           "rva": 9346843,
-          "text": "      else if (((actionId == 0x64ae) || (actionId == 0x64e6)) || (actionId == 0x64ec)) {"
+          "text": "      else if (((actionId == 0x64ae) || (actionId == 0x64e6)) || (actionId == 0x64ec)) {",
+          "gameIdRvas": [
+            9346843,
+            9346855,
+            9346864
+          ]
         },
         {
           "rva": 9347147,
@@ -26788,6 +29565,9 @@
         {
           "rva": 9346878,
           "text": "      if (actionId == 0x7372) {",
+          "gameIdRvas": [
+            9346878
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8E9FAB。"
         },
         {
@@ -26822,11 +29602,18 @@
         },
         {
           "rva": 9346890,
-          "text": "        if (actionId == 0x71a7) goto LAB_1408ea04b;"
+          "text": "        if (actionId == 0x71a7) goto LAB_1408ea04b;",
+          "gameIdRvas": [
+            9346890
+          ]
         },
         {
           "rva": 9346902,
-          "text": "        if ((actionId == 0x7230) || (actionId == 0x7231)) {"
+          "text": "        if ((actionId == 0x7230) || (actionId == 0x7231)) {",
+          "gameIdRvas": [
+            9346902,
+            9346910
+          ]
         },
         {
           "rva": 9346931,
@@ -26851,7 +29638,11 @@
         },
         {
           "rva": 9346989,
-          "text": "    else if ((actionId == 0x8743) || (actionId == 0x8744)) goto LAB_1408e9fbe;"
+          "text": "    else if ((actionId == 0x8743) || (actionId == 0x8744)) goto LAB_1408e9fbe;",
+          "gameIdRvas": [
+            9346989,
+            9346997
+          ]
         },
         {
           "rva": 0,
@@ -26864,6 +29655,9 @@
         {
           "rva": 9347035,
           "text": "    if (actionId == 0x9905) {",
+          "gameIdRvas": [
+            9347035
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8EA095。"
         },
         {
@@ -26905,19 +29699,31 @@
         {
           "rva": 9347049,
           "text": "        if (actionId != 0x906b) {",
+          "gameIdRvas": [
+            9347049
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8EA034。"
         },
         {
           "rva": 9347006,
-          "text": "          if (actionId == 0x8746) goto LAB_1408e9fbe;"
+          "text": "          if (actionId == 0x8746) goto LAB_1408e9fbe;",
+          "gameIdRvas": [
+            9347061
+          ]
         },
         {
           "rva": 9347069,
-          "text": "          if (actionId == 0x8747) goto LAB_1408ea067;"
+          "text": "          if (actionId == 0x8747) goto LAB_1408ea067;",
+          "gameIdRvas": [
+            9347069
+          ]
         },
         {
           "rva": 9347074,
           "text": "          if (actionId != 0x906a) goto LAB_1408ea15b;",
+          "gameIdRvas": [
+            9347074
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA15B。"
         },
         {
@@ -26927,6 +29733,11 @@
         {
           "rva": 9347101,
           "text": "        result = Character::Character::HasStatus(character, actionId == 36971 ? 2588 : 2589);",
+          "gameIdRvas": [
+            9347049,
+            9347093,
+            9347086
+          ],
           "comment": "检查角色状态槽。"
         },
         {
@@ -26939,11 +29750,17 @@
         },
         {
           "rva": 9346383,
-          "text": "      if (actionId == 0x9072) goto LAB_1408e9d4f;"
+          "text": "      if (actionId == 0x9072) goto LAB_1408e9d4f;",
+          "gameIdRvas": [
+            9347126
+          ]
         },
         {
           "rva": 9347138,
           "text": "      if (actionId == 0x9084) goto LAB_1408ea04b;",
+          "gameIdRvas": [
+            9347138
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA15B。"
         },
         {
@@ -26961,15 +29778,18 @@
         {
           "rva": 9347221,
           "text": "    if (actionId == 0xa44c) {",
+          "gameIdRvas": [
+            9347221
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8EA131。"
         },
         {
           "rva": 9347362,
           "text": "      result = Character::Character::HasStatus(character, 4437);",
-          "comment": "检查角色状态槽。",
           "gameIdRvas": [
             9347354
-          ]
+          ],
+          "comment": "检查角色状态槽。"
         },
         {
           "rva": 9347367,
@@ -26995,11 +29815,17 @@
         {
           "rva": 9347235,
           "text": "      if (actionId == 0x992c) goto LAB_1408ea109;",
+          "gameIdRvas": [
+            9347235
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x8EA105。"
         },
         {
           "rva": 9347243,
           "text": "      if (actionId == 0xa1fc) {",
+          "gameIdRvas": [
+            9347243
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x8EA0EB。"
         },
         {
@@ -27018,6 +29844,9 @@
         {
           "rva": 9347251,
           "text": "      if (actionId == 0xa436) {",
+          "gameIdRvas": [
+            9347251
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA15B。"
         },
         {
@@ -27057,11 +29886,20 @@
         },
         {
           "rva": 9347379,
-          "text": "  else if ((actionId == 0xaf79) || (actionId == 0xaf7c)) {"
+          "text": "  else if ((actionId == 0xaf79) || (actionId == 0xaf7c)) {",
+          "gameIdRvas": [
+            9347379,
+            9347387
+          ]
         },
         {
           "rva": 9347406,
           "text": "    result = Character::Character::HasStatus(character, actionId == 44921 ? 4611 : 4612);",
+          "gameIdRvas": [
+            9347379,
+            9347398,
+            9347391
+          ],
           "comment": "检查角色状态槽。"
         },
         {
@@ -27153,15 +29991,26 @@
         {
           "rva": 9347508,
           "text": "      if (actionId != 0x42) {",
+          "gameIdRvas": [
+            9347508
+          ],
           "comment": "机器码在有符号大于时转至 RVA 0x8EA2A3。"
         },
         {
           "rva": 9347521,
-          "text": "        if (((actionId == 0x35) || (actionId == 0x36)) || (actionId == 0x38)) goto LAB_1408ea2c4;"
+          "text": "        if (((actionId == 0x35) || (actionId == 0x36)) || (actionId == 0x38)) goto LAB_1408ea2c4;",
+          "gameIdRvas": [
+            9347521,
+            9347530,
+            9347539
+          ]
         },
         {
           "rva": 9347548,
           "text": "        if (actionId != 0x3d) goto LAB_1408ea201;",
+          "gameIdRvas": [
+            9347548
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA201。"
         },
         {
@@ -27195,6 +30044,9 @@
         {
           "rva": 9347585,
           "text": "      if (actionId != 0x3e) goto LAB_1408ea206;",
+          "gameIdRvas": [
+            9347585
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x8EA20E。"
         },
         {
@@ -27204,10 +30056,10 @@
         {
           "rva": 9347606,
           "text": "      result = Character::Character::HasStatus(character,0x6b);",
-          "comment": "检查角色状态槽。",
           "gameIdRvas": [
             9347598
-          ]
+          ],
+          "comment": "检查角色状态槽。"
         },
         {
           "rva": 9347611,
@@ -27232,11 +30084,19 @@
         },
         {
           "rva": 9347553,
-          "text": "      if (actionId == 0x4a) goto LAB_1408ea1e1;"
+          "text": "      if (actionId == 0x4a) goto LAB_1408ea1e1;",
+          "gameIdRvas": [
+            9347749
+          ]
         },
         {
           "rva": 9347758,
-          "text": "      if (((actionId == 0x9051) || (actionId == 0x9052)) || (actionId == 0x9053)) {"
+          "text": "      if (((actionId == 0x9051) || (actionId == 0x9052)) || (actionId == 0x9053)) {",
+          "gameIdRvas": [
+            9347758,
+            9347766,
+            9347771
+          ]
         },
         {
           "rva": 9347780,
@@ -27327,6 +30187,9 @@
         {
           "rva": 9347590,
           "text": "      if (actionId == 0x64a7) goto LAB_1408ea20e;",
+          "gameIdRvas": [
+            9347590
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EA223。"
         },
         {
@@ -29281,16 +32144,26 @@
         {
           "rva": 9352331,
           "text": "        if (actionId != 33997) {",
+          "gameIdRvas": [
+            9352331
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EB656。"
         },
         {
           "rva": 9352790,
           "text": "          if ((actionId == 34675) || (actionId == 39215)) goto code_r0x0001408eb779;",
+          "gameIdRvas": [
+            9352790,
+            9352802
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x8EB779。"
         },
         {
           "rva": 9352814,
           "text": "          if (actionId == 29094) {",
+          "gameIdRvas": [
+            9352814
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EB6B3。"
         },
         {
@@ -29314,6 +32187,10 @@
         {
           "rva": 9352883,
           "text": "            if ((actionId != 44898) && (actionId != 49078)) {",
+          "gameIdRvas": [
+            9352883,
+            9352982
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EB716。"
         },
         {
@@ -30492,6 +33369,66 @@
           "kind": "ClassJob",
           "id": 39,
           "evidence": "比较 JobGaugeManager.Instance + 0x58。"
+        },
+        {
+          "rva": 9351997,
+          "kind": "Action",
+          "id": 25806,
+          "evidence": "动作类型 1 分支。直接比较及 LEA 后无符号范围判断选中四类召唤入口。"
+        },
+        {
+          "rva": 9351997,
+          "kind": "Action",
+          "id": 25807,
+          "evidence": "动作类型 1 分支。直接比较及 LEA 后无符号范围判断选中四类召唤入口。"
+        },
+        {
+          "rva": 9352331,
+          "kind": "Action",
+          "id": 33997,
+          "evidence": "动作类型 1 分支直接比较动作编号。"
+        },
+        {
+          "rva": 9352790,
+          "kind": "Action",
+          "id": 34675,
+          "evidence": "两条独立 CMP 共享命中分支。"
+        },
+        {
+          "rva": 9352802,
+          "kind": "Action",
+          "id": 39215,
+          "evidence": "两条独立 CMP 共享命中分支。"
+        },
+        {
+          "rva": 9352814,
+          "kind": "Action",
+          "id": 29094,
+          "evidence": "动作类型 1 分支的直接 CMP。"
+        },
+        {
+          "rva": 9352883,
+          "kind": "Action",
+          "id": 44898,
+          "evidence": "动作类型 1 分支分别比较两种目标。"
+        },
+        {
+          "rva": 9352982,
+          "kind": "Action",
+          "id": 49078,
+          "evidence": "动作类型 1 分支分别比较两种目标。"
+        },
+        {
+          "rva": 9353032,
+          "kind": "Action",
+          "id": 44892,
+          "evidence": "LEA 取 44881 为基址，经上界与 0x2801 位图选中三个兽笛。"
+        },
+        {
+          "rva": 9353032,
+          "kind": "Action",
+          "id": 44894,
+          "evidence": "LEA 取 44881 为基址，经上界与 0x2801 位图选中三个兽笛。"
         }
       ],
       "entrySignature": "40 53 55 56 41 54 41 55 41 56 48 81 EC 48 02 00 00 48 8B 05 ?? ?? ?? ??",
@@ -31335,7 +34272,14 @@
         "uVar11": "inRange"
       },
       "pseudocode": [],
-      "annotations": [],
+      "annotations": [
+        {
+          "rva": 9356585,
+          "kind": "Action",
+          "id": 7415,
+          "evidence": "与经 GetSpellIdForAction 并用于 ReadAction 的技能编号直接比较。"
+        }
+      ],
       "cppPseudocode": [
         {
           "rva": 0,
@@ -31624,6 +34568,9 @@
         {
           "rva": 9356585,
           "text": "      if (spellId == 0x1cf7) {",
+          "gameIdRvas": [
+            9356585
+          ],
           "comment": "机器码在不相等或测试结果非零时转至 RVA 0x8EC610。"
         },
         {
@@ -45531,6 +48478,223 @@
       }
     },
     {
+      "name": "RedMageGauge.CheckReplacementCondition",
+      "title": "检查赤魔魔法剑替换条件",
+      "category": "职业量谱",
+      "rva": 9405072,
+      "endRva": 9405341,
+      "evidence": "国服 7.59 赤魔法师虚表 RVA 0x2196BA8 的 +0x50 槽。.pdata 确认函数边界。ReplaceAction 的 Type 8 将参数和目标技能交给本槽。函数在 0x8F82AF 检查魔元化 1971，通过后在 0x8F82D2 对远距目标复用参数 1 的可用性检查。",
+      "entrySignature": "48 89 5C 24 08 57 48 83 EC 20 41 8B D8 48 8B F9 83 EA 01",
+      "cppPseudocode": [
+        {
+          "rva": 9405072,
+          "text": "bool RedMageGauge::CheckReplacementCondition(int32_t parameter, uint32_t targetActionId) {"
+        },
+        {
+          "rva": 9405098,
+          "text": "    if (parameter == 3) {",
+          "comment": "ReplaceAction 条件参数 3 用于远距魔法剑三连。"
+        },
+        {
+          "rva": 9405103,
+          "text": "        if (HasReplacementStatus(playerState, 1971) != 1) return false;",
+          "comment": "魔元化必须有效。",
+          "gameIdRvas": [
+            9405103
+          ]
+        },
+        {
+          "rva": 9405138,
+          "text": "        return this->CheckReplacementCondition(1, targetActionId) == 1;",
+          "comment": "通过虚表 +0x50 对同一目标执行参数 1 的检查。"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9405162,
+          "text": "    if (parameter == 2) return ReadU8(this, 10) >= 3;",
+          "comment": "检查魔元集是否达到三档。"
+        },
+        {
+          "rva": 9405088,
+          "text": "    if (parameter != 1) return false;",
+          "comment": "只接受此处处理的三个职业条件参数。"
+        },
+        {
+          "rva": 9405181,
+          "text": "    if (HasReplacementStatus(playerState, 3875) == 1 && targetActionId != 16528)",
+          "comment": "魔法剑术允许多数魔法剑技能免费使用，16528 仍检查魔元。",
+          "gameIdRvas": [
+            9405181,
+            9405202
+          ]
+        },
+        {
+          "rva": 9405208,
+          "text": "        return true;"
+        },
+        {
+          "rva": 9405216,
+          "text": "    const ActionRow* action;"
+        },
+        {
+          "rva": 9405216,
+          "text": "    switch (targetActionId) {",
+          "comment": "普通和远距版本使用同一个缓存动作行。"
+        },
+        {
+          "rva": 9405285,
+          "text": "    case 7527: case 45960: action = riposteRow; break;",
+          "comment": "量谱 +0x10 缓存魔回刺。",
+          "gameIdRvas": [
+            9405226,
+            9405255
+          ]
+        },
+        {
+          "rva": 9405279,
+          "text": "    case 7528: case 45961: action = zwerchhauRow; break;",
+          "comment": "量谱 +0x18 缓存魔交击斩。",
+          "gameIdRvas": [
+            9405234,
+            9405263
+          ]
+        },
+        {
+          "rva": 9405273,
+          "text": "    case 7529: case 45962: action = redoublementRow; break;",
+          "comment": "量谱 +0x20 缓存魔连攻。",
+          "gameIdRvas": [
+            9405239,
+            9405268
+          ]
+        },
+        {
+          "rva": 9405249,
+          "text": "    case 7530: action = moulinetRow; break;",
+          "comment": "量谱 +0x28 缓存魔划圆斩·一段。",
+          "gameIdRvas": [
+            9405244
+          ]
+        },
+        {
+          "rva": 9405210,
+          "text": "    case 16528: action = repriseRow; break;",
+          "comment": "量谱 +0x30 缓存此动作。",
+          "gameIdRvas": [
+            9405202
+          ]
+        },
+        {
+          "rva": 9405149,
+          "text": "    default: return false;",
+          "comment": "未知目标没有消耗行可查。"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9405289,
+          "text": "    if (!action) return false;",
+          "comment": "资源行未载入时，魔元检查失败。"
+        },
+        {
+          "rva": 9405298,
+          "text": "    const uint16_t manaCost = ReadU16(action, 14);",
+          "comment": "读取 Action 行 +0x0E 的消耗值。"
+        },
+        {
+          "rva": 9405306,
+          "text": "    return manaCost <= whiteMana && manaCost <= blackMana;",
+          "comment": "量谱 +0x08 和 +0x09 必须分别达到消耗值。"
+        },
+        {
+          "rva": 9405340,
+          "text": "}"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9405103,
+          "kind": "Status",
+          "id": 1971,
+          "evidence": "EDX 传入 HasReplacementStatus。状态表第 1971 行是魔元化。"
+        },
+        {
+          "rva": 9405181,
+          "kind": "Status",
+          "id": 3875,
+          "evidence": "EDX 传入 HasReplacementStatus。状态表第 3875 行是魔法剑术。"
+        },
+        {
+          "rva": 9405202,
+          "kind": "Action",
+          "id": 16528,
+          "evidence": "与 R8D 保存的替换目标 ID 比较。"
+        },
+        {
+          "rva": 9405226,
+          "kind": "Action",
+          "id": 7527,
+          "evidence": "第一次减法比较的技能 ID，命中时选量谱 +0x10 的缓存行。"
+        },
+        {
+          "rva": 9405234,
+          "kind": "Action",
+          "id": 7528,
+          "evidence": "在已减 7527 的结果上再减一，命中时选 +0x18。"
+        },
+        {
+          "rva": 9405239,
+          "kind": "Action",
+          "id": 7529,
+          "evidence": "第二次减一后为零，命中时选 +0x20。"
+        },
+        {
+          "rva": 9405244,
+          "kind": "Action",
+          "id": 7530,
+          "evidence": "在已减 7529 的结果上比较 1，命中时选 +0x28。"
+        },
+        {
+          "rva": 9405255,
+          "kind": "Action",
+          "id": 45960,
+          "evidence": "减去远距三连的首个目标 ID，命中时复用 +0x10。"
+        },
+        {
+          "rva": 9405263,
+          "kind": "Action",
+          "id": 45961,
+          "evidence": "在已减 45960 的结果上再减一，命中时复用 +0x18。"
+        },
+        {
+          "rva": 9405268,
+          "kind": "Action",
+          "id": 45962,
+          "evidence": "在已减 45961 的结果上比较 1，命中时复用 +0x20。"
+        }
+      ],
+      "pseudocode": [],
+      "functionDocumentation": {
+        "summary": "判断赤魔法师的技能替换条件。远距魔法剑三连先要求魔元化，再检查常规魔法剑可用性。此入口只返回条件是否满足，距离取自选中的技能行。",
+        "parameters": [
+          {
+            "name": "parameter",
+            "description": "ReplaceAction 的职业条件参数。1 检查魔法剑可用性，2 检查魔元集三档，3 额外要求魔元化。"
+          },
+          {
+            "name": "targetActionId",
+            "description": "候选替换技能的 Action 行 ID。"
+          }
+        ],
+        "returns": "条件满足时返回 true。参数不支持、状态缺失或黑白魔元不足时返回 false。"
+      }
+    },
+    {
       "name": "RedMageAdjustedAction",
       "title": "赤魔法师量谱技能替换",
       "category": "技能替换",
@@ -46326,6 +49490,12 @@
           "kind": "Action",
           "id": 15997,
           "evidence": "舞步未启动或正处于技巧舞模式时，EAX 返回原技能 ID 15997。"
+        },
+        {
+          "rva": 9407885,
+          "kind": "Action",
+          "id": 15998,
+          "evidence": "扣除 15997 后比较 1，比较对象是输入技能号。"
         }
       ],
       "cppPseudocode": [
@@ -46401,7 +49571,10 @@
         },
         {
           "rva": 9407885,
-          "text": "    } else if (actionId == 15998) {                             // 技巧舞步"
+          "text": "    } else if (actionId == 15998) {                             // 技巧舞步",
+          "gameIdRvas": [
+            9407885
+          ]
         },
         {
           "rva": 9407894,
@@ -48844,10 +52017,196 @@
           "evidence": "由职业替换器输入、返回值或已核实的查询实参确定。"
         },
         {
-          "rva": 9416116,
+          "rva": 9414770,
+          "kind": "Action",
+          "id": 34606,
+          "evidence": "输入动作号减 34606 后索引跳转表，该表项转至 RVA 0x8FA896。"
+        },
+        {
+          "rva": 9414770,
+          "kind": "Action",
+          "id": 34607,
+          "evidence": "输入动作号减 34606 后索引跳转表，该表项转至 RVA 0x8FA8AA。"
+        },
+        {
+          "rva": 9414770,
+          "kind": "Action",
+          "id": 34614,
+          "evidence": "输入动作号减 34606 后索引跳转表，该表项转至 RVA 0x8FA8BE。"
+        },
+        {
+          "rva": 9414770,
+          "kind": "Action",
+          "id": 34615,
+          "evidence": "输入动作号减 34606 后索引跳转表，该表项转至 RVA 0x8FA8D2。"
+        },
+        {
+          "rva": 9414770,
+          "kind": "Action",
+          "id": 34621,
+          "evidence": "输入动作号减 34606 后索引跳转表，该表项转至 RVA 0x8FAAC2。"
+        },
+        {
+          "rva": 9414770,
+          "kind": "Action",
+          "id": 34622,
+          "evidence": "输入动作号减 34606 后索引跳转表，该表项转至 RVA 0x8FAAC2。"
+        },
+        {
+          "rva": 9414821,
+          "kind": "Action",
+          "id": 34606,
+          "evidence": "此处尾跳转至 RVA 0x8F9DA0 的职业动作替换分支；该分支在 RVA 0x8F9E58 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414821,
+          "kind": "Action",
+          "id": 34608,
+          "evidence": "此处尾跳转至 RVA 0x8F9DA0 的职业动作替换分支；该分支在 RVA 0x8F9E51 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414821,
+          "kind": "Action",
+          "id": 34610,
+          "evidence": "此处尾跳转至 RVA 0x8F9DA0 的职业动作替换分支；该分支在 RVA 0x8F9E34 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414821,
+          "kind": "Action",
+          "id": 34612,
+          "evidence": "此处尾跳转至 RVA 0x8F9DA0 的职业动作替换分支；该分支在 RVA 0x8F9E15 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414821,
+          "kind": "Action",
+          "id": 34627,
+          "evidence": "此处尾跳转至 RVA 0x8F9DA0 的职业动作替换分支；该分支在 RVA 0x8F9DD9 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414841,
+          "kind": "Action",
+          "id": 34607,
+          "evidence": "此处尾跳转至 RVA 0x8F9E70 的职业动作替换分支；该分支在 RVA 0x8F9F28 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414841,
+          "kind": "Action",
+          "id": 34609,
+          "evidence": "此处尾跳转至 RVA 0x8F9E70 的职业动作替换分支；该分支在 RVA 0x8F9F21 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414841,
+          "kind": "Action",
+          "id": 34611,
+          "evidence": "此处尾跳转至 RVA 0x8F9E70 的职业动作替换分支；该分支在 RVA 0x8F9F04 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414841,
+          "kind": "Action",
+          "id": 34613,
+          "evidence": "此处尾跳转至 RVA 0x8F9E70 的职业动作替换分支；该分支在 RVA 0x8F9EE5 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414841,
+          "kind": "Action",
+          "id": 34628,
+          "evidence": "此处尾跳转至 RVA 0x8F9E70 的职业动作替换分支；该分支在 RVA 0x8F9EA9 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414861,
+          "kind": "Action",
+          "id": 34614,
+          "evidence": "此处尾跳转至 RVA 0x8F9F40 的职业动作替换分支；该分支在 RVA 0x8F9FD5 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414861,
+          "kind": "Action",
+          "id": 34616,
+          "evidence": "此处尾跳转至 RVA 0x8F9F40 的职业动作替换分支；该分支在 RVA 0x8F9FCE 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414861,
+          "kind": "Action",
+          "id": 34618,
+          "evidence": "此处尾跳转至 RVA 0x8F9F40 的职业动作替换分支；该分支在 RVA 0x8F9FB1 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414861,
+          "kind": "Action",
+          "id": 34627,
+          "evidence": "此处尾跳转至 RVA 0x8F9F40 的职业动作替换分支；该分支在 RVA 0x8F9F75 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414881,
+          "kind": "Action",
+          "id": 34615,
+          "evidence": "此处尾跳转至 RVA 0x8F9FF0 的职业动作替换分支；该分支在 RVA 0x8FA085 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414881,
+          "kind": "Action",
+          "id": 34617,
+          "evidence": "此处尾跳转至 RVA 0x8F9FF0 的职业动作替换分支；该分支在 RVA 0x8FA07E 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414881,
+          "kind": "Action",
+          "id": 34619,
+          "evidence": "此处尾跳转至 RVA 0x8F9FF0 的职业动作替换分支；该分支在 RVA 0x8FA061 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9414881,
+          "kind": "Action",
+          "id": 34628,
+          "evidence": "此处尾跳转至 RVA 0x8F9FF0 的职业动作替换分支；该分支在 RVA 0x8FA025 将动作号写入 EAX 后返回。"
+        },
+        {
+          "rva": 9415408,
+          "kind": "Action",
+          "id": 39157,
+          "evidence": "输入动作号减 39157 后，经字节索引表选择跳转目标 RVA 0x8FAB1C。"
+        },
+        {
+          "rva": 9415408,
+          "kind": "Action",
+          "id": 39158,
+          "evidence": "输入动作号减 39157 后，经字节索引表选择跳转目标 RVA 0x8FAB1C。"
+        },
+        {
+          "rva": 9415408,
+          "kind": "Action",
+          "id": 39159,
+          "evidence": "输入动作号减 39157 后，经字节索引表选择跳转目标 RVA 0x8FAB1C。"
+        },
+        {
+          "rva": 9415408,
+          "kind": "Action",
+          "id": 39160,
+          "evidence": "输入动作号减 39157 后，经字节索引表选择跳转目标 RVA 0x8FAB1C。"
+        },
+        {
+          "rva": 9415408,
+          "kind": "Action",
+          "id": 39161,
+          "evidence": "输入动作号减 39157 后，经字节索引表选择跳转目标 RVA 0x8FAB1C。"
+        },
+        {
+          "rva": 9415408,
+          "kind": "Action",
+          "id": 39163,
+          "evidence": "输入动作号减 39157 后，经字节索引表选择跳转目标 RVA 0x8FAB1C。"
+        },
+        {
+          "rva": 9415408,
+          "kind": "Action",
+          "id": 39183,
+          "evidence": "输入动作号减 39157 后，经字节索引表选择跳转目标 RVA 0x8FAC48。"
+        },
+        {
+          "rva": 9416107,
           "kind": "Action",
           "id": 39182,
-          "evidence": "由职业替换器输入、返回值或已核实的查询实参确定。"
+          "evidence": "状态检查通过时，返回值保留在此处写入 EAX 的动作号。"
         }
       ],
       "pseudocode": [],
@@ -48896,7 +52255,10 @@
         },
         {
           "rva": 0,
-          "text": "        case 34606:"
+          "text": "        case 34606:",
+          "gameIdRvas": [
+            9414770
+          ]
         },
         {
           "rva": 0,
@@ -48908,7 +52270,10 @@
         },
         {
           "rva": 0,
-          "text": "              return 34627;"
+          "text": "              return 34627;",
+          "gameIdRvas": [
+            9414821
+          ]
         },
         {
           "rva": 0,
@@ -48928,7 +52293,10 @@
         },
         {
           "rva": 0,
-          "text": "                return 34608;"
+          "text": "                return 34608;",
+          "gameIdRvas": [
+            9414821
+          ]
         },
         {
           "rva": 0,
@@ -48952,7 +52320,10 @@
         },
         {
           "rva": 0,
-          "text": "                return 34610;"
+          "text": "                return 34610;",
+          "gameIdRvas": [
+            9414821
+          ]
         },
         {
           "rva": 0,
@@ -48972,7 +52343,10 @@
         },
         {
           "rva": 0,
-          "text": "              return 34612;"
+          "text": "              return 34612;",
+          "gameIdRvas": [
+            9414821
+          ]
         },
         {
           "rva": 0,
@@ -48984,11 +52358,17 @@
         },
         {
           "rva": 0,
-          "text": "          return 34606;"
+          "text": "          return 34606;",
+          "gameIdRvas": [
+            9414821
+          ]
         },
         {
           "rva": 0,
-          "text": "        case 34607:"
+          "text": "        case 34607:",
+          "gameIdRvas": [
+            9414770
+          ]
         },
         {
           "rva": 0,
@@ -49000,7 +52380,10 @@
         },
         {
           "rva": 0,
-          "text": "              return 34628;"
+          "text": "              return 34628;",
+          "gameIdRvas": [
+            9414841
+          ]
         },
         {
           "rva": 0,
@@ -49020,7 +52403,10 @@
         },
         {
           "rva": 0,
-          "text": "                return 34609;"
+          "text": "                return 34609;",
+          "gameIdRvas": [
+            9414841
+          ]
         },
         {
           "rva": 0,
@@ -49044,7 +52430,10 @@
         },
         {
           "rva": 0,
-          "text": "                return 34611;"
+          "text": "                return 34611;",
+          "gameIdRvas": [
+            9414841
+          ]
         },
         {
           "rva": 0,
@@ -49064,7 +52453,10 @@
         },
         {
           "rva": 0,
-          "text": "              return 34613;"
+          "text": "              return 34613;",
+          "gameIdRvas": [
+            9414841
+          ]
         },
         {
           "rva": 0,
@@ -49076,7 +52468,10 @@
         },
         {
           "rva": 0,
-          "text": "          return 34607;"
+          "text": "          return 34607;",
+          "gameIdRvas": [
+            9414841
+          ]
         },
         {
           "rva": 9416114,
@@ -49088,7 +52483,10 @@
         },
         {
           "rva": 0,
-          "text": "        case 34614:"
+          "text": "        case 34614:",
+          "gameIdRvas": [
+            9414770
+          ]
         },
         {
           "rva": 0,
@@ -49100,7 +52498,10 @@
         },
         {
           "rva": 0,
-          "text": "              return 34627;"
+          "text": "              return 34627;",
+          "gameIdRvas": [
+            9414861
+          ]
         },
         {
           "rva": 0,
@@ -49120,7 +52521,10 @@
         },
         {
           "rva": 0,
-          "text": "                return 34616;"
+          "text": "                return 34616;",
+          "gameIdRvas": [
+            9414861
+          ]
         },
         {
           "rva": 0,
@@ -49140,7 +52544,10 @@
         },
         {
           "rva": 0,
-          "text": "              return 34618;"
+          "text": "              return 34618;",
+          "gameIdRvas": [
+            9414861
+          ]
         },
         {
           "rva": 0,
@@ -49152,11 +52559,17 @@
         },
         {
           "rva": 0,
-          "text": "          return 34614;"
+          "text": "          return 34614;",
+          "gameIdRvas": [
+            9414861
+          ]
         },
         {
           "rva": 0,
-          "text": "        case 34615:"
+          "text": "        case 34615:",
+          "gameIdRvas": [
+            9414770
+          ]
         },
         {
           "rva": 0,
@@ -49168,7 +52581,10 @@
         },
         {
           "rva": 0,
-          "text": "              return 34628;"
+          "text": "              return 34628;",
+          "gameIdRvas": [
+            9414881
+          ]
         },
         {
           "rva": 0,
@@ -49188,7 +52604,10 @@
         },
         {
           "rva": 0,
-          "text": "                return 34617;"
+          "text": "                return 34617;",
+          "gameIdRvas": [
+            9414881
+          ]
         },
         {
           "rva": 0,
@@ -49208,7 +52627,10 @@
         },
         {
           "rva": 0,
-          "text": "              return 34619;"
+          "text": "              return 34619;",
+          "gameIdRvas": [
+            9414881
+          ]
         },
         {
           "rva": 0,
@@ -49220,15 +52642,24 @@
         },
         {
           "rva": 0,
-          "text": "          return 34615;"
+          "text": "          return 34615;",
+          "gameIdRvas": [
+            9414881
+          ]
         },
         {
           "rva": 9415362,
-          "text": "        case 34621:"
+          "text": "        case 34621:",
+          "gameIdRvas": [
+            9414770
+          ]
         },
         {
           "rva": 9415362,
-          "text": "        case 34622:"
+          "text": "        case 34622:",
+          "gameIdRvas": [
+            9414770
+          ]
         },
         {
           "rva": 0,
@@ -49544,27 +52975,45 @@
         },
         {
           "rva": 9415470,
-          "text": "    case 39157:"
+          "text": "    case 39157:",
+          "gameIdRvas": [
+            9415408
+          ]
         },
         {
           "rva": 9415470,
-          "text": "    case 39158:"
+          "text": "    case 39158:",
+          "gameIdRvas": [
+            9415408
+          ]
         },
         {
           "rva": 9415470,
-          "text": "    case 39159:"
+          "text": "    case 39159:",
+          "gameIdRvas": [
+            9415408
+          ]
         },
         {
           "rva": 9415470,
-          "text": "    case 39160:"
+          "text": "    case 39160:",
+          "gameIdRvas": [
+            9415408
+          ]
         },
         {
           "rva": 9415470,
-          "text": "    case 39161:"
+          "text": "    case 39161:",
+          "gameIdRvas": [
+            9415408
+          ]
         },
         {
           "rva": 9415470,
-          "text": "    case 39163:"
+          "text": "    case 39163:",
+          "gameIdRvas": [
+            9415408
+          ]
         },
         {
           "rva": 9415470,
@@ -49727,7 +53176,10 @@
         },
         {
           "rva": 9415764,
-          "text": "    case 39183:"
+          "text": "    case 39183:",
+          "gameIdRvas": [
+            9415408
+          ]
         },
         {
           "rva": 9415764,
@@ -49954,7 +53406,7 @@
           "rva": 9416116,
           "text": "        return 39182;",
           "gameIdRvas": [
-            9416116
+            9416107
           ],
           "comment": "由职业替换器输入、返回值或已核实的查询实参确定。"
         },
@@ -53791,7 +57243,56 @@
         "uVar7": "recordCount"
       },
       "pseudocode": [],
-      "annotations": [],
+      "annotations": [
+        {
+          "rva": 11712502,
+          "kind": "Action",
+          "id": 17215,
+          "evidence": "直接对入口 actionId 减去此 Action 表行号，按零标志判断是否命中。"
+        },
+        {
+          "rva": 11712513,
+          "kind": "Action",
+          "id": 25798,
+          "evidence": "与前序减法一起判断入口 actionId 的等值分支。此处编码的立即数是差值，标注为还原后的 Action 表行号。"
+        },
+        {
+          "rva": 11712524,
+          "kind": "Action",
+          "id": 25805,
+          "evidence": "与前序减法一起判断入口 actionId 的等值分支。此处编码的立即数是差值，标注为还原后的 Action 表行号。"
+        },
+        {
+          "rva": 11712533,
+          "kind": "Action",
+          "id": 25806,
+          "evidence": "与前序减法一起判断入口 actionId 的等值分支。此处编码的立即数是差值，标注为还原后的 Action 表行号。"
+        },
+        {
+          "rva": 11712538,
+          "kind": "Action",
+          "id": 25807,
+          "evidence": "与前序减法一起判断入口 actionId 的等值分支。此处编码的立即数是差值，标注为还原后的 Action 表行号。"
+        },
+        {
+          "rva": 11712548,
+          "kind": "Action",
+          "id": 44881,
+          "evidence": "直接对入口 actionId 减去此 Action 表行号，按零标志判断是否命中。"
+        },
+        {
+          "rva": 11712556,
+          "kind": "Action",
+          "id": 44892,
+          "evidence": "与前序减法一起判断入口 actionId 的等值分支。此处编码的立即数是差值，标注为还原后的 Action 表行号。"
+        },
+        {
+          "rva": 11712561,
+          "kind": "Action",
+          "id": 44894,
+          "evidence": "与前序减法一起判断入口 actionId 的等值分支。此处编码的立即数是差值，标注为还原后的 Action 表行号。"
+        }
+      ],
       "cppPseudocode": [
         {
           "rva": 0,
@@ -53843,7 +57344,10 @@
         },
         {
           "rva": 11712502,
-          "text": "  if (actionId == 0x433f) {"
+          "text": "  if (actionId == 0x433f) {",
+          "gameIdRvas": [
+            11712502
+          ]
         },
         {
           "rva": 11712674,
@@ -53855,7 +57359,10 @@
         },
         {
           "rva": 11712513,
-          "text": "  else if (actionId == 0x64c6) {"
+          "text": "  else if (actionId == 0x64c6) {",
+          "gameIdRvas": [
+            11712513
+          ]
         },
         {
           "rva": 11712670,
@@ -53867,7 +57374,10 @@
         },
         {
           "rva": 11712524,
-          "text": "  else if (actionId == 0x64cd) {"
+          "text": "  else if (actionId == 0x64cd) {",
+          "gameIdRvas": [
+            11712524
+          ]
         },
         {
           "rva": 11712666,
@@ -53879,7 +57389,10 @@
         },
         {
           "rva": 11712533,
-          "text": "  else if (actionId == 0x64ce) {"
+          "text": "  else if (actionId == 0x64ce) {",
+          "gameIdRvas": [
+            11712533
+          ]
         },
         {
           "rva": 11712662,
@@ -53896,11 +57409,17 @@
         {
           "rva": 11712538,
           "text": "    if (actionId != 0x64cf) {",
-          "comment": "机器码在相等或测试结果为零时转至 RVA 0xB2B892。"
+          "comment": "机器码在相等或测试结果为零时转至 RVA 0xB2B892。",
+          "gameIdRvas": [
+            11712538
+          ]
         },
         {
           "rva": 11712548,
-          "text": "      if (actionId == 0xaf51) {"
+          "text": "      if (actionId == 0xaf51) {",
+          "gameIdRvas": [
+            11712548
+          ]
         },
         {
           "rva": 11712575,
@@ -53912,7 +57431,10 @@
         },
         {
           "rva": 11712556,
-          "text": "      else if (actionId == 0xaf5c) {"
+          "text": "      else if (actionId == 0xaf5c) {",
+          "gameIdRvas": [
+            11712556
+          ]
         },
         {
           "rva": 11712571,
@@ -53929,7 +57451,10 @@
         {
           "rva": 11712561,
           "text": "        if (actionId != 0xaf5e) {",
-          "comment": "机器码在不相等或测试结果非零时转至 RVA 0xB2B886。"
+          "comment": "机器码在不相等或测试结果非零时转至 RVA 0xB2B886。",
+          "gameIdRvas": [
+            11712561
+          ]
         },
         {
           "rva": 11712651,
@@ -53949,7 +57474,7 @@
         },
         {
           "rva": 11712584,
-          "text": "      gaugeCode = sub_8EE230(ActionManager::Instance,summonIndex);",
+          "text": "      gaugeCode = ActionManager.sub_8EE230(ActionManager::Instance,summonIndex);",
           "comment": "进入 RVA 0x8EE230 的辅助函数，其输入输出的业务含义待核实。"
         },
         {
@@ -54109,7 +57634,7 @@
         "parameters": [
           {
             "name": "actionId",
-            "description": "技能编号。动作类型独立传入时，按该类型解释编号。"
+            "description": "Action 表中的技能编号。"
           }
         ],
         "returns": "返回召唤动作的附加参数。查不到召唤键内容时返回 0。"
@@ -54276,7 +57801,7 @@
         },
         {
           "rva": 12466903,
-          "text": "            available = sub_8E7280(actionManager, 1, cachedActionId, 0, true);",
+          "text": "            available = ActionManager.sub_8E7280(actionManager, 1, cachedActionId, 0, true);",
           "comment": "进入 RVA 0x8E7280 的辅助函数，其输入输出的业务含义待核实。"
         },
         {
@@ -54454,7 +57979,7 @@
         },
         {
           "rva": 12474546,
-          "text": "        return !unlock || sub_8F1A20(&global_28B0EC0, 1, unlock);",
+          "text": "        return !unlock || ActionManager.sub_8F1A20(&global_28B0EC0, 1, unlock);",
           "comment": "将 RVA 0x8F1A20 的调用结果直接传回上层，具体返回约定待核实。"
         },
         {
@@ -54639,7 +58164,7 @@
         },
         {
           "rva": 12476267,
-          "text": "            sub_8ECB20(actionManager, result, rule.delayMs / 1000.0f);",
+          "text": "            ActionManager.sub_8ECB20(actionManager, result, rule.delayMs / 1000.0f);",
           "comment": "进入 RVA 0x8ECB20 的辅助函数，其输入输出的业务含义待核实。"
         },
         {
@@ -56818,6 +60343,9 @@
         {
           "rva": 27450048,
           "text": "    if (state->ptr_105B0 && actionId == 44921 && (state->flags_105C4 & (1u << 17)))",
+          "gameIdRvas": [
+            27450058
+          ],
           "comment": "机器码在相等或测试结果为零时转至 RVA 0x1A2DAE2。"
         },
         {

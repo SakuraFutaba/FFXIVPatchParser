@@ -5,15 +5,34 @@
   <UserControl.Resources>
     <Style x:Key="PatchFunctionCodeCell" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{DynamicResource DisassemblyFont}"/>
-      <Setter Property="FontSize" Value="{DynamicResource DisassemblyFontSize}"/>
+      <Setter Property="FontSize" Value="{DynamicResource DisassemblyTableFontSize}"/>
       <Setter Property="FontWeight" Value="{DynamicResource DisassemblyFontWeight}"/>
       <Setter Property="local:FontPreferences.UseDisassemblyTypography" Value="True"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
       <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
     </Style>
+    <Style x:Key="DiffAddress" TargetType="TextBlock" BasedOn="{StaticResource PatchFunctionCodeCell}">
+      <Setter Property="MinWidth" Value="88"/><Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="Margin" Value="4,0,8,0"/>
+    </Style>
+    <Style x:Key="BeforeDiffSurface" TargetType="Border">
+      <Setter Property="BorderThickness" Value="0,0,1,0"/><Setter Property="BorderBrush" Value="#247689A0"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Change}" Value="修改"><Setter Property="Background" Value="#34F48888"/></DataTrigger>
+        <DataTrigger Binding="{Binding Change}" Value="移除"><Setter Property="Background" Value="#34F48888"/></DataTrigger>
+        <DataTrigger Binding="{Binding Change}" Value="仅旧版"><Setter Property="Background" Value="#34F48888"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="AfterDiffSurface" TargetType="Border">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Change}" Value="修改"><Setter Property="Background" Value="#3060C987"/></DataTrigger>
+        <DataTrigger Binding="{Binding Change}" Value="新增"><Setter Property="Background" Value="#3060C987"/></DataTrigger>
+        <DataTrigger Binding="{Binding Change}" Value="仅新版"><Setter Property="Background" Value="#3060C987"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
   </UserControl.Resources>
   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="288"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="DirectoryColumn" Width="288"/><ColumnDefinition x:Name="DividerColumn" Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Grid x:Name="DirectoryPane">
       <TextBox x:Name="SearchBox" Tag="筛选函数名或 RVA…" Visibility="Collapsed" TextChanged="FilterChanged"/>
       <ListBox x:Name="FunctionList" Style="{StaticResource WorkspaceDirectoryList}" SelectionChanged="FunctionSelected"
@@ -26,20 +45,21 @@
         </ListBox.ItemTemplate>
       </ListBox>
     </Grid>
-    <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整函数目录宽度"/>
+    <GridSplitter x:Name="DirectoryDivider" Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整函数目录宽度"/>
     <Grid Grid.Column="2">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <StackPanel Visibility="Collapsed">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <StackPanel x:Name="LocalTools" Orientation="Horizontal" Visibility="Collapsed">
         <StackPanel x:Name="Actions" Orientation="Horizontal">
           <Button Content="旧版 EXE…" Click="PickOld" Style="{StaticResource PreviewToolbarButton}"/>
           <Button Content="国服归档…" Click="PickArchive" Style="{StaticResource PreviewToolbarButton}"/>
           <Button Content="新版 EXE…" Click="PickNew" Style="{StaticResource PreviewToolbarButton}"/>
           <Button Content="全量 EXE…" Click="PickOfficial" Style="{StaticResource PreviewToolbarButton}"/>
+          <Button x:Name="ManualPairButton" Content="指定 RVA…" Click="ManualPairClicked" IsEnabled="False" Style="{StaticResource PreviewToolbarButton}"/>
           <Button x:Name="CompareButton" Content="对比" Click="CompareClicked" Style="{StaticResource PreviewToolbarButton}"/>
         </StackPanel>
         <Button x:Name="CancelButton" Content="取消" Click="CancelClicked" IsEnabled="False" Style="{StaticResource PreviewToolbarButton}"/>
       </StackPanel>
-      <StackPanel Margin="8,2,8,4">
+      <StackPanel Grid.Row="1" Margin="8,2,8,4">
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
           <TextBlock x:Name="BeforeTitle" TextTrimming="CharacterEllipsis"/>
@@ -52,28 +72,31 @@
         <TextBlock x:Name="Status" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Visibility="Collapsed"
                    AutomationProperties.LiveSetting="Polite"/>
       </StackPanel>
-      <DataGrid x:Name="DiffGrid" Grid.Row="1" Style="{StaticResource WorkspaceTableGrid}" CellStyle="{StaticResource WorkspaceTableCell}"
+      <DataGrid x:Name="DiffGrid" Grid.Row="2" Style="{StaticResource WorkspaceTableGrid}" CellStyle="{StaticResource WorkspaceTableCell}"
                 ColumnHeaderStyle="{StaticResource WorkspaceTableHeader}" AutoGenerateColumns="False" CanUserSortColumns="False"
-                RowHeight="{DynamicResource DisassemblyRowHeight}" AutomationProperties.Name="函数汇编变化">
-        <DataGrid.RowStyle>
-          <Style TargetType="DataGridRow">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding Change}" Value="新增"><Setter Property="Background" Value="#E3F3E7"/></DataTrigger>
-              <DataTrigger Binding="{Binding Change}" Value="移除"><Setter Property="Background" Value="#FAE6E6"/></DataTrigger>
-              <DataTrigger Binding="{Binding Change}" Value="修改"><Setter Property="Background" Value="#FDF1D9"/></DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </DataGrid.RowStyle>
+                IsReadOnly="True" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                MouseDoubleClick="OpenDiffAddress" RowHeight="{DynamicResource DisassemblyRowHeight}" AutomationProperties.Name="并排比较函数汇编">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="变化" Binding="{Binding Change}" Width="72"/>
-          <DataGridTextColumn Header="旧 RVA" Binding="{Binding Before.Rva, StringFormat=0x{0:X}, FallbackValue=''}"
-                              ElementStyle="{StaticResource PatchFunctionCodeCell}" Width="SizeToCells" MinWidth="110"/>
-          <DataGridTextColumn Header="旧版指令" Binding="{Binding Before.Text, FallbackValue=''}"
-                              ElementStyle="{StaticResource PatchFunctionCodeCell}" Width="*"/>
-          <DataGridTextColumn Header="新 RVA" Binding="{Binding After.Rva, StringFormat=0x{0:X}, FallbackValue=''}"
-                              ElementStyle="{StaticResource PatchFunctionCodeCell}" Width="SizeToCells" MinWidth="110"/>
-          <DataGridTextColumn Header="新版指令" Binding="{Binding After.Text, FallbackValue=''}"
-                              ElementStyle="{StaticResource PatchFunctionCodeCell}" Width="*"/>
+          <DataGridTemplateColumn Header="旧版 RVA 与指令" Width="*">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource BeforeDiffSurface}">
+                  <DockPanel><TextBlock DockPanel.Dock="Left" Text="{Binding Before.Rva, StringFormat=0x{0:X}}" Style="{StaticResource DiffAddress}"/>
+                    <TextBlock Text="{Binding Before.Text}" Style="{StaticResource PatchFunctionCodeCell}"/></DockPanel>
+                </Border>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="新版 RVA 与指令" Width="*">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource AfterDiffSurface}">
+                  <DockPanel><TextBlock DockPanel.Dock="Left" Text="{Binding After.Rva, StringFormat=0x{0:X}}" Style="{StaticResource DiffAddress}"/>
+                    <TextBlock Text="{Binding After.Text}" Style="{StaticResource PatchFunctionCodeCell}"/></DockPanel>
+                </Border>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
         </DataGrid.Columns>
       </DataGrid>
     </Grid>

@@ -54,6 +54,7 @@
     { "index": 12, "name": "ClassJobLevel" },
     { "index": 15, "name": "Range" },
     { "index": 29, "name": "EffectRange" },
+    { "index": 33, "name": "PrimaryCostValue" },
     {
       "index": 50,
       "name": "ClassJobCategory",

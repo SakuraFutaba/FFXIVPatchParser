@@ -59,6 +59,13 @@ public partial class SqPackBrowser : UserControl
         GameFunctionsDirectoryHost.Content = GameFunctionsView.FunctionDirectory;
         GameFunctionsView.FunctionChosen += () => _ = OpenFunctionExecutableAsync();
         GameFunctionsView.NavigateRequested += (_, e) => ShowGameExecutableBytes(e.FileOffset);
+        GameFunctionsView.CppDocumentRequested += async (function, anchor, name) => await OpenExecutableCppAsync(function, anchor, name);
+        GameFunctionsView.ImageDocumentRequested += async (address, offset) =>
+        {
+            if (physicalFile is { } path) await ShowExecutableAddressAsync(path, address, offset);
+        };
+        GameFunctionsView.CompareDocumentRequested += async (function, name) => await OpenExecutableDiffAsync(function, name);
+        LocalExecutableDiff.OpenAddressRequested += async (path, address) => await ShowExecutableAddressAsync(path, address);
         GameFunctionsView.GameDataNavigateRequested += async (_, e) => await OpenFunctionGameDataAsync(e.Sheet, e.RowId);
         GameFunctionsView.TableNavigateRequested += async (_, reference) => await OpenFunctionTableAsync(reference);
         FileMapPreview.ShowMapBrowser(false);
