@@ -13,7 +13,8 @@ public partial class UldBrowser
 {
     private const string ActionDetailLayout = "ui/uld/actiondetail.uld";
     private const string StatusDetailLayout = "ui/uld/status.uld";
-    private const string EmptyActionDetail = "输入技能、状态或特性的 ID 查看详情。";
+    private const string DefaultActionDetailIcon = "ui/icon/000000/000405.tex";
+    private const string EmptyActionDetail = "输入技能、状态、特性或职业的 ID 查看详情。";
     private sealed record ActionDetailIconLayout(BitmapSource? Frame, Rect IconBounds, Rect FrameBounds);
     private sealed record ActionDetailPreview(GameActionDetail Detail, BitmapSource? Icon, ActionDetailIconLayout? Layout, BitmapSource? UnlockJobIcon);
     private sealed record ActionDetailHoverTarget(Canvas Slot, Func<uint> Action, string? KeyLabel);
@@ -50,15 +51,30 @@ public partial class UldBrowser
             var preview = await ReadTracked<ActionDetailPreview?>(() =>
             {
                 token.ThrowIfCancellationRequested();
-                if (game.ReadActionDetail(kind, id, key.Theme, key.Job) is not { } detail) return null;
-                return new(detail, ActionDetailCard.ReadIcon(game, detail.Icon), null,
-                    detail.Level > 0 ? ActionDetailCard.ReadIcon(game, detail.UnlockJobIcon) : null);
+                var detail = TryReadActionDetailAsset(() => game.ReadActionDetail(kind, id, key.Theme, key.Job, includeUnnamed: true)) ??
+                    new(kind, id, "", 0, DetailKindLabel(kind), 0, null, null, null, null, null, [], false);
+                var icon = TryReadActionDetailAsset(() => ActionDetailCard.ReadIcon(game, detail.Icon));
+                if (icon == null && kind == GameActionDetailKind.Action)
+                    icon = DecodeTexture(game, DefaultActionDetailIcon, out _);
+                return new(detail, icon, null, detail.Level > 0
+                    ? TryReadActionDetailAsset(() => ActionDetailCard.ReadIcon(game, detail.UnlockJobIcon)) : null);
             });
             token.ThrowIfCancellationRequested();
             if (preview?.Icon == null || kind == GameActionDetailKind.Status) return preview;
             if (!actionDetailIconLayouts.TryGetValue(key.Theme, out var layout))
-                actionDetailIconLayouts[key.Theme] = layout = ReadTracked(() => ReadActionDetailIconLayout(game, key.Theme));
+                actionDetailIconLayouts[key.Theme] = layout = ReadTracked(() => TryReadActionDetailAsset(() => ReadActionDetailIconLayout(game, key.Theme)));
             return preview with { Layout = await layout };
+        }
+    }
+
+    private static T? TryReadActionDetailAsset<T>(Func<T?> read) where T : class
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is System.IO.IOException or System.IO.InvalidDataException or NotSupportedException or
+            ArgumentException or IndexOutOfRangeException or OverflowException or FormatException or InvalidCastException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            return null;
         }
     }
 
@@ -288,7 +304,8 @@ public partial class UldBrowser
 
     private static string DetailKindLabel(GameActionDetailKind kind) => kind switch
     {
-        GameActionDetailKind.Action => "技能", GameActionDetailKind.Status => "状态", GameActionDetailKind.Trait => "特性", _ => "详情"
+        GameActionDetailKind.Action => "技能", GameActionDetailKind.Status => "状态", GameActionDetailKind.Trait => "特性",
+        GameActionDetailKind.ClassJob => "职业", _ => "详情"
     };
 
     private static CustomPopupPlacement[] PlaceActionDetail(Size popup, Size target, Point _) =>

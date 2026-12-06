@@ -63,6 +63,7 @@ internal static class TableColumnSizing
     internal static IReadOnlyList<TRow> ViewportRows<TRow>(DataGrid grid, IReadOnlyList<TRow> fallback)
     {
         IReadOnlyList<TRow> InitialWindow() => fallback.Take(Math.Clamp((int)(grid.ActualHeight / Math.Max(1, grid.MinRowHeight)) + 2, 24, 100)).ToArray();
+        if (grid.ItemsSource == null) return InitialWindow();
         grid.UpdateLayout();
         var viewer = FindScrollViewer(grid);
         if (viewer == null) return InitialWindow();

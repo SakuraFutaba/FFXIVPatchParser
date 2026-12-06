@@ -19,6 +19,33 @@ public partial class MainWindow
         ShowFontPreferencesError(FontPreferences.StartupError);
     }
 
+    private void EditorVisualPreferencesSettingsLoaded(object sender, RoutedEventArgs e)
+    {
+        RainbowIndentSetting.IsChecked = EditorVisualPreferences.RainbowIndentEnabled;
+        string? error = EditorVisualPreferences.StartupError;
+        ShowEditorVisualPreferencesError(error == null ? null : "无法读取文本编辑器设置。" + error);
+    }
+
+    private void ApplyRainbowIndentSetting(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            EditorVisualPreferences.SaveRainbowIndentEnabled(RainbowIndentSetting.IsChecked == true);
+            ShowEditorVisualPreferencesError(null);
+        }
+        catch (Exception ex) when (FontPreferences.IsPreferenceError(ex))
+        {
+            RainbowIndentSetting.IsChecked = EditorVisualPreferences.RainbowIndentEnabled;
+            ShowEditorVisualPreferencesError("无法保存彩虹缩进设置。" + ex.Message);
+        }
+    }
+
+    private void ShowEditorVisualPreferencesError(string? error)
+    {
+        EditorVisualPreferencesError.Text = error ?? "";
+        EditorVisualPreferencesError.Visibility = error == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void ChooseVsCodeFontSettings(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog

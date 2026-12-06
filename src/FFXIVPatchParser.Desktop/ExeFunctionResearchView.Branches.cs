@@ -17,30 +17,43 @@ public partial class ExeFunctionResearchView
 
     private IReadOnlyList<AssemblyBranchGutter.Edge> ReadImageBranches(int first, int last)
     {
-        if (imageListing is not { } listing) return [];
+        if (imageListing is not { } listing || imageRows is not { } rows) return [];
         var edges = new List<AssemblyBranchGutter.Edge>();
         var visibleFunctions = new HashSet<ClientFunctionDirectoryEntry>();
         int start = Math.Max(0, first - NearbyJumpRows);
-        int end = Math.Min(listing.Count - 1, last + NearbyJumpRows);
-        foreach (var (position, rva, _, instruction) in listing.EnumerateInstructions(start, false, default))
+        int end = Math.Min(rows.Count - 1, last + NearbyJumpRows);
+        for (int visibleStart = start; visibleStart <= end;)
         {
-            if (position > end) break;
-            var function = FindDirectoryEntry(rva)?.Directory;
-            bool visible = position >= first && position <= last;
-            if (visible && function is { } entry) visibleFunctions.Add(entry);
-            if (!TryBranchTarget(instruction, out uint target)) continue;
-            bool local = function is { } source && FindDirectoryEntry(target)?.Rva == source.Rva;
-            if (local) continue;
-            int targetRow = listing.FindInstructionRow(target);
-            if (targetRow < 0) continue;
-            bool remote = Math.Abs(position - targetRow) > NearbyJumpRows;
-            if (remote ? visible : Math.Min(position, targetRow) <= last && Math.Max(position, targetRow) >= first)
-                edges.Add(new(position, targetRow, instruction.FlowControl == FlowControl.ConditionalBranch, remote));
+            int sourceStart = rows.SourceIndexAt(visibleStart);
+            int sourceEnd = sourceStart;
+            int next = visibleStart + 1;
+            while (next <= end && rows.SourceIndexAt(next) == sourceEnd + 1) { sourceEnd++; next++; }
+            foreach (var (sourceRow, rva, _, instruction) in listing.EnumerateInstructions(sourceStart, false, default))
+            {
+                if (sourceRow > sourceEnd) break;
+                int position = visibleStart + sourceRow - sourceStart;
+                var function = FindDirectoryEntry(rva)?.Directory;
+                bool visible = position >= first && position <= last;
+                if (visible && function is { } entry) visibleFunctions.Add(entry);
+                if (!TryBranchTarget(instruction, out uint target)) continue;
+                bool local = function is { } source && FindDirectoryEntry(target)?.Rva == source.Rva;
+                if (local) continue;
+                int targetRow = rows.VisibleIndexOf(listing.FindInstructionRow(target));
+                if (targetRow < 0) continue;
+                bool remote = Math.Abs(position - targetRow) > NearbyJumpRows;
+                if (remote ? visible : Math.Min(position, targetRow) <= last && Math.Max(position, targetRow) >= first)
+                    edges.Add(new(position, targetRow, instruction.FlowControl == FlowControl.ConditionalBranch, remote));
+            }
+            visibleStart = next;
         }
 
         foreach (var function in visibleFunctions)
-            edges.AddRange(ReadFunctionBranches(listing, function).Where(edge =>
-                Math.Min(edge.Source, edge.Target) <= last && Math.Max(edge.Source, edge.Target) >= first));
+            foreach (var edge in ReadFunctionBranches(listing, function))
+            {
+                int source = rows.VisibleIndexOf(edge.Source), target = rows.VisibleIndexOf(edge.Target);
+                if (source >= 0 && target >= 0 && Math.Min(source, target) <= last && Math.Max(source, target) >= first)
+                    edges.Add(edge with { Source = source, Target = target });
+            }
         return edges;
     }
 

@@ -20,24 +20,54 @@ public partial class ExeFunctionResearchView
         int slot = 0;
         for (int i = 0; i < tokens.Length; i++)
         {
-            if (!IsAssemblyNumberSlot(tokens[i].Kind)) continue;
-            if (!radices.TryGetValue(slot++, out var radix) || !TryAssemblyMagnitude(tokens[i], out ulong magnitude)) continue;
-            string sign = tokens[i].Text.StartsWith('-') ? "-" : "";
-            tokens[i] = tokens[i] with { Text = sign + CodeNumberRadixMenu.Format(magnitude, radix) };
+            if (!IsAssemblyNumberSlot(tokens[i])) continue;
+            if (!radices.TryGetValue(slot++, out var radix) || !TryAssemblyValue(tokens[i], out ulong bits)) continue;
+            var token = tokens[i];
+            string value = AssemblyValueText(token, bits, radix);
+            if (token.NumberByteCount > 0 && i > 0 && tokens[i - 1] is
+                { Kind: ClientInstructionTokenKind.Punctuation, Text: "+" or "-" } op)
+            {
+                // Iced 将正负号拆成独立 token。位移保留运算符，立即数自带符号。
+                bool binary = i >= 2 && tokens[i - 2].Kind is ClientInstructionTokenKind.Register or ClientInstructionTokenKind.Number;
+                if (binary && radix is CodeNumberRadix.Float or CodeNumberRadix.Double)
+                {
+                    string floatingType = radix == CodeNumberRadix.Float ? "float" : "double";
+                    value = $"std::bit_cast<int{token.NumberByteCount * 8}_t>({floatingType}({value}))";
+                }
+                else if (binary && op.Text == "-" && !value.StartsWith('-'))
+                {
+                    value = $"int{token.NumberByteCount * 8}_t({value})";
+                }
+                bool negative = value.StartsWith('-');
+                tokens[i - 1] = op with { Text = !binary ? "" : negative ? "-" : "+" };
+                if (binary && negative) value = value[1..];
+            }
+            tokens[i] = token with { Text = value };
         }
         return tokens;
     }
 
-    private static bool IsAssemblyNumberSlot(ClientInstructionTokenKind kind) => kind is ClientInstructionTokenKind.Number or
+    private static bool IsAssemblyNumberSlot(ClientInstructionToken token) => !token.RawNumberBytes.IsEmpty || token.Kind is ClientInstructionTokenKind.Number or
         ClientInstructionTokenKind.Address or ClientInstructionTokenKind.FunctionSymbol or ClientInstructionTokenKind.VirtualTableSymbol or
         ClientInstructionTokenKind.InstanceSymbol or ClientInstructionTokenKind.StaticSymbol;
 
-    private static bool TryAssemblyMagnitude(ClientInstructionToken token, out ulong magnitude)
+    private static bool TryAssemblyValue(ClientInstructionToken token, out ulong bits)
     {
-        magnitude = 0;
-        return token.Kind is ClientInstructionTokenKind.Number or ClientInstructionTokenKind.Address &&
-            CodeNumberRadixMenu.TryParse(token.Text.AsSpan(token.Text.StartsWith('-') ? 1 : 0), out magnitude);
+        bits = 0;
+        if (!token.RawNumberBytes.IsEmpty) return true;
+        if (token.Kind is not (ClientInstructionTokenKind.Number or ClientInstructionTokenKind.Address)) return false;
+        if (token.RawNumber is ulong raw)
+        {
+            bits = raw;
+            return true;
+        }
+        return CodeNumberRadixMenu.TryParse(token.Text.AsSpan(token.Text.StartsWith('-') ? 1 : 0), out bits);
     }
+
+    private static string AssemblyValueText(ClientInstructionToken token, ulong bits, CodeNumberRadix radix) =>
+        !token.RawNumberBytes.IsEmpty ? CodeNumberRadixMenu.FormatBits(token.RawNumberBytes.Span, radix) :
+        token.RawNumber.HasValue ? CodeNumberRadixMenu.FormatBits(bits, token.NumberByteCount, radix) :
+        (token.Text.StartsWith('-') ? "-" : "") + CodeNumberRadixMenu.Format(bits, radix);
 
     private void PopulateAssemblyNumberMenu(AssemblyRow? row, DependencyObject? hit)
     {
@@ -59,13 +89,12 @@ public partial class ExeFunctionResearchView
         {
             if (position >= tokens.Count) break;
             var token = tokens[position++];
-            if (!IsAssemblyNumberSlot(token.Kind)) continue;
+            if (!IsAssemblyNumberSlot(token)) continue;
             if (inline is Run run && (ReferenceEquals(run, hit) || AssemblyHoverBounds(text, run).Contains(point)) &&
-                TryAssemblyMagnitude(token, out ulong magnitude))
+                TryAssemblyValue(token, out ulong bits))
             {
-                string sign = token.Text.StartsWith('-') || position > 1 && tokens[position - 2].Text == "-" ? "-" : "";
                 int selectedSlot = slot;
-                assemblyRadixItems = CodeNumberRadixMenu.CreateItems(radix => sign + CodeNumberRadixMenu.Format(magnitude, radix),
+                assemblyRadixItems = CodeNumberRadixMenu.CreateItems(token.NumberByteCount, radix => AssemblyValueText(token, bits, radix),
                     radix => SetAssemblyRadix(row, selectedSlot, radix));
                 for (int i = 0; i < assemblyRadixItems.Length; i++) menu.Items.Insert(i, assemblyRadixItems[i]);
                 menu.Items.Insert(assemblyRadixItems.Length, assemblyRadixSeparator);

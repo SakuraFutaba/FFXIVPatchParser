@@ -9,9 +9,10 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="Iced-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="ClientStructs-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Decompiler/ExportFunction.java" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup><EmbeddedResource Include="Definitions/*.json" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Definitions/*.json;Definitions/ClientSymbols.*.json.gz;Definitions/ClientVtables.*.json.gz;Definitions/ClientStructs.*.json.gz;Definitions/ClientDecompiled.*.json.gz" /></ItemGroup>
   <ItemGroup Condition="'$(UseDalamudLibraries)' == 'true'">
     <DalamudLibrary Include="Lumina;BCnEncoder;CommunityToolkit.HighPerformance;Microsoft.Extensions.ObjectPool;Iced">
       <HintPath>$(DalamudLibPath)/%(Identity).dll</HintPath>

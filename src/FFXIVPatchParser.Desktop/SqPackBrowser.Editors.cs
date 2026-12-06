@@ -5,7 +5,7 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class SqPackBrowser
 {
-    internal enum EditorGroup { Textures, Uld, Models, Character, Audio, Maps, NativeTables, Research, PatchImages, PatchModels, PatchAudio, Files, GameFiles }
+    internal enum EditorGroup { Textures, Uld, Models, Character, Audio, Maps, NativeTables, Research, PatchImages, PatchModels, PatchAudio, Files, GameFiles, Code }
 
     private readonly Dictionary<EditorGroup, WorkspaceEditorTabs> editors = [];
     internal event Action? EditorTabsChanged;
@@ -23,6 +23,7 @@ public partial class SqPackBrowser
         SqPackPage.PatchImages => EditorGroup.PatchImages,
         SqPackPage.PatchModels => EditorGroup.PatchModels,
         SqPackPage.PatchAudio => EditorGroup.PatchAudio,
+        SqPackPage.Code => EditorGroup.Code,
         SqPackPage.Files => showGameDirectory ? EditorGroup.GameFiles : EditorGroup.Files,
         _ => null
     };
@@ -88,6 +89,14 @@ public partial class SqPackBrowser
         LocalUldBrowser.Editors = Group(EditorGroup.Uld, LocalUldBrowser.CloseEditor);
         LocalUldBrowser.Editors.BindPin(LocalUldBrowser.UldDirectoryList, e => FindAncestor<ListBoxItem>(e) != null);
         Group(EditorGroup.Files, () => { CancelFilePreview(); FileTree.ClearSelection(); ResetFilePreview(); FileEditorCleared?.Invoke(); }, FileTree.DirectoryTree);
+        Group(EditorGroup.Code, () =>
+        {
+            physicalFile = null;
+            showExecutableDiff = false;
+            LocalExecutableDiff.CancelWork();
+            ClearGameFilePreview();
+            GameFilePath.Text = "选择代码条目查看详情。";
+        });
         Group(EditorGroup.GameFiles, () =>
         {
             PathTreeView.ClearSelection(GameFileResults);

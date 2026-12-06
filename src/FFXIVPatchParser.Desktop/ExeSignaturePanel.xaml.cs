@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace FFXIVPatchParser.Desktop;
 
@@ -40,6 +42,10 @@ public partial class ExeSignaturePanel : UserControl
     private bool updatingRows;
 
     internal FrameworkElement Directory => SignatureDirectory;
+    internal TextBox SearchBox => SignatureFilter;
+    internal Panel FilterOptions { get; }
+    internal bool HasFilterOptions => CategoryFilter.SelectedIndex > 0;
+    internal event Action? FilterOptionsChanged;
     internal event Action? ResultChosen;
     internal event Action<uint, bool>? OpenAddressRequested;
 
@@ -47,12 +53,61 @@ public partial class ExeSignaturePanel : UserControl
     {
         InitializeComponent();
         SignatureLayout.Children.Remove(SignatureDirectory);
+        SignatureFilters.Children.Remove(CategoryFilter);
+        CategoryFilter.Margin = default;
+        CategoryFilter.Width = 145;
+        FilterOptions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0), Children = { CategoryFilter } };
         CategoryFilter.ItemsSource = new FilterChoice[]
         {
             new(Category.All, "全部签名"), new(Category.Functions, "已定位函数"),
             new(Category.Data, "静态符号"), new(Category.Unresolved, "需复核")
         };
         CategoryFilter.SelectedIndex = 0;
+    }
+
+    internal QuickSearch QuickSignatures() => WorkspaceQuickSources.Rows(rows,
+        row => row.Result.Name, row => $"{row.Address} · {row.Status}", row =>
+        {
+            SelectResult(row.Result);
+            ResultChosen?.Invoke();
+        });
+
+    internal Action CaptureView()
+    {
+        var selected = selectedResult;
+        string query = SignatureFilter.Text;
+        int category = CategoryFilter.SelectedIndex;
+        var scroll = FindSignatureScroller(SignatureRows);
+        double top = scroll?.VerticalOffset ?? 0, left = scroll?.HorizontalOffset ?? 0;
+        double evidenceTop = SignatureEvidence.VerticalOffset;
+        return () =>
+        {
+            updatingFilters = true;
+            try
+            {
+                CategoryFilter.SelectedIndex = category;
+                SignatureFilter.Text = query;
+            }
+            finally { updatingFilters = false; }
+            selectedResult = selected == null ? null : rows.FirstOrDefault(row => row.Result.Name == selected.Name &&
+                row.Result.Pattern == selected.Pattern)?.Result;
+            ApplyFilter(selectedResult, revealSelection: false);
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                SignatureEvidence.ScrollToVerticalOffset(evidenceTop);
+                if (FindSignatureScroller(SignatureRows) is not { } restoredScroll) return;
+                restoredScroll.ScrollToVerticalOffset(top);
+                restoredScroll.ScrollToHorizontalOffset(left);
+            }, DispatcherPriority.Loaded);
+        };
+    }
+
+    private static ScrollViewer? FindSignatureScroller(DependencyObject root)
+    {
+        if (root is ScrollViewer scroll) return scroll;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindSignatureScroller(VisualTreeHelper.GetChild(root, i)) is { } found) return found;
+        return null;
     }
 
     internal void SetIndex(ClientFunctionIndex? next)
@@ -87,10 +142,14 @@ public partial class ExeSignaturePanel : UserControl
     }
 
     private void FilterChanged(object sender, TextChangedEventArgs e) => ApplyFilter(selectedResult);
-    private void CategoryChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter(selectedResult);
+    private void CategoryChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ApplyFilter(selectedResult);
+        if (!updatingFilters) FilterOptionsChanged?.Invoke();
+    }
     private ClientSignatureResult? Selected => (SignatureRows?.SelectedItem as SignatureRow)?.Result;
 
-    private void ApplyFilter(ClientSignatureResult? selected)
+    private void ApplyFilter(ClientSignatureResult? selected, bool revealSelection = true)
     {
         if (updatingFilters || SignatureRows == null) return;
         var category = (CategoryFilter.SelectedItem as FilterChoice)?.Category ?? Category.All;
@@ -105,7 +164,7 @@ public partial class ExeSignaturePanel : UserControl
             SignatureRows.SelectedItem = selected == null ? null : matches.FirstOrDefault(row => ReferenceEquals(row.Result, selected));
         }
         finally { updatingRows = false; }
-        if (SignatureRows.SelectedItem is { } row && SignatureRows.IsVisible) SignatureRows.ScrollIntoView(row);
+        if (revealSelection && SignatureRows.SelectedItem is { } row) DirectoryScroll.Reveal(SignatureRows, row);
         EmptyResult.Text = matches.Length == 0
             ? rows.Length == 0 ? "当前客户端没有可显示的签名结果。" : "没有匹配的签名。"
             : "";

@@ -44,7 +44,7 @@ public sealed class RelationResolver(SaintCoinachDefinitions definitions, ITable
             return effective[sheet] = imported;
         }
         var builtIn = definitions.GetVerifiedBuiltIn(sheet, raw.Columns);
-        if (builtIn is not null && sheet == "TerritoryIntendedUse")
+        if (builtIn is not null && sheet is "TerritoryIntendedUse" or "Permission")
         {
             verified.Add(sheet);
             return effective[sheet] = builtIn;

@@ -59,6 +59,14 @@ public partial class App : Application
     public static void SetShowSearchClearButton(DependencyObject target, bool value) =>
         target.SetValue(ShowSearchClearButtonProperty, value);
 
+    public static readonly DependencyProperty SearchOptionsContentProperty =
+        DependencyProperty.RegisterAttached("SearchOptionsContent", typeof(UIElement), typeof(App), new PropertyMetadata(null));
+
+    public static UIElement? GetSearchOptionsContent(DependencyObject target) => (UIElement?)target.GetValue(SearchOptionsContentProperty);
+
+    public static void SetSearchOptionsContent(DependencyObject target, UIElement? value) =>
+        target.SetValue(SearchOptionsContentProperty, value);
+
     public static readonly DependencyProperty ClipBottomCornerRadiusProperty =
         DependencyProperty.RegisterAttached("ClipBottomCornerRadius", typeof(double), typeof(App),
             new PropertyMetadata(0d, ClipCornerRadiusChanged));

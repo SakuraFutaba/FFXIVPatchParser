@@ -34,9 +34,17 @@ public partial class ExeFunctionResearchView : UserControl
 
     private sealed record FunctionChoice(ClientFunctionDirectoryEntry Directory, ClientFunctionEntry? Entry = null, string? Alias = null)
     {
+        public int SymbolKind { get; init; } = 1;
+        public bool Auxiliary { get; init; }
+        public string? ReviewEvidence { get; init; }
+        public bool NeedsReview => ReviewEvidence != null;
+        public string DirectoryState => NeedsReview ? "需复核" : SymbolKind switch
+        {
+            2 => "虚表", 3 => "实例", 5 => "常量", 6 => "全局", 4 => "静态", _ => ""
+        };
         public string Name => Alias ?? Directory.Name;
         public uint Rva => Directory.Rva;
-        public string Address => Hex(Rva);
+        public string Address => NeedsReview ? "" : Hex(Rva);
         public string DirectoryLabel
         {
             get
@@ -49,7 +57,8 @@ public partial class ExeFunctionResearchView : UserControl
                 return owner < 0 ? Name : Name[(owner + 1)..];
             }
         }
-        public string DirectoryToolTip => $"{Name} · {Address}";
+        public string DirectoryToolTip => NeedsReview ? $"{Name} · 需复核\n{ReviewEvidence}" :
+            string.IsNullOrEmpty(Directory.NameSource) ? $"{Name} · {Address}" : $"{Name} · {Address} · {Directory.NameSource}";
     }
 
     private sealed class AssemblyRow(ClientFunctionInstruction instruction, ClientFunctionIndex? index = null,
@@ -78,7 +87,11 @@ public partial class ExeFunctionResearchView : UserControl
 
         public ClientImageRow? ImageRow { get; init; }
         public bool IsFunctionDeclaration => ImageRow?.FunctionDeclaration != null;
-        public int ImageIndex { get; init; } = -1;
+        public bool IsSectionDeclaration => ImageRow?.SectionDeclaration != null;
+        public int ImageIndex => ImageOwner?.VisibleIndexOf(SourceImageIndex) ?? -1;
+        public int SourceImageIndex { get; init; } = -1;
+        public bool IsImageRegionCollapsed => ImageOwner?.IsCollapsed(SourceImageIndex) == true;
+        public void RefreshImageFoldState() => PropertyChanged?.Invoke(this, new(nameof(IsImageRegionCollapsed)));
         public ImageRows? ImageOwner { get; init; }
         public bool IsInstruction => ImageRow == null || ImageRow.Instruction != null;
 
@@ -87,20 +100,36 @@ public partial class ExeFunctionResearchView : UserControl
         public string MachineCode => machineCode ??= FormatMachineCode(Instruction.Bytes);
         public string CommentPrefix => ImageRow is { Field: not null } or { DosInstruction: not null } ? "; " : "  ; ";
         public IReadOnlyDictionary<int, CodeNumberRadix>? NumberRadices { get; set; }
-        public IReadOnlyList<ClientInstructionToken>? HexInstruction => hexInstruction ??= FormatTokens(true);
-        public IReadOnlyList<ClientInstructionToken>? DecimalInstruction => decimalInstruction ??= FormatTokens(false);
+        public IReadOnlyList<ClientInstructionToken>? HexInstruction => hexInstruction ??= FormatWithReferences(true);
+        public IReadOnlyList<ClientInstructionToken>? DecimalInstruction => decimalInstruction ??= FormatWithReferences(false);
         public IReadOnlyList<ClientInstructionToken>? MachineTokens => machineTokens ??=
             (IsInstruction ? Instruction : ImageRow?.DosInstruction) is { } code ? Index?.FormatMachineBytes(code) :
                 [new(MachineCode, ClientInstructionTokenKind.Text)];
+
+        private IReadOnlyList<ClientInstructionToken>? FormatWithReferences(bool hex)
+        {
+            var tokens = FormatTokens(hex);
+            if (tokens == null || ImageRow == null) return tokens;
+            if (ImageRow.JumpCount > 0)
+                tokens = [.. tokens, new("  ", ClientInstructionTokenKind.Text),
+                    new($"{ImageRow.JumpCount:N0} 处跳转", ClientInstructionTokenKind.JumpCount)];
+            return ImageRow.ReferenceCount is int count
+                ? [.. tokens, new("  ", ClientInstructionTokenKind.Text),
+                    new($"{count:N0} 处引用", ClientInstructionTokenKind.ReferenceCount)] : tokens;
+        }
 
         private IReadOnlyList<ClientInstructionToken>? FormatTokens(bool hex)
         {
             if (!IsInstruction)
             {
                 var data = ImageRow!;
+                if (data.SectionDeclaration != null)
+                    return [new(data.Section, ClientInstructionTokenKind.Keyword)];
                 if (data.FunctionDeclaration is { } declaration)
                     return [new(resolveName?.Invoke(declaration.Rva) ?? declaration.Name, ClientInstructionTokenKind.FunctionSymbol),
                         new(":", ClientInstructionTokenKind.Punctuation)];
+                if (Index?.FormatImagePointer(data, resolveName) is { } pointer)
+                    return data.StartsRegion ? [.. pointer, new("  ; " + data.Section, ClientInstructionTokenKind.Text)] : pointer;
                 if (data.DosInstruction is { } dos && Index is { } indexSource)
                 {
                     var dosTokens = indexSource.FormatDosInstruction(dos);
@@ -126,21 +155,26 @@ public partial class ExeFunctionResearchView : UserControl
                     ];
                 }
                 var kind = data.IsAscii ? ClientInstructionTokenKind.String : ClientInstructionTokenKind.Text;
+                if (data.IsStringLiteral) return [new(data.DataValue ?? data.Text, ClientInstructionTokenKind.String, data.Rva)];
+                if (data is { DataSymbol: { } label, DataValue: { } value, Rva: uint address })
+                    return [label with { Text = resolveName?.Invoke(address) ?? label.Text },
+                        new("  ", ClientInstructionTokenKind.Text), new(value, kind)];
                 string text = data.DefaultComment is { } note && data.Text.EndsWith("  ; " + note, StringComparison.Ordinal)
                     ? data.Text[..^(note.Length + 4)] : data.Text;
                 if (data.Section == "HEADER" &&
                     (text.StartsWith("DanS · ", StringComparison.Ordinal) || text.StartsWith("Rich · ", StringComparison.Ordinal)))
                     return FormatRichBoundary(text);
-                return data.StartsRegion ? [new(text, kind), new("  ·  " + data.Section, ClientInstructionTokenKind.Keyword)] : [new(text, kind)];
+                return data.StartsRegion ? [new(text, kind), new("  ; " + data.Section, ClientInstructionTokenKind.Text)] : [new(text, kind)];
             }
-            var tokens = Index?.FormatInstruction(Instruction, hex, resolveName, ClientFunctionIndex.DefaultInstructionOperandColumn);
+            var tokens = Index?.FormatInstruction(Instruction, hex, resolveName, ClientFunctionIndex.DefaultInstructionOperandColumn,
+                showMemoryInitialValue: ImageRow != null);
             if (tokens != null && ImageRow != null)
                 for (int i = 0; i < tokens.Length; i++)
                     if (tokens[i] is { Kind: ClientInstructionTokenKind.Address, AddressRva: { } rva })
                         tokens[i] = tokens[i] with { Text = $"0x{Index!.ImageBase + rva:X}" };
             tokens = FormatAssemblyNumbers(tokens, NumberRadices);
             if (tokens == null) return null;
-            if (ImageRow is { StartsRegion: true } region) tokens = [.. tokens, new("  ·  " + region.Section, ClientInstructionTokenKind.Keyword)];
+            if (ImageRow is { StartsRegion: true } region) tokens = [.. tokens, new("  ; " + region.Section, ClientInstructionTokenKind.Text)];
             return tokens;
         }
 
@@ -258,10 +292,14 @@ public partial class ExeFunctionResearchView : UserControl
     public ExeFunctionResearchView()
     {
         InitializeComponent();
+        InitializeCppStickyDeclaration();
+        DirectoryOptions = CreateDirectoryOptions();
         AttachCodeHoverEvents();
         AssemblyBranches.Attach(AssemblyRows);
         AssemblyRows.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(ImageScrolled));
         AssemblyRows.PreviewKeyDown += ImageAddressKeyDown;
+        AddHandler(AssemblySyntaxText.ReferenceRequestedEvent, new RoutedEventHandler(ImageReferencesRequested));
+        AddHandler(AssemblySyntaxText.JumpRequestedEvent, new RoutedEventHandler(ImageReferencesRequested));
         InitializeAssemblyTextSelection();
         InitializeSignaturePanel();
         FunctionLayout.Children.Remove(FunctionDirectoryPane);
@@ -297,6 +335,8 @@ public partial class ExeFunctionResearchView : UserControl
         imageSelectionUpdate = null;
         imageListing = null;
         imageRows = null;
+        collapsedImageRegions = [];
+        QueueImageHeaderUpdate();
         AssemblyBranches.SetImageSource(null);
         ResetImageBranches();
         imageTopRow = 0;
@@ -312,6 +352,8 @@ public partial class ExeFunctionResearchView : UserControl
         stopped = false;
         deferredAddress = null;
         functions = [];
+        auxiliarySymbols = [];
+        selectedAuxiliarySymbol = null;
         manualChoice = null;
         selection = null;
         SetFunctionList([]);
@@ -359,7 +401,7 @@ public partial class ExeFunctionResearchView : UserControl
 
     private void EnsureIndex()
     {
-        if (stopped || (!IsVisible && !FunctionDirectoryPane.IsVisible) || executablePath is not { } path ||
+        if (stopped || (!IsVisible && !FunctionDirectoryPane.IsVisible && !signatureBrowserActive) || executablePath is not { } path ||
             index != null || indexRequest != null) return;
         ReadStatus.Text = "正在读取客户端 EXE 和构建指纹…";
         indexRequest = new CancellationTokenSource();
@@ -369,18 +411,23 @@ public partial class ExeFunctionResearchView : UserControl
     private async Task ReadIndexAsync(string path, CancellationTokenSource request)
     {
         var token = request.Token;
+        var game = source;
         try
         {
-            var (result, listing, entries) = await Task.Run(() =>
+            var (result, listing, entries, symbols) = await Task.Run(() =>
             {
-                var loadedIndex = ClientFunctionIndex.Open(path, token);
+                string? build = game != null && string.Equals(path,
+                    Path.Combine(Path.GetDirectoryName(game.SqPackPath)!, "ffxiv_dx11.exe"), StringComparison.OrdinalIgnoreCase)
+                    ? game.GameVersion : null;
+                var loadedIndex = ClientFunctionIndex.Open(path, token, connectedBuild: build, game: build != null ? game : null);
                 var named = loadedIndex.Functions.ToDictionary(entry => entry.Rva);
                 var choices = loadedIndex.DirectoryFunctions.Select(entry => new FunctionChoice(entry, named.GetValueOrDefault(entry.Rva))).ToArray();
-                return (loadedIndex, loadedIndex.BuildImageListing(token), choices);
+                return (loadedIndex, loadedIndex.BuildImageListing(token), choices, BuildAuxiliarySymbols(loadedIndex, token));
             }, token);
             token.ThrowIfCancellationRequested();
             index = result;
             LoadLocalSymbolNames();
+            auxiliarySymbols = localNames.Count == 0 ? symbols : symbols.Select(ApplySymbolAlias).ToArray();
             FunctionSearch.IsEnabled = true;
             functions = localNames.Count == 0 ? entries : entries.Select(entry => localNames.TryGetValue(entry.Rva, out string? name)
                 ? entry with { Alias = name } : entry).ToArray();
@@ -431,17 +478,21 @@ public partial class ExeFunctionResearchView : UserControl
         functionFilterRequest?.Cancel();
         functionFilterRequest = null;
         var query = FunctionSearch.Text.Trim();
-        if (query.Length == 0)
+        int origin = symbolOriginFilter.SelectedIndex, kind = symbolKindFilter.SelectedIndex;
+        bool review = symbolReviewFilter.IsChecked == true;
+        if (query.Length == 0 && origin <= 0 && kind <= 0 && !review)
         {
-            SetFunctionList(manualChoice is { } manual ? [manual, .. functions] : functions);
+            SetFunctionList(manualChoice is { } manual ? [manual, .. functions, .. auxiliarySymbols] :
+                auxiliarySymbols.Length == 0 ? functions : [.. functions, .. auxiliarySymbols]);
             return;
         }
 
         functionFilterRequest = new CancellationTokenSource();
-        Track(FilterFunctionListAsync(functions, manualChoice, query, functionFilterRequest));
+        Track(FilterFunctionListAsync(functions, auxiliarySymbols, manualChoice, query, origin, kind, review, functionFilterRequest));
     }
 
-    private async Task FilterFunctionListAsync(FunctionChoice[] entries, FunctionChoice? manual, string query, CancellationTokenSource request)
+    private async Task FilterFunctionListAsync(FunctionChoice[] entries, FunctionChoice[] symbols, FunctionChoice? manual,
+        string query, int origin, int kind, bool review, CancellationTokenSource request)
     {
         var token = request.Token;
         var rvaQuery = query.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
@@ -453,6 +504,11 @@ public partial class ExeFunctionResearchView : UserControl
                 var found = new List<FunctionChoice>();
                 if (manual != null && Matches(manual)) found.Add(manual);
                 foreach (var entry in entries)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (Matches(entry)) found.Add(entry);
+                }
+                foreach (var entry in symbols)
                 {
                     token.ThrowIfCancellationRequested();
                     if (Matches(entry)) found.Add(entry);
@@ -469,11 +525,12 @@ public partial class ExeFunctionResearchView : UserControl
             request.Dispose();
         }
 
-        bool Matches(FunctionChoice choice) => choice.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        bool Matches(FunctionChoice choice) => MatchesSymbolFilter(choice, origin, kind, review) &&
+            (choice.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             choice.Alias != null && choice.Directory.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             (rvaQuery && choice.Address.StartsWith(query, StringComparison.OrdinalIgnoreCase)) ||
             choice.Entry?.Title.Contains(query, StringComparison.OrdinalIgnoreCase) == true ||
-            choice.Entry?.Category.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
+            choice.Entry?.Category.Contains(query, StringComparison.OrdinalIgnoreCase) == true);
     }
 
     private void SetFunctionList(IReadOnlyList<FunctionChoice> matches)
@@ -483,10 +540,10 @@ public partial class ExeFunctionResearchView : UserControl
         try
         {
             FunctionList.ItemsSource = matches;
-            if (selection != null && FindChoiceIndex(matches, selection) is int position)
+            if ((selectedAuxiliarySymbol ?? selection) is { } selected && FindChoiceIndex(matches, selected) is int position)
             {
                 FunctionList.SelectedIndex = position;
-                if (FunctionList.IsVisible) FunctionList.ScrollIntoView(matches[position]);
+                DirectoryScroll.Reveal(FunctionList, matches[position]);
             }
         }
         finally { changingList = false; }
@@ -507,9 +564,16 @@ public partial class ExeFunctionResearchView : UserControl
     private void FunctionSelected(object sender, SelectionChangedEventArgs e)
     {
         if (changingList || FunctionList.SelectedItem is not FunctionChoice choice) return;
+        selectedAuxiliarySymbol = choice.Auxiliary ? choice : null;
+        if (choice.NeedsReview) return;
+        if (TryOpenDirectoryCpp(choice)) return;
         LeaveSignaturePage();
         FunctionChosen?.Invoke();
-        if (imageRows != null || executablePath != null) { OpenImageLocation(new(choice.Rva)); return; }
+        if (imageRows != null || executablePath != null)
+        {
+            OpenImageLocation(new(choice.Rva) { Alignment = ImageAlignment.UpperViewport });
+            return;
+        }
         if (ReferenceEquals(selection, choice)) return;
         NavigationStatus.Text = "";
         StartAnalysis(choice, choice.Rva, manual: choice.Entry == null || ReferenceEquals(choice, manualChoice), coalesce: true);
@@ -520,10 +584,22 @@ public partial class ExeFunctionResearchView : UserControl
         if (e.OriginalSource is DependencyObject sourceElement &&
             ItemsControl.ContainerFromElement(FunctionList, sourceElement) is ListBoxItem { IsSelected: true })
         {
+            if (FunctionList.SelectedItem is FunctionChoice choice && TryOpenDirectoryCpp(choice)) return;
             LeaveSignaturePage();
             FunctionChosen?.Invoke();
-            if (imageRows != null && FunctionList.SelectedItem is FunctionChoice choice) OpenImageLocation(new(choice.Rva));
+            if (imageRows != null && FunctionList.SelectedItem is FunctionChoice { NeedsReview: false } resolved)
+                OpenImageLocation(new(resolved.Rva) { Alignment = ImageAlignment.UpperViewport });
         }
+    }
+
+    internal bool IsCppDocumentVisible => currentPage == "cpp";
+
+    private bool TryOpenDirectoryCpp(FunctionChoice choice)
+    {
+        if (!IsCppDocumentVisible || choice.NeedsReview || choice.SymbolKind != 1 ||
+            CppDocumentRequested is not { } openCpp) return false;
+        openCpp(choice.Rva, choice.Rva, choice.Name);
+        return true;
     }
 
     private void FollowAddress(uint rva, bool remember = true, bool keepCpp = false)
@@ -634,14 +710,7 @@ public partial class ExeFunctionResearchView : UserControl
     private void ShowAnalysis(ClientFunctionIndex current, ClientFunctionAnalysis result, uint rva)
     {
         analysis = result;
-        if (result.Entry.FunctionDocumentation is { } documentation)
-        {
-            CppDocumentation.Text = string.Join("\n", new[] { documentation.Summary }
-                .Concat(documentation.Parameters.Select(parameter => $"{parameter.Name}  {parameter.Description}"))
-                .Append(string.IsNullOrWhiteSpace(documentation.Returns) ? "" : "返回  " + documentation.Returns)
-                .Where(line => !string.IsNullOrWhiteSpace(line)));
-            CppDocumentation.Visibility = Visibility.Visible;
-        }
+        RefreshCppReferenceLink();
         ReadStatus.Text = "";
         if (imageRows == null) LoadCppPseudocode(result);
         PopulateAssemblyAndCalls(result);
@@ -745,7 +814,7 @@ public partial class ExeFunctionResearchView : UserControl
         {
             int position = listing.FindRva(rva);
             if (position < 0) return false;
-            var row = imageRows.RowAt(position);
+            var row = RevealImageRow(position);
             changingImageLocation = true;
             try
             {
@@ -782,9 +851,17 @@ public partial class ExeFunctionResearchView : UserControl
         QueueImageSelectionUpdate();
     }
 
-    private void OpenInstructionTarget(object sender, RoutedEventArgs e)
+    private bool FollowAssemblyTarget(AssemblyRow row)
     {
-        if (AssemblyRows.SelectedItem is AssemblyRow { Instruction.TargetRva: { } address } && CanNavigate(address)) FollowAddress(address);
+        return NavigateAssemblyOperand(row, ResolveAssemblyOperand(row, null));
+    }
+
+    private bool NavigateAssemblyOperand(AssemblyRow row, uint? target)
+    {
+        if (target is not uint address || !(CanNavigate(address) || imageListing?.FindRva(address) >= 0)) return false;
+        if (!ReferenceEquals(AssemblyRows.SelectedItem, row)) AssemblyRows.SelectedItem = row;
+        FollowAddress(address);
+        return true;
     }
 
     private void CallSelected(object sender, SelectionChangedEventArgs e)
@@ -810,7 +887,9 @@ public partial class ExeFunctionResearchView : UserControl
     private void AssemblyDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (AssemblyBranches.ContainsGutter(e.GetPosition(AssemblyBranches))) return;
-        if (ClickedRow(AssemblyRows, e)) OpenInstructionTarget(sender, e);
+        if (e.OriginalSource is DependencyObject element &&
+            ItemsControl.ContainerFromElement(AssemblyRows, element) is DataGridRow { DataContext: AssemblyRow row })
+            e.Handled = NavigateAssemblyOperand(row, ResolveAssemblyOperand(row, element));
     }
 
     private void CallDoubleClick(object sender, MouseButtonEventArgs e)
@@ -820,9 +899,11 @@ public partial class ExeFunctionResearchView : UserControl
 
     private void AssemblyKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || AssemblyRows.SelectedItem is not AssemblyRow row || !CanNavigate(row.Instruction.TargetRva)) return;
-        e.Handled = true;
-        OpenInstructionTarget(sender, e);
+        if (AssemblyRows.SelectedItem is not AssemblyRow row) return;
+        if (Keyboard.Modifiers == ModifierKeys.None && (row.IsFunctionDeclaration || row.IsSectionDeclaration) &&
+            (e.Key == Key.Enter || e.Key == (row.IsImageRegionCollapsed ? Key.Right : Key.Left)) &&
+            ToggleImageRegion(row.SourceImageIndex)) e.Handled = true;
+        else if (e.Key == Key.Enter && FollowAssemblyTarget(row)) e.Handled = true;
     }
 
     private void AssemblyContextMenuOpening(object sender, ContextMenuEventArgs e)
@@ -845,6 +926,10 @@ public partial class ExeFunctionResearchView : UserControl
             }
         }
         assemblyContextRow ??= AssemblyRows.SelectedItem as AssemblyRow;
+        uint? target = assemblyContextRow is { } context ? ResolveAssemblyOperand(context, hit) : null;
+        AssemblyOperandTarget.Tag = target;
+        AssemblyOperandTarget.Visibility = target is uint address && (CanNavigate(address) || imageListing?.FindRva(address) >= 0)
+            ? Visibility.Visible : Visibility.Collapsed;
         PopulateAddressCopyMenu(assemblyContextRow, hit);
         PopulateAssemblyNumberMenu(assemblyContextRow, hit);
         if (assemblyContextRow is { } selected)
@@ -878,20 +963,27 @@ public partial class ExeFunctionResearchView : UserControl
 
     private void SyncDirectorySelection()
     {
-        if (selection == null || ReferenceEquals(FunctionList.SelectedItem, selection) ||
+        var selected = selectedAuxiliarySymbol ?? selection;
+        if (selected == null || ReferenceEquals(FunctionList.SelectedItem, selected) ||
             FunctionList.ItemsSource is not IReadOnlyList<FunctionChoice> matches ||
-            FindChoiceIndex(matches, selection) is not int position) return;
+            FindChoiceIndex(matches, selected) is not int position) return;
         changingList = true;
         try
         {
             FunctionList.SelectedIndex = position;
-            if (FunctionList.IsVisible) FunctionList.ScrollIntoView(selection);
+            if (FunctionList.IsVisible) FunctionList.ScrollIntoView(selected);
         }
         finally { changingList = false; }
     }
 
     private int? FindChoiceIndex(IReadOnlyList<FunctionChoice> matches, FunctionChoice choice)
     {
+        if (choice.Auxiliary)
+        {
+            for (int i = matches.Count - 1; i >= 0 && matches[i].Auxiliary; i--)
+                if (ReferenceEquals(matches[i], choice)) return i;
+            return null;
+        }
         int lo = 0, hi = matches.Count;
         if (hi > 0 && ReferenceEquals(matches[0], manualChoice))
         {
@@ -902,6 +994,7 @@ public partial class ExeFunctionResearchView : UserControl
         {
             int mid = lo + (hi - lo) / 2;
             var entry = matches[mid];
+            if (entry.Auxiliary) { hi = mid; continue; }
             if (entry.Rva == choice.Rva) return ReferenceEquals(entry, choice) ? mid : null;
             if (entry.Rva < choice.Rva) lo = mid + 1;
             else hi = mid;

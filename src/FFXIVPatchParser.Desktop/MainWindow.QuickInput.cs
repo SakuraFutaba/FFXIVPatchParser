@@ -12,11 +12,20 @@ public partial class MainWindow
     private bool TryWorkspaceQuickInput(KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Control || e.Key is not (Key.F or Key.P)) return false;
+        if (e.Key == Key.F && (SqPackView.ClientTypeEditor.TryOpenDocumentFind() || SqPackView.GameFunctionsView.TryOpenCppFind()))
+        {
+            e.Handled = true;
+            return true;
+        }
         e.Handled = OpenWorkspaceInput(e.Key == Key.F);
         return e.Handled;
     }
 
-    private void ShowWorkspaceFind(object sender, RoutedEventArgs e) => OpenWorkspaceInput(find: true);
+    private void ShowWorkspaceFind(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceInput.IsFilterOpen) WorkspaceInput.Dismiss();
+        else OpenWorkspaceInput(find: true);
+    }
 
     private bool OpenWorkspaceInput(bool find)
     {
@@ -60,7 +69,7 @@ public partial class MainWindow
             WorkspaceInput.Width = 490;
             WorkspaceInput.Margin = new Thickness(8, 4, 8, 0);
         }
-        WorkspaceInput.Show(scope, find);
+        WorkspaceInput.Show(scope, find, WorkspaceFindButton);
         return true;
     }
 
@@ -94,15 +103,19 @@ public partial class MainWindow
     private void UpdateFilterButton()
     {
         var query = activeDirectoryFilter?.Text.Trim();
-        if (string.IsNullOrEmpty(query))
+        var functions = SqPackView.GameFunctionsView;
+        bool signatureFilter = activeDirectoryFilter == functions.SignatureFilter;
+        bool hasOptions = activeDirectoryFilter == functions.DirectoryFilter && functions.HasDirectoryOptions ||
+                          signatureFilter && functions.HasSignatureFilterOptions;
+        if (string.IsNullOrEmpty(query) && !hasOptions)
         {
-            WorkspaceFindButton.ClearValue(Control.BackgroundProperty);
             WorkspaceFindButton.ToolTip = activeDirectoryFilter == null ? "当前视图没有目录筛选" : "筛选当前目录 (Ctrl+F)";
         }
         else
         {
-            WorkspaceFindButton.SetResourceReference(Control.BackgroundProperty, "ShellHover");
-            WorkspaceFindButton.ToolTip = $"当前筛选 · {query} (Ctrl+F)";
+            WorkspaceFindButton.ToolTip = string.IsNullOrEmpty(query)
+                ? signatureFilter ? "已应用签名筛选 (Ctrl+F)" : "已应用符号筛选 (Ctrl+F)"
+                : $"当前筛选 · {query} (Ctrl+F)";
         }
     }
 
@@ -121,14 +134,24 @@ public partial class MainWindow
         if (activeNavigation == PatchModelsNav) return Tree(view.PatchModelsList, "变化模型", view.PatchModelSearch);
         if (activeNavigation == PatchImagesNav) return Tree(view.PatchImagesList, "变化图片", view.PatchImageSearch);
         if (activeNavigation == PatchAudioNav) return Tree(view.PatchAudioList, "变化音频", view.PatchAudioSearch);
+        if (activeNavigation == LocalCodeNav)
+        {
+            if (LocalTypesTab.IsChecked == true)
+                return new(view.ClientTypeDirectory, "类型", view.ClientTypeSearch, view.QuickClientTypes);
+            if (LocalSignaturesTab.IsChecked == true)
+                return new(view.GameSignaturesDirectoryHost, "签名", view.GameFunctionsView.SignatureFilter,
+                    view.GameFunctionsView.QuickSignatures) { FilterOptions = view.GameFunctionsView.SignatureFilterOptions };
+            if (view.ExecutableDiffDirectory is { } compare)
+                return new(compare, "构建对照", view.ExecutableDiff.SearchBox, () => WorkspaceQuickSources.Rows(
+                    view.ExecutableDiff.Pairs.ToArray(), pair => pair.Name, pair => pair.Source, view.ExecutableDiff.SelectPair));
+            return new(view.GameFunctionsDirectoryHost, "符号", view.GameFunctionsView.DirectoryFilter,
+                view.GameFunctionsView.QuickFunctions) { FilterOptions = view.GameFunctionsView.DirectoryOptions };
+        }
         if (activeNavigation == LocalFilesNav)
         {
             if (view.ExecutableDiffDirectory is { } compare)
                 return new(compare, "构建对照", view.ExecutableDiff.SearchBox, () => WorkspaceQuickSources.Rows(
                     view.ExecutableDiff.Pairs.ToArray(), pair => pair.Name, pair => pair.Source, view.ExecutableDiff.SelectPair));
-            if (LocalFunctionsTab.IsChecked == true)
-                return new(view.GameFunctionsDirectoryHost, "函数", view.GameFunctionsView.DirectoryFilter,
-                    view.GameFunctionsView.QuickFunctions);
             return LocalGameFilesTab.IsChecked == true
                 ? new(view.GameDirectoryPane, "游戏文件", view.GameDirectorySearch, view.QuickGameFiles,
                     System.IO.Path.HasExtension, view.OpenGameFilePathAsync)
@@ -148,7 +171,7 @@ public partial class MainWindow
                 return new(uld, "ULD", uld.UldSearch,
                     () => WorkspaceQuickSources.Rows(uld.UldDirectoryList.Items.OfType<string>().ToArray(),
                         System.IO.Path.GetFileName, path => path,
-                        path => { uld.UldDirectoryList.SelectedItem = path; uld.UldDirectoryList.ScrollIntoView(path); }),
+                        path => { uld.UldDirectoryList.SelectedItem = path; DirectoryScroll.Reveal(uld.UldDirectoryList, path); }),
                     path => path.Length > 0, uld.QuickOpenPathAsync);
             }
             return Tree(view.TextureTree, "纹理", view.IconSearch) with
@@ -182,7 +205,7 @@ public partial class MainWindow
             var maps = view.LocalMapsPanel;
             return new(maps, "地图", maps.MapSearch, () => WorkspaceQuickSources.Rows(
                 maps.MapList.ItemsSource as IEnumerable<NamedMapEntry> ?? [], map => $"{map.TerritoryId} · {map.Name}",
-                map => map.ScenePath, map => { maps.MapList.SelectedItem = map; maps.MapList.ScrollIntoView(map); }));
+                map => map.ScenePath, map => { maps.MapList.SelectedItem = map; DirectoryScroll.Reveal(maps.MapList, map); }));
         }
         if (activeNavigation == CatalogNav)
             return new(CatalogTree, "补丁版本", CatalogSearch, () => WorkspaceQuickSources.Rows(

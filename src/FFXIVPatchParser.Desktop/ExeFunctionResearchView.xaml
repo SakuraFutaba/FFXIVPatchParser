@@ -5,17 +5,64 @@
              FontFamily="{DynamicResource WorkbenchFont}" xml:lang="zh-Hans"
              IsVisibleChanged="ViewVisibilityChanged">
   <UserControl.Resources>
-    <SolidColorBrush x:Key="AssemblySelection" Color="#ADD6FF"/>
-    <SolidColorBrush x:Key="AssemblySelectionInactive" Color="#E5EBF1"/>
-    <SolidColorBrush x:Key="AssemblyDeclarationBackground" Color="#E8EFF8"/>
-    <SolidColorBrush x:Key="AssemblyDeclarationBorder" Color="#B9CBE1"/>
+    <SolidColorBrush x:Key="AssemblySelection" Color="#400069CC"/>
+    <SolidColorBrush x:Key="AssemblySelectionInactive" Color="#1A0069CC"/>
+    <SolidColorBrush x:Key="AssemblyCurrentLineBackground" Color="#40EAEAEA"/>
+    <SolidColorBrush x:Key="AssemblyDeclarationBackground" Color="#E5EDF7"/>
+    <SolidColorBrush x:Key="AssemblySectionBackground" Color="#D5E2F0"/>
+    <Style x:Key="AssemblyStickyHeader" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource WorkspaceSurface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
+      <Setter Property="BorderThickness" Value="0,0,0,1"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{StaticResource AssemblyDeclarationBackground}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="AssemblyFoldToggle" TargetType="Button">
+      <Setter Property="Width" Value="16"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="FoldBackground" Background="Transparent" CornerRadius="2">
+              <Path x:Name="FoldArrow" Data="M 1,3 L 5,7 L 9,3" Stroke="{TemplateBinding Foreground}"
+                    StrokeThickness="1.25" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="FoldBackground" Property="Background" Value="{StaticResource AssemblySelectionInactive}"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="True">
+                <Setter TargetName="FoldArrow" Property="Data" Value="M 3,1 L 7,5 L 3,9"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="AssemblyTableCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
       <Setter Property="InputMethod.IsInputMethodEnabled" Value="False"/>
       <Setter Property="Padding" Value="5,0"/>
       <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#202020"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="Transparent"/>
+          <Setter Property="BorderThickness" Value="0"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style x:Key="FunctionHoverToolTip" TargetType="ToolTip" BasedOn="{StaticResource {x:Type ToolTip}}">
-      <Setter Property="Background" Value="{DynamicResource ShellRaised}"/>
+      <Setter Property="Background" Value="#FAFAFD"/>
+      <Setter Property="Foreground" Value="#202020"/>
+      <Setter Property="BorderBrush" Value="#E4E5E6"/>
     </Style>
     <Style x:Key="InstructionCardToolTip" TargetType="ToolTip">
       <Setter Property="OverridesDefaultStyle" Value="True"/>
@@ -90,16 +137,14 @@
     </Style>
   </UserControl.Resources>
   <Grid x:Name="FunctionLayout">
-    <Grid x:Name="FunctionDirectoryPane" IsVisibleChanged="ViewVisibilityChanged" SizeChanged="SignatureDirectorySizeChanged">
+    <Grid x:Name="FunctionDirectoryPane" IsVisibleChanged="ViewVisibilityChanged">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*" MinHeight="80"/>
-        <RowDefinition Height="4"/>
-        <RowDefinition x:Name="SignatureSectionRow" Height="Auto"/>
       </Grid.RowDefinitions>
       <TextBox x:Name="FunctionSearch" Style="{StaticResource SearchTextBox}" Margin="{StaticResource BrowserToolbarGap}"
-               Tag="筛选函数或输入 RVA…" AutomationProperties.Name="筛选函数或输入 RVA"
-               ToolTip="输入函数名或分类筛选。输入十六进制 RVA 后按 Enter 跳转到汇编。"
+               Tag="筛选符号或输入 RVA…" AutomationProperties.Name="筛选符号或输入 RVA"
+               ToolTip="输入符号名称进行筛选。输入十六进制 RVA 后按 Enter 跳转。"
                TextChanged="FilterFunctions" KeyDown="SearchKeyDown" IsEnabled="False" Visibility="Collapsed"/>
       <DockPanel Grid.Row="1">
         <TextBlock x:Name="NavigationStatus" DockPanel.Dock="Bottom" Margin="4,4,0,0" Foreground="{StaticResource Muted}"
@@ -118,25 +163,22 @@
                  InputMethod.IsInputMethodEnabled="False" GotKeyboardFocus="FunctionListGotKeyboardFocus"
                  ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
                  VirtualizingPanel.VirtualizationMode="Recycling"
-                 AutomationProperties.Name="函数列表" SelectionChanged="FunctionSelected"
+                 AutomationProperties.Name="符号列表" SelectionChanged="FunctionSelected"
                  PreviewMouseLeftButtonDown="SelectedFunctionClicked" PreviewKeyDown="CodePageKeyDown"
                  PreviewMouseRightButtonUp="FunctionDirectoryCopyMenu">
           <ListBox.ItemTemplate>
             <DataTemplate>
-              <TextBlock Text="{Binding DirectoryLabel}" ToolTip="{Binding DirectoryToolTip}" TextTrimming="CharacterEllipsis"/>
+              <DockPanel>
+                <DockPanel.ToolTip>
+                  <TextBlock Text="{Binding DirectoryToolTip}" MaxWidth="440" TextWrapping="Wrap"/>
+                </DockPanel.ToolTip>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding DirectoryState}" Foreground="{DynamicResource Muted}" Margin="4,0,0,0"/>
+                <TextBlock Text="{Binding DirectoryLabel}" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
       </DockPanel>
-      <Border Grid.Row="2" Height="1" VerticalAlignment="Center" Margin="10,0" Background="{DynamicResource Border}" IsHitTestVisible="False"/>
-      <GridSplitter x:Name="SignatureSectionSplitter" Grid.Row="2" Height="4" Visibility="Collapsed"
-                    Style="{StaticResource WorkspaceSplitter}" ResizeDirection="Rows" Cursor="SizeNS"
-                    AutomationProperties.Name="调整签名列表高度"/>
-      <Expander x:Name="SignatureSection" Grid.Row="3" Header="签名" Style="{StaticResource WorkspaceDirectorySection}"
-                Expanded="SignatureSectionExpanded" Collapsed="SignatureSectionCollapsed">
-        <ContentControl x:Name="SignatureDirectoryHost" HorizontalContentAlignment="Stretch"
-                        VerticalContentAlignment="Stretch" IsTabStop="False"/>
-      </Expander>
     </Grid>
     <Grid>
       <Grid.RowDefinitions>
@@ -154,12 +196,17 @@
           <Button x:Name="ImageSearchButton" Style="{StaticResource PreviewToolbarButton}" Click="OpenExeSearch" ToolTip="搜索 EXE" AutomationProperties.Name="搜索 EXE">
             <Path Width="13" Height="13" Stretch="Uniform" Data="M 8.5,5 A 3.5,3.5 0 1 1 1.5,5 A 3.5,3.5 0 1 1 8.5,5 M 7.6,7.6 L 11.6,11.6" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3"/>
           </Button>
+          <Button x:Name="ImageResetWidthsButton" Style="{StaticResource PreviewToolbarButton}" Click="ResetAssemblyWidths"
+                  ToolTip="重置列宽" AutomationProperties.Name="重置列宽">
+            <Path Width="15" Height="14" Stretch="Uniform" Data="M 1,1 V 13 M 15,1 V 13 M 2,7 H 14 M 5,4 L 2,7 L 5,10 M 11,4 L 14,7 L 11,10"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3"/>
+          </Button>
           <Button x:Name="ImageEvidenceButton" Style="{StaticResource PreviewToolbarButton}" Click="OpenImageEvidence" Content="定位证据"/>
           <Button x:Name="ImageFlowButton" Style="{StaticResource PreviewToolbarButton}" Click="OpenImageFlow" Content="分支图"/>
           <Button x:Name="ImageCompareButton" Style="{StaticResource PreviewToolbarButton}" Click="OpenImageCompare" Content="构建对照"/>
         </StackPanel>
       </StackPanel>
-      <Border Grid.Row="1" Style="{StaticResource RoundedPreviewFrame}">
+      <Border Grid.Row="1" Background="{DynamicResource WorkspaceSurface}" local:App.ClipBottomCornerRadius="9">
         <Grid>
           <DockPanel x:Name="AssemblyPage" Focusable="True" KeyboardNavigation.IsTabStop="False"
                      InputMethod.IsInputMethodEnabled="False" PreviewKeyDown="CodePageKeyDown">
@@ -170,6 +217,8 @@
               </Canvas>
               <DataGrid x:Name="AssemblyRows" Style="{StaticResource FunctionTable}"
                         InputMethod.IsInputMethodEnabled="False"
+                        Background="White" Foreground="#202020" AlternatingRowBackground="White"
+                        HeadersVisibility="None" ColumnHeaderHeight="0" local:App.ClipBottomCornerRadius="0"
                         IsVisibleChanged="AssemblyVisibilityChanged"
                         CellStyle="{StaticResource AssemblyTableCell}" GridLinesVisibility="None"
                         AutomationProperties.Name="EXE 映像" SelectionChanged="InstructionSelected"
@@ -181,6 +230,7 @@
                 <DataGrid.ContextMenu>
                   <ContextMenu>
                     <MenuItem x:Name="ImageAddressCopy" Header="复制地址" Visibility="Collapsed"/>
+                    <MenuItem x:Name="AssemblyOperandTarget" Header="跳转到目标地址" Visibility="Collapsed" Click="OpenAssemblyOperandTarget"/>
                     <MenuItem Header="查看引用…" InputGestureText="X" Click="OpenSelectedReferences"/>
                     <MenuItem Header="调用关系…" Click="OpenImageCalls"/>
                     <MenuItem Header="重命名符号…" InputGestureText="N" Click="RenameSelectedSymbol"/>
@@ -192,18 +242,33 @@
                 <DataGrid.RowStyle>
                   <Style TargetType="DataGridRow">
                     <Setter Property="InputMethod.IsInputMethodEnabled" Value="False"/>
-                    <Setter Property="Background" Value="{DynamicResource WorkspaceSurface}"/>
-                    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                    <Setter Property="Background" Value="White"/>
+                    <Setter Property="Foreground" Value="#202020"/>
                     <Setter Property="Template">
                       <Setter.Value>
                         <ControlTemplate TargetType="DataGridRow">
                           <Border x:Name="AssemblyRowBorder" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
-                            <DataGridCellsPresenter x:Name="PART_CellsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                            <Grid>
+                              <Border x:Name="AssemblyCurrentLine" Background="{StaticResource AssemblyCurrentLineBackground}"
+                                      Visibility="Collapsed" IsHitTestVisible="False"/>
+                              <local:AssemblySelectionBackground IsHitTestVisible="False"/>
+                              <DataGridCellsPresenter x:Name="PART_CellsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                              <Button x:Name="AssemblyFoldButton" Style="{StaticResource AssemblyFoldToggle}"
+                                      HorizontalAlignment="Left" Margin="3,0,0,0" Visibility="Collapsed"
+                                      AutomationProperties.Name="折叠或展开此区域"
+                                      Tag="{Binding IsImageRegionCollapsed}" Click="ImageRowFoldClicked"/>
+                            </Grid>
                           </Border>
                           <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                              <Setter TargetName="AssemblyCurrentLine" Property="Visibility" Value="Visible"/>
+                            </Trigger>
                             <DataTrigger Binding="{Binding IsFunctionDeclaration}" Value="True">
-                              <Setter TargetName="AssemblyRowBorder" Property="BorderBrush" Value="{StaticResource AssemblyDeclarationBorder}"/>
-                              <Setter TargetName="AssemblyRowBorder" Property="BorderThickness" Value="0,1,0,0"/>
+                              <Setter TargetName="AssemblyFoldButton" Property="Visibility" Value="Visible"/>
+                              <Setter TargetName="AssemblyFoldButton" Property="Margin" Value="17,0,0,0"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsSectionDeclaration}" Value="True">
+                              <Setter TargetName="AssemblyFoldButton" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                           </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -216,16 +281,13 @@
                       <DataTrigger Binding="{Binding IsFunctionDeclaration}" Value="True">
                         <Setter Property="Background" Value="{StaticResource AssemblyDeclarationBackground}"/>
                       </DataTrigger>
+                      <DataTrigger Binding="{Binding IsSectionDeclaration}" Value="True">
+                        <Setter Property="Background" Value="{StaticResource AssemblySectionBackground}"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                      </DataTrigger>
                       <Trigger Property="IsSelected" Value="True">
-                        <Setter Property="Background" Value="{StaticResource AssemblySelectionInactive}"/>
+                        <Setter Property="Background" Value="White"/>
                       </Trigger>
-                      <MultiTrigger>
-                        <MultiTrigger.Conditions>
-                          <Condition Property="IsSelected" Value="True"/>
-                          <Condition Property="Selector.IsSelectionActive" Value="True"/>
-                        </MultiTrigger.Conditions>
-                        <Setter Property="Background" Value="{StaticResource AssemblySelection}"/>
-                      </MultiTrigger>
                     </Style.Triggers>
                   </Style>
                 </DataGrid.RowStyle>
@@ -241,12 +303,70 @@
                 </DataGrid.Columns>
               </DataGrid>
               <local:AssemblyBranchGutter x:Name="AssemblyBranches" IsHitTestVisible="False"/>
+              <Canvas x:Name="AssemblyColumnDividers" ClipToBounds="True" LayoutUpdated="PositionAssemblyDividers">
+                <Canvas.Resources>
+                  <Style TargetType="Thumb">
+                    <Setter Property="Cursor" Value="SizeWE"/>
+                    <Setter Property="Width" Value="5"/>
+                    <Setter Property="Focusable" Value="True"/>
+                    <Setter Property="Template" Value="{StaticResource WorkspaceSplitterTemplate}"/>
+                    <EventSetter Event="DragDelta" Handler="DragAssemblyDivider"/>
+                    <EventSetter Event="PreviewKeyDown" Handler="AssemblyDividerKeyDown"/>
+                  </Style>
+                </Canvas.Resources>
+                <Thumb x:Name="AddressDivider" AutomationProperties.Name="调整地址列宽度"/>
+                <Thumb x:Name="MachineCodeDivider" AutomationProperties.Name="调整字节列宽度"/>
+              </Canvas>
+              <Canvas x:Name="ImageStickyHeaders" SizeChanged="ImageStickyHeadersSizeChanged"
+                      PreviewMouseWheel="ImageStickyHeaderMouseWheel">
+                <Border x:Name="ImageStickyFunction" ClipToBounds="True" Visibility="Collapsed"
+                        Style="{StaticResource AssemblyStickyHeader}" MouseLeftButtonDown="ImageStickyHeaderClicked">
+                  <DockPanel>
+                    <Button x:Name="ImageStickyFunctionFold" Style="{StaticResource AssemblyFoldToggle}"
+                            DockPanel.Dock="Left" Margin="17,0,0,0" Click="ImageStickyFoldClicked"
+                            AutomationProperties.Name="折叠或展开此函数"/>
+                    <local:AssemblySyntaxText x:Name="ImageStickyFunctionName" Style="{StaticResource AssemblyCellText}"
+                                              VerticalAlignment="Center"/>
+                  </DockPanel>
+                </Border>
+                <Border x:Name="ImageStickySection" ClipToBounds="True" Visibility="Collapsed"
+                        MouseLeftButtonDown="ImageStickyHeaderClicked">
+                  <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource AssemblyStickyHeader}">
+                      <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter Property="Background" Value="{StaticResource AssemblySectionBackground}"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Visibility, ElementName=ImageStickyFunction}" Value="Visible">
+                          <Setter Property="BorderThickness" Value="0"/>
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <DockPanel>
+                    <Button x:Name="ImageStickySectionFold" Style="{StaticResource AssemblyFoldToggle}"
+                            DockPanel.Dock="Left" Margin="3,0,0,0" Click="ImageStickyFoldClicked"
+                            AutomationProperties.Name="折叠或展开此节"/>
+                    <local:AssemblySyntaxText x:Name="ImageStickySectionName" Style="{StaticResource AssemblyCellText}"
+                                              VerticalAlignment="Center" FontWeight="SemiBold"/>
+                  </DockPanel>
+                </Border>
+              </Canvas>
             </Grid>
           </DockPanel>
           <Grid x:Name="CppPage" Visibility="Collapsed" PreviewKeyDown="CodePageKeyDown">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <TextBlock x:Name="CppDocumentation" Margin="8,5" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
+            <Border x:Name="CppStickyDeclaration" Visibility="Collapsed" Background="{StaticResource WorkspaceSurface}"
+                    BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" ClipToBounds="True"
+                    AutomationProperties.Name="当前函数声明">
+              <Grid x:Name="CppStickyDeclarationViewport" ClipToBounds="True">
+                <StackPanel x:Name="CppStickyDeclarationLines">
+                  <StackPanel.RenderTransform><TranslateTransform x:Name="CppStickyDeclarationScroll"/></StackPanel.RenderTransform>
+                </StackPanel>
+              </Grid>
+            </Border>
             <local:CppCodeEditor x:Name="CppEditor" Grid.Row="1" IsVisibleChanged="CppVisibilityChanged"
+                                 Padding="0"
                                  InputMethod.IsInputMethodEnabled="False" Loaded="CppShortcutSurfaceLoaded"
                                  AutomationProperties.Name="C++ 伪代码"/>
             <TextBlock x:Name="CppStatus" Grid.Row="1" Style="{StaticResource WorkspaceEmptyNotice}" Visibility="Collapsed"

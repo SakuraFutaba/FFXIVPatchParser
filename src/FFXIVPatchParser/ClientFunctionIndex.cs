@@ -64,13 +64,16 @@ public sealed record ClientFunctionAnalysis(ClientFunctionEntry Entry, IReadOnly
 public sealed partial class LocalGameSource
 {
     public ClientFunctionIndex ReadClientFunctionIndex(CancellationToken token = default) =>
-        ClientFunctionIndex.Open(FindGameExecutable() ?? throw new FileNotFoundException("已连接的游戏目录中没有 ffxiv_dx11.exe。"), token);
+        ClientFunctionIndex.Open(FindGameExecutable() ?? throw new FileNotFoundException("已连接的游戏目录中没有 ffxiv_dx11.exe。"),
+            token, connectedBuild: GameVersion, game: this);
 }
 
 public sealed partial class ClientFunctionIndex
 {
     private readonly byte[] image;
+    private readonly string executablePath;
     private readonly SectionHeader[] sections;
+    private readonly DirectoryEntry baseRelocationTable;
     private readonly record struct CodeRange(uint Start, uint End, uint? ChainedParent = null);
     private readonly CodeRange[] unwind;
     private readonly Dictionary<uint, uint> unwindRoots = [];
@@ -89,10 +92,11 @@ public sealed partial class ClientFunctionIndex
     public uint TimeDateStamp { get; }
     public bool CatalogMatched { get; }
     public IReadOnlyList<ClientFunctionEntry> Functions { get; }
-    public IReadOnlyList<ClientFunctionDirectoryEntry> DirectoryFunctions { get; }
+    public IReadOnlyList<ClientFunctionDirectoryEntry> DirectoryFunctions { get; private set; }
     public int UnwindRangeCount => unwind.Length;
 
-    public static ClientFunctionIndex Open(string executablePath, CancellationToken token = default)
+    public static ClientFunctionIndex Open(string executablePath, CancellationToken token = default, bool loadSymbolCatalog = true,
+        string? connectedBuild = null, LocalGameSource? game = null)
     {
         token.ThrowIfCancellationRequested();
         using var file = File.OpenRead(executablePath);
@@ -105,16 +109,22 @@ public sealed partial class ClientFunctionIndex
         var bytes = new byte[checked((int)file.Length)];
         file.ReadExactly(bytes);
         token.ThrowIfCancellationRequested();
-        return new ClientFunctionIndex(bytes, headers, token);
+        var index = new ClientFunctionIndex(bytes, headers, Path.GetFullPath(executablePath), loadSymbolCatalog, connectedBuild, token);
+        if (game != null && index.MatchesGameSource(game)) index.BindExcelGetters(game, token);
+        return index;
     }
 
-    private ClientFunctionIndex(byte[] bytes, PEHeaders headers, CancellationToken token)
+    private ClientFunctionIndex(byte[] bytes, PEHeaders headers, string executablePath, bool loadSymbolCatalog, string? connectedBuild, CancellationToken token)
     {
+        this.executablePath = executablePath;
         image = bytes;
         sections = headers.SectionHeaders.ToArray();
         var header = headers.PEHeader!;
         ImageBase = header.ImageBase;
-        relocatedPointers = ReadCodeRelocations(header.BaseRelocationTableDirectory);
+        LoadImports(header.ImportTableDirectory, delayed: false);
+        LoadImports(header.DelayImportTableDirectory, delayed: true);
+        baseRelocationTable = header.BaseRelocationTableDirectory;
+        relocatedPointers = ReadCodeRelocations(baseRelocationTable);
         TimeDateStamp = unchecked((uint)headers.CoffHeader.TimeDateStamp);
         Sha256 = Convert.ToHexString(SHA256.HashData(image));
         unwind = ReadUnwindRanges(header.ExceptionTableDirectory, token);
@@ -149,7 +159,16 @@ public sealed partial class ClientFunctionIndex
         Signatures = ScanSignatures(corrections, token);
         IndexSignatureNames(token);
         IndexGameIdParameters();
+        var symbolCatalog = loadSymbolCatalog ? ReadExactSymbolCatalog() : null;
+        if (Build == "未收录构建")
+        {
+            if (!string.IsNullOrEmpty(connectedBuild)) Build = connectedBuild;
+            else if (symbolCatalog?.Sha256.Equals(Sha256, StringComparison.OrdinalIgnoreCase) == true)
+                Build = symbolCatalog.Build;
+        }
+        ApplySymbolCatalog(symbolCatalog, token);
         DirectoryFunctions = BuildDirectory();
+        if (loadSymbolCatalog && RepairInstalledSymbolCatalog(connectedBuild, token)) DirectoryFunctions = BuildDirectory();
     }
 
     private ClientFunctionDirectoryEntry[] BuildDirectory()
@@ -160,13 +179,23 @@ public sealed partial class ClientFunctionIndex
             if (unwindRoots.ContainsKey(range.Start)) continue;
             entries.TryAdd(range.Start, new(range.Start, PrimaryRangeEnd(range), $"sub_{range.Start:X}"));
         }
+        foreach (var getter in excelGetters.Values)
+        {
+            if (!Map(getter.Rva, true, out _, out int available)) continue;
+            uint end = entries.TryGetValue(getter.Rva, out var old) ? old.EndRva : ManualRangeEnd(getter.Rva, available);
+            entries[getter.Rva] = new(getter.Rva, end, excelGetterNames[getter.Rva]) { NameSource = "EXD 表号" };
+        }
         foreach (var (rva, entry) in signatureFunctions)
-            entries[rva] = new(entry.Rva, entry.EndRva, entry.Name) { NameSource = "FFCS 签名" };
+            entries[rva] = new(entry.Rva, entry.EndRva, entry.Name)
+            {
+                NameSource = transferredFunctionSources.TryGetValue(rva, out string? origin)
+                    ? origin : "FFCS 签名"
+            };
         foreach (var entry in Functions)
             entries[entry.Rva] = new(entry.Rva, entry.EndRva, entry.Name)
             {
-                NameSource = signatureNames.TryGetValue(entry.Rva, out var names) && names.Contains(entry.Name, StringComparer.Ordinal)
-                    ? "FFCS 签名 · 人工复核" : "项目人工核对"
+                NameSource = (entries.GetValueOrDefault(entry.Rva).NameSource is { Length: > 0 } source
+                    ? $"{source} · 人工复核" : "项目人工核对")
             };
         return entries.Values.OrderBy(entry => entry.Rva).ToArray();
     }

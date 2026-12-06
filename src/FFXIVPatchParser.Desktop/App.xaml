@@ -6,6 +6,8 @@
     <ResourceDictionary Source="Controls.xaml"/>
     <ResourceDictionary Source="CompactTrees.xaml"/>
     <ResourceDictionary Source="WorkspaceEditorStyles.xaml"/>
+    <ResourceDictionary Source="CodeSearchIcons.xaml"/>
+    <ResourceDictionary Source="CppFind.xaml"/>
   </ResourceDictionary.MergedDictionaries>
   <SolidColorBrush x:Key="WorkspaceCanvas" Color="#EEF2F6"/>
   <SolidColorBrush x:Key="WorkspaceSurface" Color="#FCFDFE"/>
@@ -247,21 +249,76 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <Style x:Key="SearchInputOptionToggle" TargetType="ToggleButton">
+    <Setter Property="Width" Value="20"/>
+    <Setter Property="Height" Value="20"/>
+    <Setter Property="Margin" Value="2,0,0,0"/>
+    <Setter Property="Padding" Value="1"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}"/>
+    <Setter Property="ContentTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <Path Width="16" Height="16" Stretch="None" Data="{Binding}" IsHitTestVisible="False"
+                Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter Property="Background" Value="{DynamicResource ControlHover}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter Property="Background" Value="{DynamicResource ControlSelection}"/>
+              <Setter Property="Foreground" Value="{DynamicResource ControlSelectionInk}"/>
+              <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter Property="Background" Value="{DynamicResource ControlPressed}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <ControlTemplate x:Key="TextBoxWithHint" TargetType="TextBox">
     <Border x:Name="Field" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
             Background="{TemplateBinding Background}" CornerRadius="6" SnapsToDevicePixels="True">
       <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <ScrollViewer x:Name="PART_ContentHost" BorderThickness="0" Focusable="False"/>
         <!-- WPF 文本视图自带 2 DIP 的水平留白，占位文字沿用同一位置。 -->
         <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}" Padding="2,0"
                    TextAlignment="{TemplateBinding TextAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                    Foreground="#98A2B3" IsHitTestVisible="False" Visibility="Collapsed"/>
-        <Button x:Name="ClearSearch" Grid.Column="1" Style="{StaticResource ClearSearchButton}" Click="ClearSearchText"
+        <ContentPresenter x:Name="SearchOptions" Grid.Column="1" VerticalAlignment="Center" Focusable="False"
+                          Content="{Binding Path=(local:App.SearchOptionsContent), RelativeSource={RelativeSource TemplatedParent}}"/>
+        <Button x:Name="ClearSearch" Grid.Column="2" Style="{StaticResource ClearSearchButton}" Click="ClearSearchText"
                 VerticalAlignment="Center" Visibility="Collapsed"/>
       </Grid>
     </Border>
     <ControlTemplate.Triggers>
+      <Trigger Property="local:App.SearchOptionsContent" Value="{x:Null}">
+        <Setter TargetName="SearchOptions" Property="Visibility" Value="Collapsed"/>
+      </Trigger>
       <MultiTrigger>
         <MultiTrigger.Conditions>
           <Condition Property="local:App.ShowSearchClearButton" Value="True"/>

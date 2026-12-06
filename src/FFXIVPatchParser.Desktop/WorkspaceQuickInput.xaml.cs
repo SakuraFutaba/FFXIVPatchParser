@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace FFXIVPatchParser.Desktop;
 
@@ -15,22 +16,32 @@ internal sealed record QuickMatch(string Label, string Detail, Func<Task> OpenAs
 }
 internal delegate IEnumerable<QuickMatch> QuickSearch(string query, CancellationToken token);
 internal sealed record QuickScope(FrameworkElement Owner, string Name, TextBox? Filter, Func<QuickSearch>? Source,
-    Func<string, bool>? AcceptPath = null, Func<string, Task>? OpenPath = null);
+    Func<string, bool>? AcceptPath = null, Func<string, Task>? OpenPath = null)
+{
+    public Panel? FilterOptions { get; init; }
+}
 
 public partial class WorkspaceQuickInput : UserControl
 {
+    private static readonly DependencyPropertyKey IsFilterOpenPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsFilterOpen), typeof(bool), typeof(WorkspaceQuickInput), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty IsFilterOpenProperty = IsFilterOpenPropertyKey.DependencyProperty;
+    public bool IsFilterOpen => (bool)GetValue(IsFilterOpenProperty);
+
     private QuickScope? scope;
     private bool finding;
     private CancellationTokenSource? request;
     private Task searchTask = Task.CompletedTask;
     private IInputElement? previousFocus;
     private Window? window;
+    private Button? filterButton;
 
     public WorkspaceQuickInput() => InitializeComponent();
 
     internal FrameworkElement? Owner => scope?.Owner;
 
-    internal void Show(QuickScope next, bool find)
+    internal void Show(QuickScope next, bool find, Button? button = null)
     {
         if (scope == null)
         {
@@ -46,9 +57,11 @@ public partial class WorkspaceQuickInput : UserControl
         scope = null;
         Query.ClearValue(TextBox.TextProperty);
         finding = find;
+        filterButton = find ? button : null;
         scope = next;
         Query.Tag = find ? next.Filter?.Tag ?? $"筛选{next.Name}…" : $"快速打开{next.Name} · 输入名称或路径…";
         AutomationProperties.SetName(Query, (string)Query.Tag);
+        ExtraFilters.Content = find ? next.FilterOptions : null;
         Results.Visibility = find ? Visibility.Collapsed : Visibility.Visible;
         Results.ItemsSource = null;
         if (find)
@@ -61,6 +74,7 @@ public partial class WorkspaceQuickInput : UserControl
         }
         else searchTask = RefreshResultsAsync();
         Visibility = Visibility.Visible;
+        SetValue(IsFilterOpenPropertyKey, finding);
         UpdateLayout();
         Query.Focus();
         Query.SelectAll();
@@ -70,6 +84,8 @@ public partial class WorkspaceQuickInput : UserControl
     {
         if (scope == null) return;
         scope = null;
+        filterButton = null;
+        SetValue(IsFilterOpenPropertyKey, false);
         request?.Cancel();
         if (window != null)
         {
@@ -78,6 +94,8 @@ public partial class WorkspaceQuickInput : UserControl
             window = null;
         }
         Query.ClearValue(TextBox.TextProperty);
+        foreach (var combo in FilterMenus()) combo.IsDropDownOpen = false;
+        ExtraFilters.Content = null;
         Results.ItemsSource = null;
         Visibility = Visibility.Collapsed;
         if (restoreFocus && previousFocus is UIElement { IsVisible: true, IsEnabled: true } previous)
@@ -89,8 +107,27 @@ public partial class WorkspaceQuickInput : UserControl
 
     private void OutsideClick(object sender, MouseButtonEventArgs e)
     {
-        if (!IsMouseOver) Dismiss();
+        // 让漏斗的 Click 收起当前筛选，避免按下时先关闭、松开时又打开。
+        if (e.ChangedButton == MouseButton.Left && filterButton is { IsVisible: true, IsEnabled: true } button &&
+            new Rect(button.RenderSize).Contains(e.GetPosition(button)))
+        {
+            // 下拉菜单捕获鼠标时，漏斗不会收到 Click。
+            if (Mouse.Captured is ComboBox { IsDropDownOpen: true } combo && FilterMenus().Contains(combo))
+            {
+                e.Handled = true;
+                Dismiss();
+            }
+            return;
+        }
+        if (new Rect(RenderSize).Contains(e.GetPosition(this))) return;
+        if (FilterMenuOpen() && e.OriginalSource is Visual source &&
+            PresentationSource.FromVisual(source) != PresentationSource.FromVisual(this)) return;
+        Dismiss();
     }
+
+    private IEnumerable<ComboBox> FilterMenus() => ExtraFilters.Content is Panel options ? options.Children.OfType<ComboBox>() : [];
+
+    private bool FilterMenuOpen() => FilterMenus().Any(combo => combo.IsDropDownOpen);
 
     private void CloseClicked(object sender, RoutedEventArgs e) => Dismiss(true);
 
@@ -145,6 +182,7 @@ public partial class WorkspaceQuickInput : UserControl
     private async void InputKeyDown(object sender, KeyEventArgs e)
     {
         if (scope == null || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (finding && (FilterMenuOpen() || e.Key == Key.Enter && !Query.IsKeyboardFocusWithin)) return;
         if (e.Key == Key.Escape)
         {
             e.Handled = true;

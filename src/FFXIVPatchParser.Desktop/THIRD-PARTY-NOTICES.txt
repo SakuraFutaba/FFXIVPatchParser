@@ -1,9 +1,17 @@
-VS Code Codicons — close、table、folder、folder-opened 图标
+VS Code Codicons — close、table、folder、folder-opened、case-sensitive、whole-word、regex、search、arrow-up、arrow-down 图标
 版权归 Microsoft 及项目贡献者所有。
 原始文件：https://github.com/microsoft/vscode-codicons/blob/main/src/icons/close.svg
 许可证：Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
 表格和目录原始文件：https://github.com/microsoft/vscode-codicons/tree/main/src/icons
+区分大小写、全字匹配和正则表达式原始文件：
+https://github.com/microsoft/vscode-codicons/blob/main/src/icons/case-sensitive.svg
+https://github.com/microsoft/vscode-codicons/blob/main/src/icons/whole-word.svg
+https://github.com/microsoft/vscode-codicons/blob/main/src/icons/regex.svg
+查找与前后导航按钮原始文件：
+https://github.com/microsoft/vscode-codicons/blob/main/src/icons/search.svg
+https://github.com/microsoft/vscode-codicons/blob/main/src/icons/arrow-up.svg
+https://github.com/microsoft/vscode-codicons/blob/main/src/icons/arrow-down.svg
 此处将 SVG 路径移植到 WPF XAML，用于搜索框和导航栏。
 
 AvalonEdit — C++ 伪代码编辑器组件

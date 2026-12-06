@@ -6,9 +6,10 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-if (args.Length != 2)
+bool exportDocs = args.Length == 3 && args[2] == "--docs";
+if (args.Length != 2 && !exportDocs)
 {
-    Console.Error.WriteLine("用法：dotnet run --project scripts/ClientStructsSignatureCatalog -- <上游 Git 工作区> <输出 JSON>");
+    Console.Error.WriteLine("用法：dotnet run --project scripts/ClientStructsSignatureCatalog -- <上游 Git 工作区> <输出 JSON> [--docs]");
     return 1;
 }
 
@@ -20,9 +21,15 @@ if (Git("status", "--porcelain", "--untracked-files=no", "--", "FFXIVClientStruc
 
 var files = Git("ls-files", "-z", "--", "FFXIVClientStructs/*.cs").Split('\0', StringSplitOptions.RemoveEmptyEntries);
 var entries = new List<(Entry Entry, string? Parameters)>();
+var docs = new List<DocumentationEntry>();
 foreach (var file in files.Order(StringComparer.Ordinal))
 {
     var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(repository, file)), path: file);
+    if (exportDocs)
+    {
+        docs.AddRange(ReadDocumentation(tree.GetRoot(), file));
+        continue;
+    }
     foreach (var attribute in tree.GetRoot().DescendantNodes().OfType<AttributeSyntax>())
     {
         var attributeName = attribute.Name.GetLastToken().ValueText;
@@ -83,6 +90,13 @@ foreach (var file in files.Order(StringComparer.Ordinal))
     }
 }
 
+if (exportDocs)
+{
+    File.WriteAllText(output, JsonSerializer.Serialize(new { Commit = commit, Entries = docs }));
+    Console.WriteLine($"C# 文档声明：{docs.Count}");
+    return 0;
+}
+
 if (entries.Count == 0)
     throw new InvalidDataException("未找到签名声明。");
 var rows = entries.GroupBy(x => x.Entry.Name, StringComparer.Ordinal)
@@ -117,6 +131,67 @@ static int ParseOffset(ExpressionSyntax expression)
     throw new InvalidDataException($"未知的相对位移：{expression}");
 }
 
+static IEnumerable<DocumentationEntry> ReadDocumentation(SyntaxNode root, string file)
+{
+    foreach (var declaration in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
+    {
+        var documentation = declaration.GetLeadingTrivia().Select(trivia => trivia.GetStructure())
+            .OfType<DocumentationCommentTriviaSyntax>().LastOrDefault();
+        bool type = declaration is BaseTypeDeclarationSyntax;
+        if (!type && documentation == null) continue;
+        var owners = declaration.Ancestors().Reverse().Select(node => node switch
+        {
+            BaseNamespaceDeclarationSyntax ns => ns.Name.ToString(),
+            BaseTypeDeclarationSyntax enclosing => enclosing.Identifier.ValueText,
+            _ => null
+        }).OfType<string>().ToArray();
+        var prefix = string.Join(".", owners);
+        if (prefix.StartsWith("FFXIVClientStructs.", StringComparison.Ordinal))
+            prefix = prefix["FFXIVClientStructs.".Length..];
+        if (prefix.StartsWith("FFXIV.", StringComparison.Ordinal)) prefix = prefix["FFXIV.".Length..];
+        string[] names = declaration switch
+        {
+            BaseTypeDeclarationSyntax value => [value.Identifier.ValueText],
+            FieldDeclarationSyntax field => field.Declaration.Variables.Select(value => value.Identifier.ValueText).ToArray(),
+            PropertyDeclarationSyntax property => [property.Identifier.ValueText],
+            MethodDeclarationSyntax method => [method.Identifier.ValueText],
+            EnumMemberDeclarationSyntax member => [member.Identifier.ValueText],
+            _ => Array.Empty<string>()
+        };
+        string? summary = DocumentationText(documentation);
+        var parameters = declaration is MethodDeclarationSyntax function
+            ? function.ParameterList.Parameters.Select(parameter => parameter.Identifier.ValueText).ToArray() : null;
+        foreach (string name in names)
+            if (type || summary != null)
+                yield return new(prefix + "." + name, type, summary, file,
+                    declaration.GetLocation().GetLineSpan().StartLinePosition.Line + 1, parameters);
+    }
+}
+
+static string? DocumentationText(DocumentationCommentTriviaSyntax? documentation)
+{
+    if (documentation == null) return null;
+    var text = string.Join(" ", documentation.Content.OfType<XmlElementSyntax>()
+        .Where(element => element.StartTag.Name.LocalName.ValueText is "summary" or "remarks" or "returns")
+        .Select(element => string.Concat(element.Content.Select(PlainText))));
+    text = Regex.Replace(text, @"\s+", " ").Trim();
+    return text.Length == 0 ? null : text;
+
+    static string PlainText(XmlNodeSyntax node) => node switch
+    {
+        XmlTextSyntax text => string.Concat(text.TextTokens.Select(token => token.ValueText)),
+        XmlElementSyntax element => string.Concat(element.Content.Select(PlainText)),
+        XmlEmptyElementSyntax element => string.Join(" ", element.Attributes.Select(attribute => attribute switch
+        {
+            XmlCrefAttributeSyntax reference => reference.Cref.ToString(),
+            XmlNameAttributeSyntax name => name.Identifier.ToString(),
+            XmlTextAttributeSyntax text => string.Concat(text.TextTokens.Select(token => token.ValueText)),
+            _ => ""
+        })),
+        _ => ""
+    };
+}
+
 string Git(params string[] arguments)
 {
     var info = new ProcessStartInfo("git") { WorkingDirectory = repository, RedirectStandardOutput = true };
@@ -131,3 +206,4 @@ string Git(params string[] arguments)
 }
 
 record Entry(string Name, string Kind, string Pattern, int[] Offsets, bool IsPointer, string Source, int Line);
+record DocumentationEntry(string Name, bool IsType, string? Summary, string File, int Line, string[]? Parameters);

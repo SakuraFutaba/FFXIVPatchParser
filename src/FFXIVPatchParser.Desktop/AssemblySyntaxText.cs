@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace FFXIVPatchParser.Desktop;
 
@@ -16,20 +18,151 @@ public sealed class AssemblySyntaxText : TextBlock
     public static readonly DependencyProperty CommentPrefixProperty = DependencyProperty.Register(
         nameof(CommentPrefix), typeof(string), typeof(AssemblySyntaxText), new PropertyMetadata("  ; ", OnContentChanged));
 
+    public static readonly RoutedEvent ReferenceRequestedEvent = EventManager.RegisterRoutedEvent(
+        "ReferenceRequested", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(AssemblySyntaxText));
+    public static readonly RoutedEvent JumpRequestedEvent = EventManager.RegisterRoutedEvent(
+        "JumpRequested", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(AssemblySyntaxText));
     private static readonly Brush MnemonicBrush = CreateBrush(34, 77, 152);
+    private static readonly Brush ControlFlowBrush = CreateBrush(175, 0, 219);
     private static readonly Brush RegisterBrush = CreateBrush(107, 61, 150);
-    private static readonly Brush NumberBrush = CreateBrush(142, 71, 24);
-    private static readonly Brush AddressBrush = CreateBrush(67, 87, 109);
-    private static readonly Brush FunctionBrush = CreateBrush(22, 92, 143);
+    private static readonly Brush NumberBrush = CreateBrush(9, 126, 82);
+    private static readonly Brush AddressBrush = CreateBrush(156, 87, 0);
+    private static readonly Brush FunctionBrush = CreateBrush(130, 80, 223);
     private static readonly Brush VirtualTableBrush = CreateBrush(132, 46, 104);
     private static readonly Brush InstanceBrush = CreateBrush(0, 105, 108);
-    private static readonly Brush StaticBrush = CreateBrush(121, 85, 13);
+    private static readonly Brush StaticBrush = CreateBrush(8, 112, 90);
     private static readonly Brush KeywordBrush = CreateBrush(80, 103, 123);
     private static readonly Brush TypeBrush = CreateBrush(38, 127, 153);
     private static readonly Brush FieldBrush = CreateBrush(0, 16, 128);
     private static readonly Brush StringBrush = CreateBrush(163, 21, 21);
-    private static readonly Brush CommentBrush = CreateBrush(0, 115, 0);
+    private static readonly Brush CommentBrush = CreateBrush(102, 111, 121);
+    private static readonly Brush LinkHoverBrush = CreateBrush(0, 105, 204);
+    private static readonly Style LocationLinkStyle = CreateLocationLinkStyle();
     private Run? commentRun;
+    private Run? pressedLocationLink;
+
+    public AssemblySyntaxText()
+    {
+        Loaded += (_, _) =>
+        {
+            EditorVisualPreferences.Changed += RefreshBracketColors;
+            RefreshBracketColors();
+        };
+        Unloaded += (_, _) => EditorVisualPreferences.Changed -= RefreshBracketColors;
+    }
+
+    private void RefreshBracketColors()
+    {
+        int depth = 0;
+        foreach (var run in Inlines.OfType<Run>())
+        {
+            if (run.Tag is not ClientInstructionTokenKind.Punctuation || ReferenceEquals(run.Foreground, CommentBrush)) continue;
+            int level = -1;
+            foreach (char c in run.Text)
+            {
+                if (c is '(' or '[') level = depth++;
+                if (c is ')' or ']') level = depth = Math.Max(0, depth - 1);
+            }
+            if (level >= 0)
+                run.Foreground = CodeEditorPalette.Rainbow[level % CodeEditorPalette.Rainbow.Length];
+            else run.ClearValue(TextElement.ForegroundProperty);
+        }
+    }
+
+    internal IEnumerable<int> MatchingBrackets(int caret)
+    {
+        if (Segments == null) yield break;
+        var stack = new Stack<(char Kind, int Offset)>();
+        var pairs = new List<(int Left, int Right)>();
+        int offset = 0;
+        foreach (var segment in Segments)
+        {
+            if (segment.Kind == ClientInstructionTokenKind.Punctuation)
+                for (int i = 0; i < segment.Text.Length; i++)
+                {
+                    char c = segment.Text[i];
+                    if (c is '(' or '[') stack.Push((c, offset + i));
+                    else if (c is ')' or ']' && stack.TryPeek(out var open) &&
+                        open.Kind == (c == ')' ? '(' : '['))
+                        pairs.Add((stack.Pop().Offset, offset + i));
+                }
+            offset += segment.Text.Length;
+        }
+        foreach (int position in new[] { caret, caret - 1 })
+            foreach (var pair in pairs)
+                if (position == pair.Left || position == pair.Right)
+                {
+                    yield return pair.Left;
+                    yield return pair.Right;
+                    yield break;
+                }
+        foreach (var pair in pairs)
+            if (pair.Left < caret && caret < pair.Right)
+            {
+                yield return pair.Left;
+                yield return pair.Right;
+                yield break;
+            }
+    }
+
+    private static Style CreateLocationLinkStyle()
+    {
+        var style = new Style(typeof(Run));
+        style.Setters.Add(new Setter(FrameworkContentElement.CursorProperty, Cursors.Hand));
+        style.Setters.Add(new Setter(TextElement.ForegroundProperty, MnemonicBrush));
+        var hover = new Trigger { Property = ContentElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(TextElement.ForegroundProperty, LinkHoverBrush));
+        style.Triggers.Add(hover);
+        style.Seal();
+        return style;
+    }
+
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left)
+        {
+            pressedLocationLink = IsLocationLink(e.OriginalSource) ? (Run)e.OriginalSource : null;
+            if (pressedLocationLink != null)
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+        base.OnPreviewMouseDown(e);
+    }
+
+    protected override void OnPreviewMouseUp(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && pressedLocationLink is { } link)
+        {
+            pressedLocationLink = null;
+            if (ReferenceEquals(e.OriginalSource, link))
+            {
+                e.Handled = true;
+                var requested = link.Tag is ClientInstructionTokenKind.JumpCount ? JumpRequestedEvent : ReferenceRequestedEvent;
+                var segments = Segments;
+                // 等松开事件处理完再打开 Popup，避免同一次点击触发它的外部关闭。
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+                {
+                    if (IsVisible && ReferenceEquals(segments, Segments) && ReferenceEquals(link.Parent, this))
+                        RaiseEvent(new RoutedEventArgs(requested, this));
+                });
+                return;
+            }
+        }
+        base.OnPreviewMouseUp(e);
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        pressedLocationLink = null;
+        base.OnMouseLeave(e);
+    }
+
+    internal static bool IsLocationLink(object? source) => source is Run run && IsLocationLinkKind(run.Tag);
+
+    private static bool IsLocationLinkKind(object? kind) =>
+        kind is ClientInstructionTokenKind.ReferenceCount or ClientInstructionTokenKind.JumpCount;
 
     public IReadOnlyList<ClientInstructionToken>? Segments
     {
@@ -61,25 +194,29 @@ public sealed class AssemblySyntaxText : TextBlock
         var target = (AssemblySyntaxText)sender;
         if (e.Property == SegmentsProperty) target.UpdateSegments();
         target.UpdateComment();
+        if (e.Property == SegmentsProperty) target.RefreshBracketColors();
     }
 
     private void UpdateSegments()
     {
+        pressedLocationLink = null;
         // 虚拟表格回收单元格时，可原地更新上一行的 Run。
         var inlines = Inlines;
         Inline? previous = inlines.FirstInline;
+        bool isMemoryValue = false;
         if (Segments is { } segments)
             foreach (var segment in segments)
             {
+                isMemoryValue |= segment.Kind == ClientInstructionTokenKind.MemoryValueLabel;
                 if (previous is Run run && !ReferenceEquals(run, commentRun))
                 {
                     previous = run.NextInline;
-                    SetSegment(run, segment);
+                    SetSegment(run, segment, isMemoryValue);
                 }
                 else
                 {
                     var added = new Run();
-                    SetSegment(added, segment);
+                    SetSegment(added, segment, isMemoryValue);
                     if (commentRun == null) inlines.Add(added);
                     else inlines.InsertBefore(commentRun, added);
                 }
@@ -111,23 +248,33 @@ public sealed class AssemblySyntaxText : TextBlock
     internal static void AppendContent(InlineCollection inlines, IReadOnlyList<ClientInstructionToken> segments,
         string? comment = null, string commentPrefix = "  ; ")
     {
+        bool isMemoryValue = false;
         foreach (var segment in segments)
         {
+            isMemoryValue |= segment.Kind == ClientInstructionTokenKind.MemoryValueLabel;
             var run = new Run();
-            SetSegment(run, segment);
+            SetSegment(run, segment, isMemoryValue);
             inlines.Add(run);
         }
         if (!string.IsNullOrEmpty(comment))
             inlines.Add(new Run(CommentSuffix(comment, commentPrefix)) { Foreground = CommentBrush });
     }
 
-    private static void SetSegment(Run run, ClientInstructionToken segment)
+    private static void SetSegment(Run run, ClientInstructionToken segment, bool isMemoryValue)
     {
-        if (run.Text != segment.Text) run.Text = segment.Text;
-        if (run.Tag is ClientInstructionTokenKind previous && previous == segment.Kind) return;
+        bool isLocationLink = IsLocationLinkKind(segment.Kind);
+        isMemoryValue &= !isLocationLink;
+        bool textChanged = run.Text != segment.Text;
+        if (textChanged) run.Text = segment.Text;
+        if (run.Tag is ClientInstructionTokenKind previous && previous == segment.Kind &&
+            !(textChanged && segment.Kind == ClientInstructionTokenKind.Mnemonic) &&
+            isMemoryValue == ReferenceEquals(run.ReadLocalValue(TextElement.ForegroundProperty), CommentBrush)) return;
         run.Tag = segment.Kind;
-        var color = segment.Kind switch
+        if (isLocationLink) run.Style = LocationLinkStyle;
+        else if (ReferenceEquals(run.Style, LocationLinkStyle)) run.ClearValue(FrameworkContentElement.StyleProperty);
+        var color = isMemoryValue ? CommentBrush : segment.Kind switch
         {
+            ClientInstructionTokenKind.Mnemonic when IsControlFlow(segment.Text) => ControlFlowBrush,
             ClientInstructionTokenKind.Mnemonic => MnemonicBrush,
             ClientInstructionTokenKind.Register or ClientInstructionTokenKind.OperandEncoding => RegisterBrush,
             ClientInstructionTokenKind.Number => NumberBrush,
@@ -136,7 +283,7 @@ public sealed class AssemblySyntaxText : TextBlock
             ClientInstructionTokenKind.VirtualTableSymbol => VirtualTableBrush,
             ClientInstructionTokenKind.InstanceSymbol => InstanceBrush,
             ClientInstructionTokenKind.StaticSymbol => StaticBrush,
-            ClientInstructionTokenKind.Keyword => KeywordBrush,
+            ClientInstructionTokenKind.Keyword or ClientInstructionTokenKind.OperandQualifier => KeywordBrush,
             ClientInstructionTokenKind.Type => TypeBrush,
             ClientInstructionTokenKind.Field => FieldBrush,
             ClientInstructionTokenKind.String => StringBrush,
@@ -144,6 +291,14 @@ public sealed class AssemblySyntaxText : TextBlock
         };
         if (color != null) run.Foreground = color;
         else run.ClearValue(TextElement.ForegroundProperty);
+    }
+
+    private static bool IsControlFlow(string mnemonic)
+    {
+        string word = mnemonic.Trim().ToLowerInvariant();
+        return word.StartsWith('j') || word.StartsWith("loop", StringComparison.Ordinal) ||
+            word is "call" or "ret" or "retf" or "iret" or "iretd" or "iretq" or "int" or "int1" or "int3" or
+                "into" or "syscall" or "sysret" or "sysenter" or "sysexit" or "xbegin";
     }
 
     private static Brush CreateBrush(byte red, byte green, byte blue)

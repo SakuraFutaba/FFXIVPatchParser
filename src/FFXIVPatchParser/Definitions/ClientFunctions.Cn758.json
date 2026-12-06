@@ -293,7 +293,7 @@
         },
         {
           "rva": 12480966,
-          "text": "    const auto* job = ReadClassJob(jobId);"
+          "text": "    const Component::Exd::Sheets::ClassJob* job = ReadClassJob(jobId);"
         },
         {
           "rva": 12480974,
@@ -309,7 +309,7 @@
         },
         {
           "rva": 12480997,
-          "text": "    const int groupId = pvp ? job->ReplaceGroupPvP : job->ReplaceGroup;  // +0x28 / +0x24"
+          "text": "    const int groupId = pvp ? job->ReplaceActionPvP : job->ReplaceAction;"
         },
         {
           "rva": 12481007,
@@ -329,7 +329,7 @@
         },
         {
           "rva": 12481079,
-          "text": "        const auto* row = ReadReplaceAction(groupId, subRowId);  // sub_833C00"
+          "text": "        const Component::Exd::Sheets::ReplaceAction* row = ReadReplaceAction(groupId, subRowId);  // sub_833C00"
         },
         {
           "rva": 12481087,
@@ -345,7 +345,7 @@
         },
         {
           "rva": 12481121,
-          "text": "        const auto* config = sub_8124A0(context, row->SourceAction);"
+          "text": "        const auto* config = sub_8124A0(context, row->Action);"
         },
         {
           "rva": 12481103,
@@ -377,7 +377,7 @@
         },
         {
           "rva": 12481145,
-          "text": "        const bool rowFlag = (ReadU8(row, 0x21) & 1) != 0;"
+          "text": "        const bool rowFlag = (row->Flags21 & 1) != 0;"
         },
         {
           "rva": 12481151,
@@ -389,11 +389,11 @@
         },
         {
           "rva": 12481333,
-          "text": "            sub_BE73A0(rules, row->SourceAction, row->Targets, row->Types,"
+          "text": "            sub_BE73A0(rules, row->Action, &row->ReplaceAction1, &row->Type1,"
         },
         {
           "rva": 12481178,
-          "text": "                       row->Params, option, 1);"
+          "text": "                       &row->Param1, option, 1);"
         },
         {
           "rva": 0,
@@ -425,7 +425,7 @@
         },
         {
           "rva": 12481224,
-          "text": "                const uint8_t type = row->Types[i];"
+          "text": "                const uint8_t type = (&row->Type1)[i];"
         },
         {
           "rva": 12481234,
@@ -433,11 +433,11 @@
         },
         {
           "rva": 12481276,
-          "text": "                    targets[i] = row->Targets[i];"
+          "text": "                    targets[i] = (&row->ReplaceAction1)[i];"
         },
         {
           "rva": 12481271,
-          "text": "                    params[i] = row->Params[i];"
+          "text": "                    params[i] = (&row->Param1)[i];"
         },
         {
           "rva": 12481280,
@@ -469,7 +469,7 @@
         },
         {
           "rva": 12481297,
-          "text": "            sub_BE73A0(rules, row->SourceAction, targets, types, params, 0, mode);"
+          "text": "            sub_BE73A0(rules, row->Action, targets, types, params, 0, mode);"
         },
         {
           "rva": 0,
@@ -790,11 +790,11 @@
         },
         {
           "rva": 9292193,
-          "text": "        const auto* row = sub_835900(id);"
+          "text": "        const Component::Exd::Sheets::Item* row = sub_835900(id);"
         },
         {
           "rva": 9292213,
-          "text": "        return row ? ReadU8(row, 0x9D) * 1000 : 2000;"
+          "text": "        return row ? row->CastTimeSeconds * 1000 : 2000;"
         },
         {
           "rva": 0,
@@ -806,11 +806,11 @@
         },
         {
           "rva": 9292162,
-          "text": "        const auto* row = sub_8359D0(id);"
+          "text": "        const Component::Exd::Sheets::EventItem* row = sub_8359D0(id);"
         },
         {
           "rva": 9292176,
-          "text": "        return row ? ReadU8(row, 0x1E) * 1000 : 0;"
+          "text": "        return row ? row->CastTime * 1000 : 0;"
         },
         {
           "rva": 0,
@@ -898,7 +898,7 @@
         },
         {
           "rva": 9292556,
-          "text": "    if (IsRedMage() && ReadU8(action, 0x22) == 2 && !IsPvPMode()) {"
+          "text": "    if (IsRedMage() && action->ActionCategory == 2 && !IsPvPMode()) {"
         },
         {
           "rva": 9292572,
@@ -1051,7 +1051,7 @@
         },
         {
           "rva": 9295798,
-          "text": "            milliseconds += ReadI16(trait, 0x0C) * 100;  // 60 秒 − 20 秒"
+          "text": "            milliseconds += trait->Value * 100;  // 60 秒 − 20 秒"
         },
         {
           "rva": 0,
@@ -1533,7 +1533,7 @@
         },
         {
           "rva": 9384351,
-          "text": "            return ReadI16(trait, 0x0C);"
+          "text": "            return trait->Value;"
         },
         {
           "rva": 0,
@@ -1553,7 +1553,7 @@
         },
         {
           "rva": 9384076,
-          "text": "            return ReadI16(trait, 0x0C);  // 3 层"
+          "text": "            return trait->Value;  // 3 层"
         },
         {
           "rva": 9384878,
@@ -1561,7 +1561,7 @@
         },
         {
           "rva": 9384907,
-          "text": "            return ReadI16(trait, 0x0C);  // 2 层"
+          "text": "            return trait->Value;  // 2 层"
         },
         {
           "rva": 0,

@@ -23,6 +23,9 @@ public partial class ExeFunctionResearchView
     private void PrepareInstructionTooltips(ClientFunctionIndex current, ClientFunctionAnalysis active)
     {
         ResetInstructionTooltips();
+        if (active.Entry.Annotations.Count != 0)
+            instructionReferences = active.Entry.Annotations.GroupBy(reference => reference.Rva)
+                .ToDictionary(group => group.Key, group => group.ToArray());
         if (!current.CatalogMatched || source is not { } game || stopped) return;
         instructionReferenceRequest = new CancellationTokenSource();
         Track(LoadInstructionReferencesAsync(current, active, game, instructionReferenceRequest));
@@ -30,18 +33,23 @@ public partial class ExeFunctionResearchView
 
     private void AttachCodeHoverEvents()
     {
-        foreach (FrameworkElement element in new FrameworkElement[] { AssemblyRows, CppEditor })
+        InitializeCodeSemanticRanges();
+        foreach (FrameworkElement element in new FrameworkElement[] { AssemblyRows, CppEditor, ImageStickyFunctionName })
         {
             element.MouseMove += CodeHoverMoved;
             element.MouseLeave += (_, _) => EndPointerHover();
             element.IsVisibleChanged += (_, e) => { if (e.NewValue is false) EndPointerHover(); };
             element.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => EndPointerHover()));
         }
+        ImageStickyFunctionName.DataContextChanged += (_, _) => EndPointerHover();
         CppEditor.PreviewMouseLeftButtonDown += CppTableLinkClicked;
     }
 
     private void EndPointerHover()
     {
+        assemblyHighlightCache = null;
+        SetStickyFunctionHover(null);
+        ClearCodePointerRanges();
         CancelNearbyReferences();
         CloseDefaultAssemblyTip();
         CloseInstructionTooltip();
@@ -63,9 +71,14 @@ public partial class ExeFunctionResearchView
             }, token);
             if (!token.IsCancellationRequested && ReferenceEquals(index, current) && ReferenceEquals(game, source))
             {
-                instructionReferences = references;
+                if (references != null) instructionReferences = references;
+                InvalidateCodeSemanticRanges();
                 foreach (var view in new FrameworkElement[] { AssemblyRows, CppEditor })
-                    if (Mouse.LeftButton != MouseButtonState.Pressed && view.IsMouseOver && !ShowCodeHelpUnderPointer(view, Mouse.DirectlyOver)) UpdateCodeHover(view, Mouse.DirectlyOver);
+                    if (Mouse.LeftButton != MouseButtonState.Pressed && view.IsMouseOver)
+                    {
+                        if (!ShowCodeHelpUnderPointer(view, Mouse.DirectlyOver)) UpdateCodeHover(view, Mouse.DirectlyOver);
+                        if (ReferenceEquals(view, AssemblyRows)) UpdateAssemblyPointerRanges(Mouse.DirectlyOver);
+                    }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -82,6 +95,7 @@ public partial class ExeFunctionResearchView
 
     private void ResetInstructionTooltips()
     {
+        InvalidateCodeSemanticRanges();
         instructionReferenceRequest?.Cancel();
         instructionReferenceRequest = null;
         instructionReferences = null;
@@ -111,19 +125,23 @@ public partial class ExeFunctionResearchView
         if (sender is not AssemblySyntaxText { DataContext: AssemblyRow row } owner) return;
         bool bytes = IsMachineText(owner);
         bool formattedHeader = row.ImageRow is { Field: not null } or { RichEntry: not null } or { DosInstruction: not null };
-        if (Mouse.LeftButton == MouseButtonState.Pressed || !bytes && !row.IsInstruction && !formattedHeader) { e.Handled = true; return; }
+        bool pointerRow = row.ImageRow?.PointerTargetRva != null;
+        if (Mouse.LeftButton == MouseButtonState.Pressed || AssemblySyntaxText.IsLocationLink(Mouse.DirectlyOver) ||
+            Mouse.DirectlyOver is not Run hit || !ReferenceEquals(hit.Parent, owner) || !AssemblyHasSemanticHelp(owner, hit) ||
+            !bytes && !row.IsInstruction && !formattedHeader && !pointerRow)
+        { e.Handled = true; return; }
         if (instructionHover != null || codeHelpHover != null || AssemblyBranches.IsPointerOverBranch) { e.Handled = true; return; }
         var tooltip = owner.ToolTip as ToolTip ?? CreateCodeHover(owner, Rect.Empty);
         var pointer = Mouse.GetPosition(owner);
         tooltip.PlacementRectangle = new Rect(Math.Clamp(pointer.X, 0, owner.ActualWidth), 0, 1, owner.ActualHeight);
         owner.ToolTip = tooltip;
         defaultAssemblyTip = tooltip;
-        if (bytes)
+        if (bytes && !row.IsInstruction && row.ImageRow?.DosInstruction == null)
         {
             tooltip.Content = row.MachineCode;
             return;
         }
-        if (formattedHeader)
+        if (formattedHeader || pointerRow)
         {
             var line = new AssemblySyntaxText
             {
@@ -131,12 +149,29 @@ public partial class ExeFunctionResearchView
                 FontFamily = owner.FontFamily, FontSize = owner.FontSize
             };
             FontPreferences.SetUseDisassemblyTypography(line, true);
-            tooltip.Content = line;
+            if (pointerRow && row.ImageRow is { PointerTargetRva: uint target } data && row.Index is { } current)
+            {
+                var pointerBody = new StackPanel { MaxWidth = 580 };
+                pointerBody.Children.Add(line);
+                if (data.VirtualTable is { } table)
+                    pointerBody.Children.Add(InstructionTipText(DescribeVirtualTableExtent(table), new Thickness(0, 3, 0, 0)));
+                if (data.VirtualSlot is { } slot)
+                {
+                    var slotText = $"槽 {slot.Index} · {slot.DeclaredName ?? slot.FallbackName}";
+                    pointerBody.Children.Add(InstructionTipText(slotText, new Thickness(0, 3, 0, 0)));
+                    if (!string.IsNullOrEmpty(slot.Prototype))
+                        pointerBody.Children.Add(InstructionTipText(slot.Prototype, new Thickness(0, 3, 0, 0)));
+                }
+                pointerBody.Children.Add(InstructionTipText($"目标地址 0x{current.ImageBase + target:X}", new Thickness(0, 3, 0, 0)));
+                tooltip.Content = pointerBody;
+            }
+            else tooltip.Content = line;
             return;
         }
         var body = new StackPanel { MaxWidth = 466 };
         var tokens = AssemblyNumberFormatIndex == 1 ? row.DecimalInstruction : row.HexInstruction;
-        var text = tokens == null ? row.Instruction.Text : string.Concat(tokens.Select(token => token.Text));
+        var text = tokens == null ? row.Instruction.Text : string.Concat(tokens.TakeWhile(token =>
+            token.Kind != ClientInstructionTokenKind.MemoryValueLabel && !StartsAssemblyAnnotation(token.Text)).Select(token => token.Text)).TrimEnd();
         var heading = InstructionTipText(text);
         heading.SetResourceReference(TextBlock.FontFamilyProperty, "DisassemblyFont");
         heading.SetResourceReference(TextBlock.FontSizeProperty, "DisassemblyFontSize");
@@ -151,13 +186,17 @@ public partial class ExeFunctionResearchView
         tooltip.Content = body;
     }
 
+    private static string DescribeVirtualTableExtent(ClientImageVirtualTable table) =>
+        $"{(table.IsComplete ? "虚表长度" : "已确认长度")} · {table.SlotCount} 槽 · {table.SlotCount * 8} 字节";
+
     private readonly Dictionary<uint, Dictionary<uint, ClientFunctionAnnotation[]>> nearbyReferences = [];
     private ClientFunctionIndex? nearbyIndex;
     private ClientFunctionEntry? pendingNearbyEntry;
     private CancellationTokenSource? nearbyRequest;
     private void CodeHoverMoved(object sender, MouseEventArgs e)
     {
-        if (Mouse.LeftButton == MouseButtonState.Pressed || ReferenceEquals(sender, AssemblyRows) && AssemblyBranches.IsPointerOverBranch)
+        if (Mouse.LeftButton == MouseButtonState.Pressed || AssemblySyntaxText.IsLocationLink(e.OriginalSource) ||
+            ReferenceEquals(sender, AssemblyRows) && AssemblyBranches.IsPointerOverBranch)
         {
             EndPointerHover();
             return;
@@ -168,6 +207,9 @@ public partial class ExeFunctionResearchView
             CancelNearbyReferences();
         var view = (FrameworkElement)sender;
         if (!ShowCodeHelpUnderPointer(view, e.OriginalSource)) UpdateCodeHover(view, e.OriginalSource);
+        if (ReferenceEquals(view, AssemblyRows)) UpdateAssemblyPointerRanges(e.OriginalSource);
+        else if (ReferenceEquals(view, ImageStickyFunctionName))
+            SetStickyFunctionHover(e.OriginalSource is Run run && AssemblyHasSemanticHelp(ImageStickyFunctionName, run) ? run : null);
     }
 
     private void UpdateCodeHover(FrameworkElement view, object? target)
@@ -176,6 +218,8 @@ public partial class ExeFunctionResearchView
             CppGameReference(token) is { } cppReference)
         {
             ShowInstructionHover(view, editor.TextArea.TextView, CppHoverBounds(editor, token), cppReference);
+            if (instructionHover != null) SetCppPointerRange(editor, token);
+            else ClearCodePointerRanges();
             return;
         }
         if (target is Run { Parent: AssemblySyntaxText cell } run && AssemblyGameReference(run) is { } asmReference)
@@ -184,6 +228,7 @@ public partial class ExeFunctionResearchView
             return;
         }
         CloseInstructionTooltip();
+        if (!ReferenceEquals(view, AssemblyRows)) ClearCodePointerRanges();
     }
 
     private void ShowInstructionHover(FrameworkElement view, FrameworkElement anchor, Rect bounds, ClientFunctionAnnotation match)
@@ -236,7 +281,7 @@ public partial class ExeFunctionResearchView
     private ClientFunctionAnnotation? AssemblyGameReference(object? target)
     {
         if (target is not Run { Tag: ClientInstructionTokenKind.Number, Parent: AssemblySyntaxText { DataContext: AssemblyRow row } cell } run ||
-            !row.IsInstruction) return null;
+            !row.IsInstruction || IsAssemblyAnnotationRun(run)) return null;
         uint id;
         if (IsMachineText(cell))
         {
@@ -244,7 +289,17 @@ public partial class ExeFunctionResearchView
             for (var previous = run.PreviousInline; previous != null; previous = previous.PreviousInline) offset++;
             if (!row.Instruction.TryGetImmediateAtByte(offset, out id)) return null;
         }
-        else if (!TryLiteral(run.Text, out id)) return null;
+        else
+        {
+            int position = 0;
+            for (var previous = run.PreviousInline; previous != null; previous = previous.PreviousInline) position++;
+            if (cell.Segments is { } segments && position < segments.Count && segments[position].RawNumber is ulong raw)
+            {
+                if (raw > uint.MaxValue) return null;
+                id = (uint)raw;
+            }
+            else if (!TryLiteral(run.Text, out id)) return null;
+        }
         uint rva = row.Instruction.Rva;
         var references = instructionReferences?.GetValueOrDefault(rva);
         if (references == null && (analysis == null || rva < analysis.Entry.Rva || rva >= analysis.Entry.EndRva))

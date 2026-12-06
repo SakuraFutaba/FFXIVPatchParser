@@ -24,6 +24,12 @@
       "index": 28,
       "name": "DyeCount"
     },
+    { "index": 30, "name": "ItemAction", "converter": { "type": "link", "target": "ItemAction" } },
+    {
+      "index": 31,
+      "name": "CastTimeSeconds"
+    },
+    { "index": 32, "name": "CooldownSeconds" },
     {
       "index": 47,
       "name": "ModelMain"
@@ -31,6 +37,7 @@
     {
       "index": 48,
       "name": "ModelSub"
-    }
+    },
+    { "index": 54, "name": "DefaultActionRange" }
   ]
 }

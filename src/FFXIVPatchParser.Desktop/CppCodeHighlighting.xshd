@@ -1,20 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <SyntaxDefinition name="C++" extensions=".cpp;.hpp" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
-  <!-- Light+ 色板，语法规则针对客户端反编译文本。 -->
-  <Color name="Comment" foreground="#008000"/>
+  <!-- VS Code Light 2026；按 C# 语义 token 的 scope 回退选色，规则适配 C++ 反编译文本。 -->
+  <Color name="Comment" foreground="#6E7781"/>
+  <Color name="DocumentationTag" foreground="#0550AE"/>
   <Color name="ControlFlow" foreground="#AF00DB"/>
-  <Color name="Keyword" foreground="#0000FF"/>
+  <Color name="Keyword" foreground="#CF222E"/>
   <Color name="Type" foreground="#267F99"/>
-  <Color name="Function" foreground="#795E26"/>
-  <Color name="Variable" foreground="#001080"/>
-  <Color name="Constant" foreground="#0070C1"/>
+  <Color name="Function" foreground="#8250DF"/>
+  <Color name="Variable" foreground="#1F2328"/>
+  <Color name="Parameter" foreground="#953800"/>
   <Color name="Number" foreground="#098658"/>
-  <Color name="String" foreground="#A31515"/>
+  <Color name="String" foreground="#0A3069"/>
   <Color name="Escape" foreground="#EE0000"/>
   <Color name="Directive" foreground="#0000FF"/>
+  <Color name="Macro" foreground="#0550AE"/>
+  <Color name="Namespace" foreground="#267F99"/>
+  <Color name="Interface" foreground="#267F99"/>
+  <Color name="Enum" foreground="#267F99"/>
+  <Color name="Field" foreground="#001080"/>
+  <Color name="Property" foreground="#1F2328"/>
+  <Color name="Constant" foreground="#0550AE"/>
+  <Color name="Operator" foreground="#000000"/>
+  <Color name="Punctuation" foreground="#202020"/>
   <RuleSet>
     <Span color="Comment" begin="//"/>
+    <Span color="Comment" begin="/\*\*(?!/)" end="\*/" multiline="true">
+      <RuleSet>
+        <Rule color="DocumentationTag">(?&lt;!\w)@(?:param|returns?)\b</Rule>
+        <Rule color="Parameter">(?&lt;=(?&lt;!\w)@param(?:[ \t]*\[(?:in|out)(?:[ \t]*,[ \t]*(?:in|out))?\])?[ \t]+)[A-Za-z_]\w*</Rule>
+      </RuleSet>
+    </Span>
     <Span color="Comment" begin="/\*" end="\*/" multiline="true"/>
+    <Span color="String" begin='(?:u8?|U|L)?R"\(' end='\)"' multiline="true"/>
     <Span color="String" begin='(?:u8?|U|L)?"' end='"'>
       <RuleSet><Rule color="Escape">\\(?:x[0-9A-Fa-f]+|[0-7]{1,3}|.)</Rule></RuleSet>
     </Span>
@@ -23,22 +40,22 @@
     </Span>
     <Keywords color="ControlFlow">
       <Word>break</Word><Word>case</Word><Word>catch</Word><Word>co_await</Word><Word>co_return</Word>
-      <Word>co_yield</Word><Word>continue</Word><Word>default</Word><Word>delete</Word><Word>do</Word>
-      <Word>else</Word><Word>for</Word><Word>goto</Word><Word>if</Word><Word>new</Word><Word>namespace</Word>
-      <Word>return</Word><Word>switch</Word><Word>throw</Word><Word>try</Word><Word>using</Word><Word>while</Word>
+      <Word>co_yield</Word><Word>continue</Word><Word>default</Word><Word>do</Word>
+      <Word>else</Word><Word>for</Word><Word>goto</Word><Word>if</Word>
+      <Word>return</Word><Word>switch</Word><Word>throw</Word><Word>try</Word><Word>while</Word>
     </Keywords>
     <Keywords color="Keyword">
       <Word>alignas</Word><Word>alignof</Word><Word>asm</Word><Word>auto</Word><Word>bool</Word><Word>char</Word>
       <Word>char8_t</Word><Word>char16_t</Word><Word>char32_t</Word><Word>class</Word><Word>const</Word>
       <Word>const_cast</Word><Word>consteval</Word><Word>constexpr</Word><Word>constinit</Word>
-      <Word>decltype</Word><Word>double</Word><Word>dynamic_cast</Word><Word>enum</Word><Word>explicit</Word>
+      <Word>decltype</Word><Word>delete</Word><Word>double</Word><Word>dynamic_cast</Word><Word>enum</Word><Word>explicit</Word>
       <Word>export</Word><Word>extern</Word><Word>false</Word><Word>float</Word><Word>friend</Word>
-      <Word>inline</Word><Word>int</Word><Word>long</Word><Word>mutable</Word><Word>noexcept</Word>
+      <Word>inline</Word><Word>interface</Word><Word>__interface</Word><Word>int</Word><Word>long</Word><Word>mutable</Word><Word>namespace</Word><Word>new</Word><Word>noexcept</Word>
       <Word>nullptr</Word><Word>operator</Word><Word>private</Word><Word>protected</Word><Word>public</Word>
       <Word>register</Word><Word>reinterpret_cast</Word><Word>requires</Word><Word>short</Word>
       <Word>signed</Word><Word>sizeof</Word><Word>static</Word><Word>static_assert</Word><Word>static_cast</Word>
       <Word>struct</Word><Word>template</Word><Word>this</Word><Word>thread_local</Word><Word>true</Word>
-      <Word>typedef</Word><Word>typeid</Word><Word>typename</Word><Word>union</Word><Word>unsigned</Word>
+      <Word>typedef</Word><Word>typeid</Word><Word>typename</Word><Word>union</Word><Word>unsigned</Word><Word>using</Word>
       <Word>virtual</Word><Word>void</Word><Word>volatile</Word><Word>wchar_t</Word>
       <Word>__cdecl</Word><Word>__fastcall</Word><Word>__stdcall</Word><Word>__thiscall</Word>
       <Word>__vectorcall</Word><Word>__restrict</Word><Word>__ptr32</Word><Word>__ptr64</Word>
@@ -52,12 +69,26 @@
       <Word>undefined6</Word><Word>undefined8</Word><Word>undefined16</Word>
     </Keywords>
     <Rule color="Directive">^\s*[#]\s*[a-zA-Z_]\w*</Rule>
+    <Rule color="Macro">(?&lt;=[#]\s*(?:define|undef)\s+)[A-Za-z_]\w*</Rule>
     <Rule color="Number">\b0[xX][0-9a-fA-F]+(?:'[0-9a-fA-F]+)*(?:[uUlL]*)\b</Rule>
     <Rule color="Number">\b0[bB][01]+(?:'[01]+)*(?:[uUlL]*)\b</Rule>
     <Rule color="Number">(?&lt;!\w)(?:[0-9]+(?:'[0-9]+)*(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?(?:[uUlLfF]*)(?!\w)</Rule>
-    <Rule color="Type">\b(?:u?int(?:8|16|32|64|128)_t|__m(?:64|128|256|512)[id]?|[A-Za-z_]\w*(?=\s*::))\b</Rule>
-    <Rule color="Function">\b[A-Za-z_]\w*\b(?=\s*\()</Rule>
-    <Rule color="Constant">\b(?:PTR|DAT|LAB|UNK)_[a-zA-Z0-9_]+\b</Rule>
-    <Rule color="Variable">\b(?:(?:param|local|in_stack|unaff|extraout|in_FS_OFFSET|auStack|uStack|dStack|lStack|puStack)_\w+|[bfilpucd][A-Za-z]*Var\d+|[a-z]v\d+|[A-Z]Var\d+)\b</Rule>
+    <Rule color="Type">\b(?:u?int(?:8|16|32|64|128)_t|__m(?:64|128|256|512)[id]?)\b</Rule>
+    <Rule color="Enum">(?&lt;=\benum\s+(?:(?:class|struct)\s+)?)[A-Za-z_]\w*</Rule>
+    <Rule color="Interface">(?&lt;=\b(?:interface|__interface)\s+)[A-Za-z_]\w*</Rule>
+    <Rule color="Type">(?&lt;=\b(?:class|struct|union|typename)\s+)[A-Za-z_]\w*</Rule>
+    <Rule color="Namespace">(?&lt;=\bnamespace\s+)[A-Za-z_]\w*</Rule>
+    <Rule color="Function">\b[A-Za-z_]\w*(?=\s*\()</Rule>
+    <Rule color="Property">(?&lt;=\b__declspec\s*\(\s*property\s*\([^)]*\)\s*\)\s+[\w:]+[\s*&amp;]+)[A-Za-z_]\w*</Rule>
+    <Rule color="Field">\b[A-Za-z_]\w*(?=\s*(?:\[\d+\]\s*)?;\s*//\s*\+0x[0-9A-Fa-f])</Rule>
+    <Rule color="Field">(?&lt;=(?:-&gt;|\.)\s*)[A-Za-z_]\w*</Rule>
+    <Rule color="Parameter">\bparam_\w+\b|(?&lt;=[(,]\s*(?:(?:const|volatile|unsigned|signed|struct|class|enum)\s+)*[\w:]+(?:\s+const)?[\s*&amp;]+)[A-Za-z_]\w*(?=\s*(?:\[\s*\d*\s*\]\s*)?[,)=])</Rule>
+    <Rule color="Constant">(?&lt;=^\s*)[A-Za-z_]\w*(?=\s*=\s*[-+]?(?:0x[\da-fA-F]+|\d+)\s*,\s*//)</Rule>
+    <Rule color="Constant">\b[A-Z][A-Z_0-9]+\b</Rule>
+    <Rule color="Namespace">\b[A-Za-z_]\w*(?=\s*::)</Rule>
+    <Rule color="Type">\b[A-Z][A-Za-z_0-9]*(?=[\s*&amp;]+[A-Za-z_]\w*\s*[,;)=\[(])</Rule>
+    <Rule color="Variable">\b[A-Za-z_]\w*\b</Rule>
+    <Rule color="Operator">::|-&gt;|[+*/%=&amp;|!~^&lt;&gt;?.:-]</Rule>
+    <Rule color="Punctuation">[(){}\[\],;]</Rule>
   </RuleSet>
 </SyntaxDefinition>

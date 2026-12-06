@@ -145,7 +145,9 @@ EXE 视图按地址、字节、内容显示，地址列使用首选 VA。指令�
 
 ## 国服 7.59 的人工函数目录
 
-国服构建 `2026.11.25.0000.0000` 的人工目录收录 213 个入口。原目录覆盖固定版本 FFCS 的 38 个 ActionManager 函数签名、7.58 人工目录的对应功能，以及技能替换与量谱辅助函数。本轮再增加 93 个职业量谱相关入口，核对了 22 张职业虚表的初始化、同步、计时、技能替换条件刷新及管理器分派。目录按 EXE 指纹加载，函数调用悬停可看参数与返回值说明。 [7.59 人工目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json) · [职业量谱分派](job-gauge-dispatch.md)
+国服构建 `2026.11.25.0000.0000` 的人工目录收录 214 个入口。原目录覆盖固定版本 FFCS 的 38 个 ActionManager 函数签名、7.58 人工目录的对应功能，以及技能替换与量谱辅助函数。93 个职业量谱相关入口覆盖 22 张职业虚表的初始化、同步、计时、技能替换条件刷新及管理器分派。目录按 EXE 指纹加载，函数调用悬停可看参数与返回值说明。 [7.59 人工目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json) · [职业量谱分派](job-gauge-dispatch.md)
+
+同一 EXE 的批量反编译覆盖人工目录、ActionManager、职业量谱回调和技能替换及其 HUD 入口，共 1,387 个。对照生成结果重新核对人工稿时，技能代价、咏唱、复唱、充能、目标范围、是否高亮和职业条件均改用已证实的同构建表行或客户端成员。生成结果也可用于核对 `GetMaxCharges` 的 `Trait->Value`，以及赤魔量谱的 `ManaStacks`、`WhiteMana` 和 `BlackMana`。 [生成范围与验证](exe-symbols.md#国服-759-批量伪代码)
 
 整理稿保留每个函数的主体和可恢复分支。短函数和已确认的规则按汇编重写，较长函数以完整反编译结果为底稿，按原型、寄存器、数据字段和具体分支逐处校订。还无法确认含义的调用、字段和间接目标仍带地址或原偏移。代码行记录代表指令的 RVA，恢复出的基本块可直接在汇编页查看。
 
@@ -158,7 +160,7 @@ EXE 视图按地址、字节、内容显示，地址列使用首选 VA。指令�
 
 国服 7.59 的 `Action` 第 50 列是 `ClassJobCategory`，在 EXH 中为 `UInt8@0x33`。第 10 列未指定职业时，技能卡片用第 50 列查所属职业分类。回返五剑（16485）对应分类 111「武士」，爆裂脚（25882）对应分类 21。 [Action 兼容定义](../src/FFXIVPatchParser/Definitions/Action.json)
 
-人工代码中的 `ReadU8(action, 51)` 读取 Action 行起点后的一个字节，51 等于 `0x33`。读出的值可交给 `ReadClassJobCategory` 查职业分类。函数列表中可 Ctrl+单击或右键打开表。静态引用包含行 ID 时一并定位到行，运行时才算出的 ID 只定位表或已知字段。职业编号上界 46 在同版 `ClassJob` 没有对应行，44 和 45 的名称为空。该位置显示边界说明，确认实际职业编号时才显示职业图标。
+人工代码用 `action->ClassJobCategory` 表示原先的 `ReadU8(action, 51)`，即 Action 行偏移 `0x33` 的一个无符号字节。读出的值交给 `ReadClassJobCategory` 查职业分类。C++ 页可 Ctrl+单击或右键打开表。静态引用包含行 ID 时一并定位到行，运行时才算出的 ID 只定位表或已知字段。职业编号上界 46 在同版 `ClassJob` 没有对应行，44 和 45 的名称为空。该位置显示边界说明，确认实际职业编号时才显示职业图标。
 
 战斗日志参数按 FFCS 函数签名和原指令核对。`BattleLog::AddActionLogMessage` 的首参数是 `LogMessage` 行 ID，国服 EXH 短签名为 `8a9fe863`，第 5 列为消息文本，例如 9306「技能复唱中，无法替换。」。`GetAgentByInternalId` 的编号使用同一固定提交的 `AgentId` 枚举，例如 4 为 `Hud`。状态来源参数 `0xE0000000` 以原始掩码形式显示。 [BattleLog 参数说明](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/blob/6ca4097df6c3934749ff6f143f780a4ca23eb545/FFXIVClientStructs/FFXIV/Client/Game/BattleLog.cs) · [AgentId 枚举](https://github.com/Dalamud-DailyRoutines/FFXIVClientStructs/blob/6ca4097df6c3934749ff6f143f780a4ca23eb545/FFXIVClientStructs/FFXIV/Client/UI/Agent/AgentModule.cs)
 
@@ -183,3 +185,31 @@ C++ 与汇编沿用该构建已验证的符号。以国服 7.59 的 `GetMaxCharg
 | 连攻 7516 | 魔连攻 7529 | 魔连攻 45962 |
 
 Type 8 经职业量谱虚表 `+0x50` 进入 `RedMageGauge.CheckReplacementCondition`（`0x8F8290`）。参数 3 在 `0x8F82AF` 载入状态 1971「魔元化」，检查通过后于 `0x8F82D2` 对同一个目标再次调用该虚槽，参数为 1。状态 3875「魔法剑术」使三连通过常规可用性检查。没有该状态时，回调比较黑白魔元是否分别达到 `Action` 第 33 列 `UInt16@0x0E` 的消耗值。基础魔法剑三连的消耗依次为 20、15、15。远距三连的 `Range` 均为 25，最终射程取自被选中的技能行。一般目标距离检查在 `0x8DB21A` 读取射程，在 `0x8DB23E` 与纳入碰撞半径的距离上限比较。参数 2 检查魔元集是否达到三档。 [ReplaceAction 兼容定义](../src/FFXIVPatchParser/Definitions/ReplaceAction.json) · [7.59 人工函数目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json) · [官方 7.4 更新说明](https://na.finalfantasyxiv.com/lodestone/topics/detail/06944d892fd98cc00b2a28ff77edbafa4f7eef54/)
+
+### 国服 7.59 的基础咏唱时间
+
+国服简体中文构建 `2026.11.25.0000.0000` 的 `ActionManager.GetAdjustedCastTime` 对三个分支使用不同单位。用客户端 SqPack 读取对应 EXH，再核对 EXE 取值指令和乘数，可复现下表。
+
+| 表字段 | EXH 列（从 0 起） | 行内偏移 | 计算 |
+| --- | ---: | ---: | --- |
+| Item.CastTimeSeconds | 31 | `0x9D` | 无符号 8 位秒数 × 1000 |
+| EventItem.CastTime | 15 | `0x1E` | 无符号 8 位秒数 × 1000 |
+| Action.Cast100ms | 38 | `0x14` | 无符号 16 位数 × 100 |
+
+RVA `0x834A70` 的查询函数从动作编号减去 2000000，并传入表号 124。客户端的 `exd/root.exl` 将表号 124 映射至 EventItem。物品行缺失时此分支返回 2000 毫秒，任务道具行缺失时返回 0。字段见 [Item](../src/FFXIVPatchParser/Definitions/Item.json)、[EventItem](../src/FFXIVPatchParser/Definitions/EventItem.json) 和 [Action](../src/FFXIVPatchParser/Definitions/Action.json)。
+
+### 国服 7.59 的技能消耗字段
+
+`GetActionCost` 的 RVA `0x8DCE3E`、`0x8DCE44` 和 `0x8DCE63` 读取 Action 行的 `+0x2B`、`+0x1A` 和 `+0x0E`。同构建 EXH 短签名 `c5217018` 分别给出第 32 列 `UInt8`（`PrimaryCostType`）、第 48 列 `UInt16`（`StatusGainSelf`）和第 33 列 `UInt16`（`PrimaryCostValue`）。`arg5` 开启且角色已有动作行指定的状态时，前置分支直接返回零消耗。随后按 `PrimaryCostType` 选择计算路径。Action 141、142、152 的主消耗类型均为 3，基础值依次是 8、4、20。人工 C++ 使用从真实 EXH 生成的 `Component::Exd::Sheets::Action`，状态查询返回的 `Client::Game::Status` 则保留独立类型。[Action 表定义](../src/FFXIVPatchParser/Definitions/Action.json) · [国服 7.59 人工稿](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json)
+
+### 动作权限、配饰与日志
+
+在国服 7.59 构建 `2026.11.25.0000.0000`，`UseAction` 对 Action 20061「时尚配饰」在 `0x8EADFF` 取角色的 `OrnamentData`（`+0x960`），`HasOrnament` 从容器的 `+0x18` 检查 `OrnamentId` 是否非零。随后在 `0x8EAE16` 取得 `Conditions::Instance`（VA `0x142AEE310`），并用 Permission 193 管理本次配饰操作。RVA `0xE12B80` 至 `0xE12BBA` 对照当前 112 个状态与该权限行，实参末尾的两个 `0` 表示没有额外排除的条件。193 行没有名称字段，47 个条件允许。其中 `UsingFashionAccessory` 与 `InCombat` 被允许，`Mounted`、`Dead` 和 `Casting` 被拦截。另一个条件 `Casting87` 被允许。[Permission 表定义](../src/FFXIVPatchParser/Definitions/Permission.json)
+
+同一函数在 `0x8EBBF2` 将 `ActionType` 设为 1，在 `0x8EBBFC` 将 Action 10001「怒火冲天」放入第三个实参，调用点为 `0x8EBC0A`。未满足对应条件会在 `0x8EBC56` 传入 LogMessage 572「没有满足发动条件。」。AgentId 148 为 `RelicSphere`，248 为 `GcArmyOrder`（冒险者分队）。对于按动作类别动态选择的日志，`UseActionLocation` 在 `0x8E03B9` 使用 501、502 或 503，运行时填入动作名。[国服 7.59 人工稿](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json)
+
+Permission 表在该样本使用 204 行、112 个布尔字段。通过 EXH 指纹使用本地定义，匹配布局时直接填充列头，字段解析后复用现有 DataGrid。沿 SqPack 表格入口到首屏绘制各实测三次，中位数由 1.60 秒降至 0.88 秒。[原生布局与权限字段](../src/FFXIVPatchParser/Definitions/Permission.json)
+
+### 贤者均衡与注药替换
+
+职业 40 共用的量谱替换入口 `ResolveJobGaugeReplacement` 从贤者虚表 `0x2196D68 + 0x58` 跳到 `SageAdjustedAction`（RVA `0x8F9C40`）。它先识别注药（24283），在 `0x8F9C50` 测试 `SageGauge::Eukrasia`（字节偏移 `0x0C`）的位 0。开启均衡时先检查特性 376「攻击魔法精通II」，通过后返回 24314「均衡注药III」。未通过则检查特性 374「攻击魔法精通」。`0x8F9C87` 和 `0x8F9C8C` 分别装入 24293「均衡注药」和 24308「均衡注药II」，`0x8F9C91` 按特性 374 的结果选择，最后从 EAX 返回。未开启均衡时按相同特性优先顺序选择注药 III、注药 II 或原技能。[国服 7.59 人工稿](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json) · [职业量谱分派](job-gauge-dispatch.md)

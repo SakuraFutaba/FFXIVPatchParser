@@ -7,7 +7,7 @@ namespace FFXIVPatchParser.Desktop;
 internal static partial class CppNumericDisplay
 {
     internal static string[] Format(IReadOnlyList<string> lines, Func<ulong, bool>? isImageAddress,
-        Dictionary<int, string> comments, Action<int, int, string>? collect = null)
+        Dictionary<int, string> comments, Action<int, CppNumber>? collect = null)
     {
         string? terminator = null;
         var result = new string[lines.Count];
@@ -20,10 +20,11 @@ internal static partial class CppNumericDisplay
     }
 
     private static string FormatLine(string line, Func<ulong, bool>? isImageAddress, ref string? terminator,
-        out string? comment, int lineIndex, Action<int, int, string>? collect)
+        out string? comment, int lineIndex, Action<int, CppNumber>? collect)
     {
         comment = null;
         StringBuilder? formatted = null;
+        List<string>? meanings = null;
         int unchanged = 0;
         int codeEnd = line.Length;
         for (int position = 0; position < line.Length;)
@@ -93,13 +94,40 @@ internal static partial class CppNumericDisplay
                     line[position] is '+' or '-' && line[position - 1] is 'e' or 'E' or 'p' or 'P'))
                 position++;
             var token = line.AsSpan(start, position - start);
-            var replacement = FormatInteger(line.AsSpan(0, start), token, line.AsSpan(position), isImageAddress);
-            collect?.Invoke(lineIndex, (formatted?.Length ?? 0) + start - unchanged, replacement ?? token.ToString());
+            int prefixStart = CppNumber.UnaryMinusStart(line.AsSpan(0, start)) ?? start;
+            var cast = CastType(line.AsSpan(0, prefixStart));
+            // C 风格转换后的负数字面量在右括号之后。
+            if (prefixStart == start && line.AsSpan(0, start).TrimEnd().EndsWith("-"))
+            {
+                int minus = line.AsSpan(0, start).TrimEnd().Length - 1;
+                cast = CastType(line.AsSpan(0, minus));
+                if (cast.Bytes != 0) prefixStart = minus;
+            }
+            string sign = line[prefixStart..start];
+            if (!CppNumber.TryParse(token.ToString(), sign, cast.Bytes, cast.Floating, out var number)) continue;
+            if (number.ConstantMeaning is { } meaning)
+            {
+                string description = line[prefixStart..position] + " = " + meaning;
+                meanings ??= [];
+                if (!meanings.Contains(description)) meanings.Add(description);
+            }
+            var replacement = number.IsFloating ? null :
+                FormatInteger(line.AsSpan(0, start), number, line.AsSpan(position), isImageAddress);
+            if (collect != null)
+            {
+                number.SetDisplay((formatted?.Length ?? 0) + prefixStart - unchanged, sign.Length + (replacement?.Length ?? token.Length));
+                collect(lineIndex, number);
+            }
             if (replacement == null || token.SequenceEqual(replacement)) continue;
             formatted ??= new StringBuilder(line.Length);
             formatted.Append(line, unchanged, start - unchanged);
             formatted.Append(replacement);
             unchanged = position;
+        }
+        if (meanings is { Count: > 0 })
+        {
+            string annotation = string.Join(" · ", meanings);
+            comment = comment == null ? annotation : $"{comment} · {annotation}";
         }
         return formatted?.Append(line, unchanged, codeEnd - unchanged).ToString() ?? line[..codeEnd];
     }
@@ -107,18 +135,44 @@ internal static partial class CppNumericDisplay
     private static bool IsIdentifierPart(char character) => char.IsLetterOrDigit(character) ||
         character == '_' || char.GetUnicodeCategory(character) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
-    private static string? FormatInteger(ReadOnlySpan<char> before, ReadOnlySpan<char> text, ReadOnlySpan<char> after,
+    private static string FormatInteger(ReadOnlySpan<char> before, CppNumber number, ReadOnlySpan<char> after,
         Func<ulong, bool>? isImageAddress)
     {
-        if (!CppInteger.TryParse(0, text.ToString(), out var number)) return null;
         ulong value = number.Magnitude;
         if (value == 0xE0000000 && number.Suffix is "" or "u" or "U") return "0xE0000000";
         if (value == 0xE0000000 || isImageAddress?.Invoke(value) == true || PointerCast().IsMatch(before))
-            return number.Format(CodeNumberRadix.Hexadecimal);
-        if (IsBitMaskOperand(before, after)) return number.Format(CodeNumberRadix.Binary);
-        return number.Format(value >= CodeNumberRadixMenu.LargeConstantThreshold
+            return number.FormatInteger(CodeNumberRadix.Hexadecimal);
+        if (IsBitMaskOperand(before, after)) return number.FormatInteger(CodeNumberRadix.Binary);
+        return number.FormatInteger(value >= CodeNumberRadixMenu.LargeConstantThreshold
             ? CodeNumberRadix.Hexadecimal : CodeNumberRadix.Decimal);
     }
+
+    private static (int Bytes, bool Floating) CastType(ReadOnlySpan<char> before)
+    {
+        before = before.TrimEnd();
+        if (before.IsEmpty || before[^1] is not (')' or '(')) return default;
+        var match = NumberCast().Match((before.Length > 64 ? before[^64..] : before).ToString());
+        if (!match.Success) return default;
+        string name = NumberCastSpacing().Replace(match.Groups["type"].Value.Trim(), " ");
+        if (name.StartsWith("std::", StringComparison.Ordinal)) name = name[5..];
+        var size = name switch
+        {
+            "char" or "unsigned char" or "signed char" or "int8_t" or "uint8_t" or "byte" => 1,
+            "short" or "unsigned short" or "signed short" or "int16_t" or "uint16_t" or "ushort" => 2,
+            "int" or "unsigned" or "unsigned int" or "signed int" or "long" or "unsigned long" or
+                "int32_t" or "uint32_t" or "uint" or "float" => 4,
+            "long long" or "unsigned long long" or "int64_t" or "uint64_t" or "longlong" or
+                "ulonglong" or "intptr_t" or "uintptr_t" or "size_t" or "double" or "long double" => 8,
+            _ => 0
+        };
+        return (size, name is "float" or "double" or "long double");
+    }
+
+    [GeneratedRegex(@"(?:static_cast\s*<\s*(?<type>[\w: ]+)\s*>\s*\(|\(\s*(?<type>[\w: ]+)\s*\))\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex NumberCast();
+
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex NumberCastSpacing();
 
     private static bool IsBitMaskOperand(ReadOnlySpan<char> before, ReadOnlySpan<char> after)
     {

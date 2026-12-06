@@ -1,0 +1,454 @@
+{
+  "sheet": "Permission",
+  "schemaHash": "FE9CCA365B3B795806B02E099657ED2646AA8941CFCAB08F3A264DA8A79CFDDC",
+  "definitions": [
+    {
+      "index": 0,
+      "name": "None"
+    },
+    {
+      "index": 1,
+      "name": "Normal"
+    },
+    {
+      "index": 2,
+      "name": "Dead"
+    },
+    {
+      "index": 3,
+      "name": "Emoting"
+    },
+    {
+      "index": 4,
+      "name": "Mounted"
+    },
+    {
+      "index": 5,
+      "name": "Crafting"
+    },
+    {
+      "index": 6,
+      "name": "Gathering"
+    },
+    {
+      "index": 7,
+      "name": "MeldingMateria"
+    },
+    {
+      "index": 8,
+      "name": "AnimLock"
+    },
+    {
+      "index": 9,
+      "name": "Carrying"
+    },
+    {
+      "index": 10,
+      "name": "RidingPillion"
+    },
+    {
+      "index": 11,
+      "name": "InThatPosition"
+    },
+    {
+      "index": 12,
+      "name": "ChocoboRacing"
+    },
+    {
+      "index": 13,
+      "name": "PlayingMiniGame"
+    },
+    {
+      "index": 14,
+      "name": "PlayingLordOfVerminion"
+    },
+    {
+      "index": 15,
+      "name": "ParticipatingInCustomMatch"
+    },
+    {
+      "index": 16,
+      "name": "Performing"
+    },
+    {
+      "index": 17,
+      "name": "Condition[17]"
+    },
+    {
+      "index": 18,
+      "name": "Condition[18]"
+    },
+    {
+      "index": 19,
+      "name": "Condition[19]"
+    },
+    {
+      "index": 20,
+      "name": "Condition[20]"
+    },
+    {
+      "index": 21,
+      "name": "Condition[21]"
+    },
+    {
+      "index": 22,
+      "name": "Condition[22]"
+    },
+    {
+      "index": 23,
+      "name": "Condition[23]"
+    },
+    {
+      "index": 24,
+      "name": "Condition[24]"
+    },
+    {
+      "index": 25,
+      "name": "Occupied"
+    },
+    {
+      "index": 26,
+      "name": "InCombat"
+    },
+    {
+      "index": 27,
+      "name": "Casting"
+    },
+    {
+      "index": 28,
+      "name": "SufferingStatusAffliction"
+    },
+    {
+      "index": 29,
+      "name": "SufferingStatusAffliction2"
+    },
+    {
+      "index": 30,
+      "name": "Occupied30"
+    },
+    {
+      "index": 31,
+      "name": "OccupiedInEvent"
+    },
+    {
+      "index": 32,
+      "name": "OccupiedInQuestEvent"
+    },
+    {
+      "index": 33,
+      "name": "Occupied33"
+    },
+    {
+      "index": 34,
+      "name": "BoundByDuty"
+    },
+    {
+      "index": 35,
+      "name": "OccupiedInCutSceneEvent"
+    },
+    {
+      "index": 36,
+      "name": "InDuelingArea"
+    },
+    {
+      "index": 37,
+      "name": "TradeOpen"
+    },
+    {
+      "index": 38,
+      "name": "Occupied38"
+    },
+    {
+      "index": 39,
+      "name": "Occupied39"
+    },
+    {
+      "index": 40,
+      "name": "ExecutingCraftingAction"
+    },
+    {
+      "index": 41,
+      "name": "PreparingToCraft"
+    },
+    {
+      "index": 42,
+      "name": "ExecutingGatheringAction"
+    },
+    {
+      "index": 43,
+      "name": "Fishing"
+    },
+    {
+      "index": 44,
+      "name": "Condition[44]"
+    },
+    {
+      "index": 45,
+      "name": "BetweenAreas"
+    },
+    {
+      "index": 46,
+      "name": "Stealthed"
+    },
+    {
+      "index": 47,
+      "name": "Condition[47]"
+    },
+    {
+      "index": 48,
+      "name": "Jumping"
+    },
+    {
+      "index": 49,
+      "name": "UsingChocoboTaxi"
+    },
+    {
+      "index": 50,
+      "name": "OccupiedSummoningBell"
+    },
+    {
+      "index": 51,
+      "name": "BetweenAreas51"
+    },
+    {
+      "index": 52,
+      "name": "SystemError"
+    },
+    {
+      "index": 53,
+      "name": "LoggingOut"
+    },
+    {
+      "index": 54,
+      "name": "ConditionLocation"
+    },
+    {
+      "index": 55,
+      "name": "WaitingForDuty"
+    },
+    {
+      "index": 56,
+      "name": "BoundByDuty56"
+    },
+    {
+      "index": 57,
+      "name": "MountOrOrnamentTransition"
+    },
+    {
+      "index": 58,
+      "name": "WatchingCutscene"
+    },
+    {
+      "index": 59,
+      "name": "WaitingForDutyFinder"
+    },
+    {
+      "index": 60,
+      "name": "CreatingCharacter"
+    },
+    {
+      "index": 61,
+      "name": "Jumping61"
+    },
+    {
+      "index": 62,
+      "name": "PvPDisplayActive"
+    },
+    {
+      "index": 63,
+      "name": "SufferingStatusAffliction63"
+    },
+    {
+      "index": 64,
+      "name": "Mounting"
+    },
+    {
+      "index": 65,
+      "name": "CarryingItem"
+    },
+    {
+      "index": 66,
+      "name": "UsingPartyFinder"
+    },
+    {
+      "index": 67,
+      "name": "UsingHousingFunctions"
+    },
+    {
+      "index": 68,
+      "name": "Transformed"
+    },
+    {
+      "index": 69,
+      "name": "OnFreeTrial"
+    },
+    {
+      "index": 70,
+      "name": "BeingMoved"
+    },
+    {
+      "index": 71,
+      "name": "Mounting71"
+    },
+    {
+      "index": 72,
+      "name": "SufferingStatusAffliction72"
+    },
+    {
+      "index": 73,
+      "name": "SufferingStatusAffliction73"
+    },
+    {
+      "index": 74,
+      "name": "RegisteringForRaceOrMatch"
+    },
+    {
+      "index": 75,
+      "name": "WaitingForRaceOrMatch"
+    },
+    {
+      "index": 76,
+      "name": "WaitingForTripleTriadMatch"
+    },
+    {
+      "index": 77,
+      "name": "InFlight"
+    },
+    {
+      "index": 78,
+      "name": "WatchingCutscene78"
+    },
+    {
+      "index": 79,
+      "name": "InDeepDungeon"
+    },
+    {
+      "index": 80,
+      "name": "Swimming"
+    },
+    {
+      "index": 81,
+      "name": "Diving"
+    },
+    {
+      "index": 82,
+      "name": "RegisteringForTripleTriadMatch"
+    },
+    {
+      "index": 83,
+      "name": "WaitingForTripleTriadMatch83"
+    },
+    {
+      "index": 84,
+      "name": "ParticipatingInCrossWorldPartyOrAlliance"
+    },
+    {
+      "index": 85,
+      "name": "Condition[85]"
+    },
+    {
+      "index": 86,
+      "name": "DutyRecorderPlayback"
+    },
+    {
+      "index": 87,
+      "name": "Casting87"
+    },
+    {
+      "index": 88,
+      "name": "MountImmobile"
+    },
+    {
+      "index": 89,
+      "name": "InThisState89"
+    },
+    {
+      "index": 90,
+      "name": "RolePlaying"
+    },
+    {
+      "index": 91,
+      "name": "InDutyQueue"
+    },
+    {
+      "index": 92,
+      "name": "ReadyingVisitOtherWorld"
+    },
+    {
+      "index": 93,
+      "name": "WaitingToVisitOtherWorld"
+    },
+    {
+      "index": 94,
+      "name": "UsingFashionAccessory"
+    },
+    {
+      "index": 95,
+      "name": "BoundByDuty95"
+    },
+    {
+      "index": 96,
+      "name": "Condition[96]"
+    },
+    {
+      "index": 97,
+      "name": "Disguised"
+    },
+    {
+      "index": 98,
+      "name": "RecruitingWorldOnly"
+    },
+    {
+      "index": 99,
+      "name": "Condition[99]"
+    },
+    {
+      "index": 100,
+      "name": "EditingPortrait"
+    },
+    {
+      "index": 101,
+      "name": "Condition[101]"
+    },
+    {
+      "index": 102,
+      "name": "PilotingMech"
+    },
+    {
+      "index": 103,
+      "name": "Condition[103]"
+    },
+    {
+      "index": 104,
+      "name": "EditingStrategyBoard"
+    },
+    {
+      "index": 105,
+      "name": "Condition[105]"
+    },
+    {
+      "index": 106,
+      "name": "Condition[106]"
+    },
+    {
+      "index": 107,
+      "name": "Condition[107]"
+    },
+    {
+      "index": 108,
+      "name": "Condition[108]"
+    },
+    {
+      "index": 109,
+      "name": "Condition[109]"
+    },
+    {
+      "index": 110,
+      "name": "Condition[110]"
+    },
+    {
+      "index": 111,
+      "name": "Condition[111]"
+    }
+  ]
+}

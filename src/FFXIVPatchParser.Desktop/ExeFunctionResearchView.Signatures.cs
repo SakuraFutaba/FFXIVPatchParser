@@ -1,16 +1,23 @@
 using System.Windows;
+using System.Windows.Controls;
 
 namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private const double MinimumSignatureHeight = 112;
-    private GridLength expandedSignatureHeight = new(199);
+    private bool signatureBrowserActive;
+    internal FrameworkElement SignatureDirectory => SignaturePanel.Directory;
+    internal TextBox SignatureFilter => SignaturePanel.SearchBox;
+    internal Panel SignatureFilterOptions => SignaturePanel.FilterOptions;
+    internal bool HasSignatureFilterOptions => SignaturePanel.HasFilterOptions;
+    internal event Action? SignatureChosen;
+    internal QuickSearch QuickSignatures() => SignaturePanel.QuickSignatures();
 
     private void InitializeSignaturePanel()
     {
-        SignatureDirectoryHost.Content = SignaturePanel.Directory;
+        SignatureDirectory.IsVisibleChanged += ViewVisibilityChanged;
         SignaturePanel.ResultChosen += ShowSignatureResult;
+        SignaturePanel.FilterOptionsChanged += () => DirectoryOptionsChanged?.Invoke();
         SignaturePanel.OpenAddressRequested += (address, function) =>
         {
             if (executablePath != null || function) FollowAddress(address);
@@ -18,42 +25,35 @@ public partial class ExeFunctionResearchView
         };
     }
 
-    private void SignatureSectionExpanded(object sender, RoutedEventArgs e)
+    internal void ShowSignatureBrowser(bool enabled)
     {
-        SignatureSectionSplitter.Visibility = Visibility.Visible;
-        SignatureSectionRow.MinHeight = MinimumSignatureHeight;
-        SignatureSectionRow.Height = expandedSignatureHeight;
-        LimitSignatureHeight();
+        signatureBrowserActive = enabled;
+        if (!enabled) return;
         UpdateSignaturePage();
+        EnsureIndex();
     }
 
-    private void SignatureSectionCollapsed(object sender, RoutedEventArgs e)
+    internal Action CaptureExecutablePage()
     {
-        expandedSignatureHeight = SignatureSectionRow.Height;
-        SignatureSectionRow.MinHeight = 0;
-        SignatureSectionRow.Height = GridLength.Auto;
-        SignatureSectionSplitter.Visibility = Visibility.Collapsed;
+        if (currentPage != "signatures") return CaptureImageView();
+        var restore = SignaturePanel.CaptureView();
+        return () =>
+        {
+            SignaturePanel.SetIndex(index);
+            restore();
+            SelectPage("signatures");
+        };
     }
-
-    private void SignatureDirectorySizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (e.HeightChanged && SignatureSection?.IsExpanded == true) LimitSignatureHeight();
-    }
-
-    private void LimitSignatureHeight() => SignatureSectionRow.MaxHeight = Math.Max(MinimumSignatureHeight,
-        FunctionDirectoryPane.ActualHeight - FunctionDirectoryPane.RowDefinitions[0].ActualHeight -
-        FunctionDirectoryPane.RowDefinitions[1].MinHeight - SignatureSectionSplitter.Height);
 
     private void UpdateSignaturePage()
     {
-        if (SignatureSection.IsExpanded) SignaturePanel.SetIndex(index);
+        if (signatureBrowserActive || currentPage == "signatures") SignaturePanel.SetIndex(index);
         if (currentPage == "signatures")
             SignaturePanel.Visibility = index == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OpenSignatureResult(ClientSignatureResult result)
     {
-        SignatureSection.IsExpanded = true;
         SignaturePanel.SetIndex(index);
         SignaturePanel.SelectResult(result);
         ShowSignatureResult();
@@ -62,7 +62,7 @@ public partial class ExeFunctionResearchView
     private void ShowSignatureResult()
     {
         if (index == null) return;
-        FunctionChosen?.Invoke();
+        SignatureChosen?.Invoke();
         currentPage = "signatures";
         ShowPage();
     }
@@ -74,11 +74,27 @@ public partial class ExeFunctionResearchView
 
     private static string BuildSignatureEvidence(ClientFunctionIndex current, uint rva)
     {
-        if (current.FindSymbolNames(rva).Count == 0) return "";
         var matches = current.Signatures.Where(signature => signature.Status == "Resolved" &&
-            signature.Kind == "Function" && signature.TargetRva == rva).ToArray();
-        if (matches.Length == 0) return "";
-        return string.Join(Environment.NewLine, new[] { "FFXIVClientStructs " + current.SignatureCommit }
-            .Concat(matches.Select(signature => $"{signature.Name} · {signature.Source}:{signature.SourceLine}\n{signature.Evidence}\n{signature.Pattern}")));
+            signature.TargetRva == rva).ToArray();
+        var lines = new List<string>();
+        if (matches.Length > 0)
+        {
+            lines.Add("FFXIVClientStructs " + current.SignatureCommit);
+            lines.AddRange(matches.Select(signature =>
+                $"{signature.Name} · {signature.Source}:{signature.SourceLine}\n{signature.Evidence}\n{signature.Pattern}"));
+        }
+        lines.AddRange(current.FindTransferredSymbols(rva).Select(symbol =>
+            $"{symbol.Name} · {symbol.Origin} · 来源 RVA {Hex(symbol.SourceRva)}\n{symbol.Evidence}"));
+        if (current.FindSymbolLocation(rva) is { } location)
+        {
+            lines.AddRange(location.Patterns.Select(pattern => (pattern.RelativeOffset is int relative
+                ? $"引用签名 · rel32 +{relative}, RIP +{pattern.NextOffset}\n" : "入口签名\n") + pattern.Pattern));
+            if (location.References.Length > 0)
+            {
+                var addresses = location.References.Take(10).Select(reference => Hex(reference.SiteRva));
+                lines.Add($"静态交叉引用 {location.References.Length:N0} 处\n{string.Join("、", addresses)}");
+            }
+        }
+        return string.Join(Environment.NewLine, lines);
     }
 }

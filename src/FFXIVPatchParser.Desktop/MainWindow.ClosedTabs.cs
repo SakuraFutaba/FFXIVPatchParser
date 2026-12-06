@@ -33,6 +33,7 @@ public partial class MainWindow
             SqPackBrowser.EditorGroup.PatchAudio => (PatchAudioNav, null),
             SqPackBrowser.EditorGroup.Files => (LocalFilesNav, LocalAssetFilesTab),
             SqPackBrowser.EditorGroup.GameFiles => (LocalFilesNav, LocalGameFilesTab),
+            SqPackBrowser.EditorGroup.Code => (LocalCodeNav, CodeTab(SelectedCodeMode)),
             _ => (null, null)
         };
         if (page != null) RememberClosedEditor(page, mode, closed);

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Reflection.PortableExecutable;
+using Rune = System.Text.Rune;
 using Iced.Intel;
 
 namespace FFXIVPatchParser;
@@ -10,11 +11,29 @@ public sealed record ClientImageRow(uint? Rva, long? FileOffset, int Length, str
     string? DefaultComment = null, bool IsAscii = false)
 {
     public ClientFunctionDirectoryEntry? FunctionDeclaration { get; init; }
+    public uint? SectionDeclaration { get; init; }
     public bool StartsRegion { get; init; }
+    public uint? PointerTargetRva { get; init; }
+    public string? PointerString { get; init; }
+    public ClientInstructionToken? ImportInitialValue { get; init; }
+    public ClientInstructionToken? DataSymbol { get; init; }
+    public string? DataValue { get; init; }
+    public bool IsStringLiteral { get; init; }
+    public ClientImageVirtualSlot? VirtualSlot { get; init; }
+    public ClientImageVirtualTable? VirtualTable { get; init; }
+    public int JumpCount { get; init; }
+    public int? ReferenceCount { get; init; }
     public ClientRichHeaderEntry? RichEntry { get; init; }
     public bool IsRichColumnHeader { get; init; }
     public ClientFunctionInstruction? DosInstruction { get; init; }
 }
+
+public sealed record ClientImageVirtualSlot(uint TableRva, int Index, string FallbackName)
+{
+    public string? DeclaredName { get; init; }
+    public string? Prototype { get; init; }
+}
+public sealed record ClientImageVirtualTable(uint Rva, string Name, int SlotCount, bool IsComplete);
 
 public sealed record ClientImageField(string Type, string Name, string Value);
 
@@ -23,17 +42,26 @@ public sealed partial class ClientFunctionIndex
     private readonly SemaphoreSlim listingGate = new(1, 1);
     private ImageListing? cachedListing;
 
+    public string? FindGeneratedStringName(uint rva) => Volatile.Read(ref cachedListing)?.GeneratedStringName(rva);
+    public string? FindStringLiteral(uint rva) => Volatile.Read(ref cachedListing)?.ReadIndexedString(rva);
+
     public ImageListing BuildImageListing(CancellationToken token = default)
     {
         listingGate.Wait(token);
-        try { return cachedListing ??= new ImageListing(this, token); }
+        try
+        {
+            if (cachedListing is { } existing) return existing;
+            var listing = new ImageListing(this, token);
+            Volatile.Write(ref cachedListing, listing);
+            return listing;
+        }
         finally { listingGate.Release(); }
     }
 
-    public sealed class ImageListing
+    public sealed partial class ImageListing
     {
         private sealed record SpanIndex(string Name, uint? Rva, int? Offset, int Size, int FirstRow,
-            int Rows, byte[]? Lengths = null, int[]? Checkpoints = null, int? MappedSize = null, bool IsRichColumnHeader = false);
+            int Rows, byte[]? Lengths = null, int[]? Checkpoints = null, int? MappedSize = null, bool IsRichColumnHeader = false, int[]? DataOffsets = null);
         private sealed record HeaderBlock(int Size, string Text, string? Note = null, bool Ascii = false,
             ClientRichHeaderEntry? RichEntry = null, ClientFunctionInstruction? DosInstruction = null, bool HasRichColumnHeader = false);
         private const int Stride = 64;
@@ -43,6 +71,7 @@ public sealed partial class ClientFunctionIndex
         private const byte PaddingByte = 0xFE;
         private const byte InstructionTail = 0xFF;
         private readonly ClientFunctionIndex owner;
+        private readonly string imageCacheKey;
         private readonly List<SpanIndex> spans = [];
         private readonly Dictionary<int, (int Size, string Name, string? Note)> fields = [];
         private readonly Dictionary<string, string> fieldNotes;
@@ -55,12 +84,20 @@ public sealed partial class ClientFunctionIndex
         private SpanIndex[] rvaSpans = [], fileSpans = [];
         // 声明只存展示行号和目录下标；连续解码时按顺序推进游标。
         private int[] declarationRows = [], declarationFunctions = [];
+        private readonly List<(int Row, uint Rva, string Name, int EndRawRow)> sectionDeclarations = [];
         private int rawCount;
         public int Count => rawCount + declarationRows.Length - (hiddenRows.Length == 0 ? 0 : hiddenRows[^1].HiddenBefore + hiddenRows[^1].After - hiddenRows[^1].First);
 
         internal ImageListing(ClientFunctionIndex owner, CancellationToken token)
         {
             this.owner = owner;
+            ulong layout = 14695981039346656037;
+            foreach (var function in owner.DirectoryFunctions)
+            {
+                layout = unchecked((layout ^ function.Rva) * 1099511628211);
+                layout = unchecked((layout ^ function.EndRva) * 1099511628211);
+            }
+            imageCacheKey = $"{owner.Sha256}-{typeof(ImageListing).Module.ModuleVersionId:N}-{layout:X16}";
             using var stream = new MemoryStream(owner.image, false);
             using var pe = new PEReader(stream);
             var h = pe.PEHeaders;
@@ -115,6 +152,7 @@ public sealed partial class ClientFunctionIndex
                 int virtualSize = section.VirtualSize > 0 ? section.VirtualSize : size;
                 int mapped = Math.Min(size, virtualSize);
                 if (rva > lastRva) Add("对齐间隔", (uint)lastRva, null, checked((int)(rva - lastRva)), null, false, token);
+                int firstRow = rawCount;
                 bool code = (section.SectionCharacteristics & SectionCharacteristics.MemExecute) != 0;
                 if (code && mapped > 0)
                 {
@@ -130,8 +168,10 @@ public sealed partial class ClientFunctionIndex
                     zeroStart = symbol;
                 }
                 Add(section.Name, zeroStart, null, checked((int)(end-zeroStart)), null, false, token);
+                if (rawCount > firstRow) sectionDeclarations.Add((firstRow, rva, section.Name, rawCount));
                 lastRva = Math.Max(lastRva, (long)rva + virtualSize);
             }
+            usedStringNames = null;
             if (header.SizeOfImage > lastRva)
                 Add("对齐间隔", (uint)lastRva, null, (int)(header.SizeOfImage-lastRva), null, false, token);
             int consumed = 0;
@@ -142,21 +182,45 @@ public sealed partial class ClientFunctionIndex
                 consumed = Math.Max(consumed, offset + span.Size);
             }
             Add("文件数据", null, consumed, owner.image.Length - consumed, null, false, token);
-            rvaSpans = spans.Where(span => span.Rva.HasValue).ToArray();
-            fileSpans = spans.Where(span => span.Offset.HasValue).OrderBy(span => span.Offset).ToArray();
+            IndexImageSpans();
+            IndexImageReferences(token);
+            if (MergeStringPaddingRows(token)) IndexImageSpans();
             FindPaddingRows(token);
+            IndexImageVirtualTables(token);
             var rows = new List<int>();
             var functions = new List<int>();
+            int sectionIndex = 0;
             for (int i = 0; i < owner.DirectoryFunctions.Count; i++)
             {
                 if ((i & 4095) == 0) token.ThrowIfCancellationRequested();
                 int row = FindInstructionRow(owner.DirectoryFunctions[i].Rva);
                 if (row < 0) continue;
+                AddSectionDeclarations(owner.DirectoryFunctions[i].Rva);
                 rows.Add(checked(row + rows.Count));
                 functions.Add(i);
             }
+            while (sectionIndex < sectionDeclarations.Count) AddSectionDeclaration();
             declarationRows = rows.ToArray();
             declarationFunctions = functions.ToArray();
+            sectionHeaderRows = declarationRows.Where((_, i) => declarationFunctions[i] < 0).ToArray();
+
+            void AddSectionDeclarations(uint throughRva)
+            {
+                while (sectionIndex < sectionDeclarations.Count && sectionDeclarations[sectionIndex].Rva <= throughRva)
+                    AddSectionDeclaration();
+            }
+
+            void AddSectionDeclaration()
+            {
+                rows.Add(checked(ToDisplayRow(sectionDeclarations[sectionIndex].Row) + rows.Count));
+                functions.Add(~sectionIndex++);
+            }
+        }
+
+        private void IndexImageSpans()
+        {
+            rvaSpans = spans.Where(span => span.Rva.HasValue).ToArray();
+            fileSpans = spans.Where(span => span.Offset.HasValue).OrderBy(span => span.Offset).ToArray();
         }
 
         private void AddDataSection(string name, uint rva, int raw, int size, CancellationToken token)
@@ -165,7 +229,7 @@ public sealed partial class ClientFunctionIndex
             byte[]? marks = null;
             foreach (uint key in owner.signatureNames.Keys)
                 if (key >= rva && key - rva < size) (marks ??= new byte[size])[key-rva] = 1;
-            foreach (uint key in pointerLocations)
+            foreach (uint key in pointerLocations.Concat(owner.ImportSlotRvas))
                 if (key >= rva && (long)key-rva+8 <= size)
                 {
                     marks ??= new byte[size];
@@ -173,13 +237,93 @@ public sealed partial class ClientFunctionIndex
                     if (marks.AsSpan((int)(key-rva)+1, 7).IndexOfAnyExcept((byte)0) < 0)
                         marks[key-rva] = 8;
                 }
+            if (name == ".rdata")
+            {
+                AddReadOnlyData(name, rva, raw, size, marks, token);
+                return;
+            }
             Add(name, rva, raw, size, marks, false, token);
+        }
+
+        private readonly Dictionary<uint, int> stringRows = [];
+
+        private void AddReadOnlyData(string name, uint rva, int raw, int size, byte[]? marks, CancellationToken token)
+        {
+            var bytes = owner.image.AsSpan(raw, size);
+            var offsets = new List<int>();
+            int rawStart = 0;
+            void FlushRaw(int end)
+            {
+                while (rawStart < end)
+                {
+                    offsets.Add(rawStart);
+                    rawStart += Math.Min(16, end - rawStart);
+                }
+            }
+
+            for (int i = 0; i < size;)
+            {
+                token.ThrowIfCancellationRequested();
+                var mark = marks?[i] ?? 0;
+                if (mark == 8)
+                {
+                    FlushRaw(i);
+                    offsets.Add(i);
+                    i += 8;
+                    rawStart = i;
+                    continue;
+                }
+                if (mark != 0) FlushRaw(i);
+                int start = i;
+                bool hasLetter = false;
+                int characters = 0;
+                while (i < size && (i == start || marks?[i] is null or 0))
+                {
+                    byte value = bytes[i];
+                    if (value is >= 32 and <= 126 or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                    {
+                        hasLetter |= value is >= 65 and <= 90 or >= 97 and <= 122;
+                        characters++;
+                        i++;
+                        continue;
+                    }
+                    if (value < 0xC2 || Rune.DecodeFromUtf8(bytes[i..], out var rune, out int consumed) !=
+                        System.Buffers.OperationStatus.Done || Rune.IsControl(rune)) break;
+                    if (marks != null && marks.AsSpan(i + 1, consumed - 1).IndexOfAnyExcept((byte)0) >= 0) break;
+                    hasLetter |= Rune.IsLetter(rune);
+                    characters++;
+                    i += consumed;
+                }
+                if (i == start)
+                {
+                    i++;
+                    continue;
+                }
+
+                // 无效 UTF-8、控制字节和指针都可以隔开文本。普通二进制后的短串需更强的边界证据。
+                bool knownStart = start == 0 || bytes[start - 1] == 0 || mark != 0;
+                bool alignedShort = characters == 3 && ((rva + start) % 4 == 0 || mark != 0);
+                bool plausible = knownStart ? characters >= 4 || alignedShort : characters >= 6;
+                if (plausible && hasLetter && i < size && bytes[i] == 0 && marks?[i] is null or 0)
+                {
+                    FlushRaw(start);
+                    offsets.Add(start);
+                    uint stringRva = rva + (uint)start;
+                    stringRows.Add(stringRva, i - start);
+                    if (!owner.signatureNames.ContainsKey(stringRva))
+                        AddStringName(stringRva, bytes[start..i]);
+                    rawStart = ++i;
+                }
+            }
+            FlushRaw(size);
+            spans.Add(new(name, rva, raw, size, rawCount, offsets.Count, DataOffsets: offsets.ToArray()));
+            rawCount = checked(rawCount + offsets.Count);
         }
 
         private void AddCodeSection(string name, uint rva, int raw, int size, int entry, CancellationToken token)
         {
             // MVID 同时覆盖内嵌函数目录与解码算法的版本变化。
-            string file = Path.Combine(Workspace.Temp, "exe-image-index", $"{owner.Sha256}-{typeof(ImageListing).Module.ModuleVersionId:N}-{rva:X}.bin");
+            string file = Path.Combine(Workspace.Temp, "exe-image-index", $"{imageCacheKey}-{rva:X}.bin");
             if (LoadCachedCode(file, name, rva, raw, size, token)) return;
             Add(name, rva, raw, size, MarkInstructions(rva, raw, size, entry, name == ".text", token), true, token);
             byte[] lengths = spans[^1].Lengths!;
@@ -394,6 +538,7 @@ public sealed partial class ClientFunctionIndex
         public int FindRva(uint rva) => FindPosition(rvaSpans, rva, file: false, requireInstruction: false);
         public int FindFileOffset(long offset) => FindPosition(fileSpans, offset, file: true, requireInstruction: false);
         public int FindInstructionRow(uint rva) => FindPosition(rvaSpans, rva, file: false, requireInstruction: true);
+        internal bool IsRelocatedPointer(uint rva) => pointerLocations.Contains(rva);
 
         private int FindPosition(SpanIndex[] index, long address, bool file, bool requireInstruction)
         {
@@ -424,7 +569,7 @@ public sealed partial class ClientFunctionIndex
         private static bool IsIndexedInstruction(SpanIndex span, int rawRow) =>
             span.Lengths is { } lengths && (lengths[rawRow - span.FirstRow] & InstructionFlag) != 0;
 
-        private int ToDisplayRow(int rawRow)
+        private int ToDisplayRow(int rawRow, bool beforeDeclarations = false)
         {
             int i = LastHiddenRange(rawRow, display: false);
             int compact = rawRow;
@@ -437,7 +582,8 @@ public sealed partial class ClientFunctionIndex
             while (lo < hi)
             {
                 int mid = lo + (hi - lo) / 2;
-                if (declarationRows[mid] - mid <= compact) lo = mid + 1;
+                int anchor = declarationRows[mid] - mid;
+                if (anchor < compact || !beforeDeclarations && anchor == compact) lo = mid + 1;
                 else hi = mid;
             }
             return compact + lo;
@@ -468,6 +614,13 @@ public sealed partial class ClientFunctionIndex
 
         private static int FindWithin(SpanIndex span, int offset, out int rowOffset)
         {
+            if (span.DataOffsets is { } offsets)
+            {
+                int index = Array.BinarySearch(offsets, offset);
+                if (index < 0) index = ~index - 1;
+                rowOffset = offsets[index];
+                return span.FirstRow + index;
+            }
             if (span.Rows == 1) { rowOffset = 0; return span.FirstRow; }
             if (span.Checkpoints == null) { rowOffset = offset / 16 * 16; return span.FirstRow + offset / 16; }
             int block = Array.BinarySearch(span.Checkpoints, offset);
@@ -486,7 +639,13 @@ public sealed partial class ClientFunctionIndex
             startRow = Math.Clamp(startRow, 0, Count - 1);
             int marker = Array.BinarySearch(declarationRows, startRow);
             int declarations = marker >= 0 ? marker : ~marker;
-            if (marker >= 0 && upwards) startRow--;
+            if (marker >= 0 && upwards)
+            {
+                int compact = startRow - declarations;
+                while (declarations > 0 && declarationRows[declarations - 1] - (declarations - 1) == compact)
+                    declarations--;
+                startRow = compact + declarations - 1;
+            }
             startRow = ToRawRow(startRow, declarations);
             int hiddenIndex = LastHiddenRange(startRow, display: false);
             foreach (var span in upwards ? spans.AsEnumerable().Reverse() : spans)
@@ -540,8 +699,16 @@ public sealed partial class ClientFunctionIndex
                 int marker = Array.BinarySearch(declarationRows, index);
                 if (marker >= 0)
                 {
-                    var function = owner.DirectoryFunctions[declarationFunctions[marker]];
-                    return new(null, null, 0, "", "", function.Name, null) { FunctionDeclaration = function };
+                    int declaration = declarationFunctions[marker];
+                    if (declaration < 0)
+                    {
+                        var section = sectionDeclarations[~declaration];
+                        return new(null, null, 0, section.Name, "", section.Name, null) { SectionDeclaration = section.Rva };
+                    }
+                    var function = owner.DirectoryFunctions[declaration];
+                    int references = IncomingReferenceCount(function.Rva);
+                    return new(null, null, 0, "", "", function.Name, null)
+                        { FunctionDeclaration = function, ReferenceCount = references, JumpCount = IncomingJumpCount(function.Rva) };
                 }
                 index = ToRawRow(index, ~marker);
                 var span = spans.First(s => index >= s.FirstRow && index-s.FirstRow < s.Rows);
@@ -549,17 +716,28 @@ public sealed partial class ClientFunctionIndex
                     return new(null, null, 0, span.Name, "", "", null) { IsRichColumnHeader = true };
                 int row = index-span.FirstRow;
                 int pos = 0;
-                if (span.Checkpoints != null)
+                if (span.DataOffsets is { } offsets) pos = offsets[row];
+                else if (span.Checkpoints != null)
                 {
                     int block = row / Stride;
                     pos = span.Checkpoints[block];
                     for (int i = block*Stride; i < row; i++) pos += span.Lengths![i] & LengthMask;
                 }
                 else pos = row * 16;
-                int size = span.Rows == 1 ? span.Size : span.Lengths != null ? span.Lengths[row] & LengthMask : Math.Min(16, span.Size-pos);
+                int size = span.DataOffsets is { } starts ? (row + 1 < starts.Length ? starts[row + 1] : span.Size) - pos : span.Rows == 1 ? span.Size : span.Lengths != null ? span.Lengths[row] & LengthMask : Math.Min(16, span.Size-pos);
                 uint? rva = span.Rva + (uint)pos;
-                if (span.Offset is not int raw) return new(rva, null, span.Size, span.Name, "",
-                    span.Name == "对齐间隔" ? $"对齐间隔 · {span.Size:N0} 字节" : SymbolLabel(rva) + $"零填充 · {span.Size:N0} 字节", null);
+                if (span.Offset is not int raw)
+                {
+                    var symbol = DataSymbolAt(rva);
+                    string zeroes = $"零填充 · {span.Size:N0} 字节";
+                    return new(rva, null, span.Size, span.Name, "",
+                        span.Name == "对齐间隔" ? $"对齐间隔 · {span.Size:N0} 字节" : DisplayData(symbol, zeroes), null)
+                    {
+                        DataSymbol = symbol,
+                        DataValue = symbol.HasValue ? zeroes : null,
+                        ReferenceCount = span.Name == "对齐间隔" || rva == null ? null : DataReferenceCount(rva.Value, span.Size, symbol.HasValue)
+                    };
+                }
                 int offset = raw + pos;
                 var bytes = owner.image.AsSpan(offset, size);
                 string hex = Convert.ToHexString(bytes);
@@ -576,7 +754,12 @@ public sealed partial class ClientFunctionIndex
                         HasLocalBranchTarget = target.HasValue && ins.FlowControl != FlowControl.Call &&
                             owner.FindFunction(rva.Value) is { } fn && target >= fn.Rva && target < fn.EndRva
                     };
-                    return new(rva, offset, size, span.Name, hex, instruction.Text, instruction) { StartsRegion = row == 0 };
+                    int count = IncomingReferenceCount(rva.Value);
+                    return new(rva, offset, size, span.Name, hex, instruction.Text, instruction)
+                    {
+                        ReferenceCount = count > 0 && !HasFunctionDeclaration(index) ? count : null,
+                        JumpCount = HasFunctionDeclaration(index) ? 0 : IncomingJumpCount(rva.Value)
+                    };
                 }
                 bool isHeader = span.Name == "HEADER";
                 ClientImageField? dataField = null;
@@ -584,6 +767,7 @@ public sealed partial class ClientFunctionIndex
                 ClientFunctionInstruction? dosInstruction = null;
                 string? note = null;
                 bool ascii = false;
+                string? literal = null;
                 string text;
                 if (isHeader && fields.TryGetValue(offset, out var field) && field.Size == size)
                 {
@@ -605,25 +789,66 @@ public sealed partial class ClientFunctionIndex
                 else
                 {
                     ascii = true;
-                    text = FormatAscii(bytes);
+                    if (span.DataOffsets != null && rva is uint start && stringRows.TryGetValue(start, out int textLength))
+                        literal = DecodeDisplayString(bytes[..textLength]);
+                    text = literal ?? FormatAscii(bytes);
                 }
-                if (rva is uint location && pointerLocations.Contains(location) && size == 8 && span.Name != "HEADER")
+                uint? pointerTarget = null;
+                ClientInstructionToken? importValue = null;
+                if (rva is uint location && size == 8 && !isHeader)
                 {
-                    ascii = false;
-                    ulong va = BinaryPrimitives.ReadUInt64LittleEndian(bytes);
-                    string? target = va >= owner.ImageBase && va - owner.ImageBase <= uint.MaxValue
-                        ? owner.FindVerifiedSymbolName((uint)(va-owner.ImageBase)) : null;
-                    text = target == null ? $"指针 0x{va:X}" : $"指针 {target} (0x{va:X})";
+                    if (pointerLocations.Contains(location))
+                    {
+                        ascii = false;
+                        ulong va = BinaryPrimitives.ReadUInt64LittleEndian(bytes);
+                        pointerTarget = MappedPointerTarget(va);
+                        text = $"指针 0x{va:X}";
+                    }
+                    if (owner.FindImportSlot(location) is { } import)
+                    {
+                        ascii = false;
+                        ulong value = BinaryPrimitives.ReadUInt64LittleEndian(bytes);
+                        importValue = import.DescribeInitialValue(value) ?? new($"0x{value:X}",
+                            pointerTarget.HasValue ? ClientInstructionTokenKind.Address : ClientInstructionTokenKind.Number, pointerTarget);
+                        pointerTarget = importValue.Value.AddressRva;
+                    }
                 }
-                text = SymbolLabel(rva) + text;
-                if (note != null) text += $"  ; {note}";
-                return new(rva, offset, span.MappedSize ?? size, span.Name, hex, text, null, dataField, note, ascii)
+                if (!ascii) literal = null;
+                var dataSymbol = isHeader ? null : DataSymbolAt(rva);
+                var result = new ClientImageRow(rva, offset, span.MappedSize ?? size, span.Name, hex, text, null, dataField, note, ascii)
                 {
-                    StartsRegion = row == 0 && (!isHeader || offset == 0),
+                    StartsRegion = isHeader && offset == 0,
+                    PointerTargetRva = pointerTarget,
+                    PointerString = pointerTarget is uint destination ? ReadIndexedString(destination) : null,
+                    ImportInitialValue = importValue,
+                    DataSymbol = dataSymbol,
+                    DataValue = dataSymbol.HasValue ? text : null,
+                    IsStringLiteral = literal != null,
+                    VirtualTable = rva.HasValue ? imageVirtualTables.GetValueOrDefault(rva.Value) : null,
+                    VirtualSlot = rva.HasValue ? imageVirtualSlots.GetValueOrDefault(rva.Value) : null,
+                    ReferenceCount = !isHeader && rva is uint targetRva
+                        ? DataReferenceCount(targetRva, size, importValue.HasValue || pointerLocations.Contains(targetRva) || stringRows.ContainsKey(targetRva) ||
+                            owner.signatureNames.ContainsKey(targetRva)) : null,
                     RichEntry = richEntry,
                     DosInstruction = dosInstruction
                 };
+                text = owner.FormatImagePointer(result) is { } pointerTokens
+                    ? string.Concat(pointerTokens.Select(token => token.Text)) : literal ?? DisplayData(dataSymbol, text);
+                if (note != null) text += $"  ; {note}";
+                return result with { Text = text };
             }
+        }
+
+        private int? DataReferenceCount(uint rva, int length, bool known)
+        {
+            int count = IncomingReferencesIn(rva, length);
+            return known || count != 0 ? count : null;
+        }
+
+        private bool HasFunctionDeclaration(int rawRow)
+        {
+            int marker = Array.BinarySearch(declarationRows, ToDisplayRow(rawRow) - 1);
+            return marker >= 0 && declarationFunctions[marker] >= 0;
         }
 
         private int AddDosStubBlocks(int end)
@@ -726,8 +951,21 @@ public sealed partial class ClientFunctionIndex
             return new string(text);
         }
 
-        private string SymbolLabel(uint? rva) =>
-            rva is uint key && owner.signatureNames.TryGetValue(key, out var names) ? string.Join(" / ", names) + "  " : "";
+        private ClientInstructionToken? DataSymbolAt(uint? rva) =>
+            rva is uint key && owner.signatureNames.TryGetValue(key, out var names)
+                ? new(names[0], owner.signatureSymbolKinds[key], key)
+                : rva is uint start && (owner.FindImportSlot(start)?.Name ?? GeneratedStringName(start)) is { } label
+                    ? new(label, ClientInstructionTokenKind.StaticSymbol, start) : null;
+
+        private static string DisplayData(ClientInstructionToken? symbol, string value) =>
+            symbol is { } label ? $"{label.Text}  {value}" : value;
+
+        internal string? ReadIndexedString(uint rva)
+        {
+            if (!stringRows.TryGetValue(rva, out int length) || !owner.Map(rva, false, out int raw, out int available) ||
+                length >= available) return null;
+            return DecodeDisplayString(owner.image.AsSpan(raw, length));
+        }
 
         private static ClientImageField DescribeField(ReadOnlySpan<byte> bytes, string name)
         {

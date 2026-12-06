@@ -17,18 +17,24 @@ public partial class ExeFunctionResearchView
     {
         if (assemblyContextRow is { } row)
             ShowAddressReferences(row.IsInstruction ? AddressFromInstruction(row.Instruction) ?? row.Instruction.Rva :
-                row.ImageRow?.FunctionDeclaration?.Rva ?? row.ImageRow?.Rva);
+                row.ImageRow?.FunctionDeclaration?.Rva ?? row.ImageRow?.Rva, new(Row: row));
     }
 
-    private void ShowAddressReferences(uint? address)
+    private void ShowAddressReferences(uint? address, ReferencePeekAnchor? source = null)
     {
         if (index is not { } current || address is not { } target) return;
+        var anchor = source ?? (currentPage == "cpp" ? new(CppLine: CppEditor.CaretLine) : new(Row: AssemblyRows.SelectedItem as AssemblyRow));
+        if (imageListing is { } listing)
+        {
+            ShowIndexedReferences(current, listing, target, 1, anchor);
+            return;
+        }
         var active = analysis;
         var name = LocalSymbolName(target) ?? current.FindSymbolNames(target).FirstOrDefault();
         ShowReferencePeek(name == null ? $"引用 · {Hex(target)}" : $"引用 · {name} · {Hex(target)}", current,
             token => current.ReadAddressReferences(target, active, token)
                 .Select(row => new LookupRow(row.Rva, null, true, row.Kind,
-                    LocalSymbolName(row.FunctionRva) ?? row.Function, row.Instruction)).ToArray());
+                    LocalSymbolName(row.FunctionRva) ?? row.Function, row.Instruction)).ToArray(), anchor);
     }
 
     private void FunctionListGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)

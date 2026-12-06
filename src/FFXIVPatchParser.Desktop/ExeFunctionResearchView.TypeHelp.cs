@@ -2,7 +2,33 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private static CodeHelp? GetCppTypeHelp(CodeToken token)
+    internal Func<string, ClientStructDefinition?> ResolveClientType { get; set; } = ClientStructCatalog.Find;
+
+    internal event Action<ClientStructDefinition>? ClientTypeRequested;
+
+    internal ClientStructDefinition? ClientTypeAtPoint(CppCodeEditor editor, System.Windows.Point point) =>
+        TokenAt(editor, point) is { } token ? ClientTypeAt(token) : null;
+
+    internal ClientStructDefinition? ClientTypeAtCaret(CppCodeEditor editor) =>
+        TokenAtCaret(editor) is { } token ? ClientTypeAt(token) : null;
+
+    internal (int Start, int Length, string Declaration, string Summary)? ClientTypeHelpAt(
+        CppCodeEditor editor, System.Windows.Point? point = null)
+    {
+        var token = point is { } position ? TokenAt(editor, position) : TokenAtCaret(editor);
+        if (token == null || token.Text[token.Column] == ':' || GetCppTypeHelp(token) is not { CanOpenType: true } help)
+            return null;
+        var (start, length) = CppTokenRange(editor, token);
+        return length > 0 ? (start, length, help.Title, help.Doc.Summary) : null;
+    }
+    private ClientStructDefinition? ClientTypeAt(CodeToken token)
+    {
+        if (token.Name.Length == 0 || !char.IsLetter(token.Name[0]) && token.Name[0] != '_') return null;
+        var (start, length) = token.HoverSpan;
+        return ResolveClientType(token.Name[..(start - token.Word.Index + length)]);
+    }
+
+    private CodeHelp? GetCppTypeHelp(CodeToken token)
     {
         int offset = token.Column < 0 ? token.Name.Length - 1 : token.Column - token.Word.Index;
         if ((uint)offset >= (uint)token.Name.Length || token.Name[offset] == ':') return null;
@@ -49,6 +75,10 @@ public partial class ExeFunctionResearchView
             "AgentModule" => "客户端界面 Agent 的管理模块，可按内部编号取得相应的 Agent。",
             _ => null
         };
+
+        if (ClientTypeAt(token) is { } definition)
+            return new($"{definition.Kind.ToString().ToLowerInvariant()} {definition.QualifiedName}",
+                new(definition.Description ?? summary ?? definition.QualifiedName, [], ""), IsType: true, CanOpenType: true);
 
         if (summary == null && declaration == null) return null;
         summary ??= declaration switch

@@ -54,7 +54,12 @@
     { "index": 12, "name": "ClassJobLevel" },
     { "index": 15, "name": "Range" },
     { "index": 29, "name": "EffectRange" },
+    { "index": 22, "name": "TargetArea" },
+    { "index": 25, "name": "DeadTargetBehaviour" },
+    { "index": 32, "name": "PrimaryCostType" },
     { "index": 33, "name": "PrimaryCostValue" },
+    { "index": 34, "name": "SecondaryCostType" },
+    { "index": 35, "name": "SecondaryCostValue" },
     {
       "index": 50,
       "name": "ClassJobCategory",
@@ -67,6 +72,7 @@
     },
     { "index": 37, "name": "PreservesCombo" },
     { "index": 38, "name": "Cast100ms" },
+    { "index": 39, "name": "ExtraCastTime100ms" },
     {
       "index": 40,
       "name": "Recast100ms"
@@ -74,10 +80,14 @@
     { "index": 41, "name": "CooldownGroup" },
     { "index": 42, "name": "AdditionalCooldownGroup" },
     { "index": 43, "name": "MaxCharges" },
+    { "index": 45, "name": "Aspect" },
     {
       "index": 46,
       "name": "ActionProcStatus",
       "converter": { "type": "link", "target": "ActionProcStatus" }
-    }
+    },
+    { "index": 48, "name": "StatusGainSelf", "converter": { "type": "link", "target": "Status" } },
+    { "index": 51, "name": "AutoAttackBehaviour" },
+    { "index": 56, "name": "IsPvP" }
   ]
 }

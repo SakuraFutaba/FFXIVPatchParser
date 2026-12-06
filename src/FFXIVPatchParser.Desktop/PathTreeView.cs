@@ -142,6 +142,7 @@ internal static class PathTreeView
         for (var level = 0; level < path.Count; level++)
         {
             var index = path[level];
+            if ((uint)index >= parent.Items.Count) return false;
             parent.UpdateLayout();
             if (parent.ItemContainerGenerator.ContainerFromIndex(index) == null)
                 FindItemsHost(parent, parent)?.BringIndexIntoViewPublic(index);
@@ -149,8 +150,7 @@ internal static class PathTreeView
             if (level == path.Count - 1)
             {
                 item.SetCurrentValue(TreeViewItem.IsSelectedProperty, true);
-                if (item.Template?.FindName("PART_Header", item) is FrameworkElement header) header.BringIntoView();
-                else item.BringIntoView();
+                DirectoryScroll.RevealTreeItem(view, item);
                 return true;
             }
 
@@ -165,6 +165,9 @@ internal static class PathTreeView
 
     internal static bool RevealFile(TreeView view, string path, object? payload = null)
     {
+        if (view.IsVisible && view.SelectedItem is PathTreeNode current &&
+            current.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase) &&
+            (payload == null || Equals(current.Payload, payload))) return true;
         var indexes = new List<int>();
         return view.IsVisible && view.ItemsSource is IReadOnlyList<PathTreeNode> roots && FindPath(roots) &&
             SelectItem(view, indexes, notify: false);

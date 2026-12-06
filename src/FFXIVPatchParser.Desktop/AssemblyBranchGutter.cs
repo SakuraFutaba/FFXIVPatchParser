@@ -39,7 +39,7 @@ public sealed class AssemblyBranchGutter : FrameworkElement
     private DataGrid? grid;
     private Func<int, int, IReadOnlyList<Edge>>? imageEdges;
     private (int First, int Last)? imageRange;
-    private (int First, int Last, int Selected)? arrangedRange;
+    private (int First, int Last)? arrangedRange;
     private IReadOnlyList<Edge> viewportEdges = [];
     private Branch[] branches = [];
     private Edge[] markers = [];
@@ -147,7 +147,7 @@ public sealed class AssemblyBranchGutter : FrameworkElement
         QueueRedraw();
     }
 
-    private void ArrangeBranches(int first, int last, int selected)
+    private void ArrangeBranches(int first, int last)
     {
         var lanes = Enumerable.Range(0, LaneCount).Select(_ => new List<Branch>()).ToArray();
         var result = new List<Branch>();
@@ -177,7 +177,6 @@ public sealed class AssemblyBranchGutter : FrameworkElement
 
         int Priority(Branch branch)
         {
-            if (IsVisible(selected) && (selected == branch.Target || branch.Edges.Any(edge => edge.Source == selected))) return 1;
             bool targetVisible = IsVisible(branch.Target);
             bool sourceVisible = branch.Edges.Any(edge => IsVisible(edge.Source));
             return targetVisible && sourceVisible ? 2 : targetVisible || sourceVisible ? 3 : 4;
@@ -274,10 +273,10 @@ public sealed class AssemblyBranchGutter : FrameworkElement
             viewportEdges = getEdges(first, last);
         }
         int selected = table.SelectedIndex;
-        if (arrangedRange != (first, last, selected))
+        if (arrangedRange != (first, last))
         {
-            arrangedRange = (first, last, selected);
-            ArrangeBranches(first, last, selected);
+            arrangedRange = (first, last);
+            ArrangeBranches(first, last);
         }
 
         var dpi = sceneDpi = VisualTreeHelper.GetDpi(this);

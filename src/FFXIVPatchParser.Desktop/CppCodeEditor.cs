@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Xml;
 using ICSharpCode.AvalonEdit;
@@ -7,17 +9,19 @@ using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Highlighting;
 using ICSharpCode.AvalonEdit.Highlighting.Xshd;
 using ICSharpCode.AvalonEdit.Rendering;
+using ICSharpCode.AvalonEdit.Search;
 
 namespace FFXIVPatchParser.Desktop;
 
-public sealed class CppCodeEditor : TextEditor
+public sealed partial class CppCodeEditor : TextEditor
 {
     private static readonly Lazy<IHighlightingDefinition> CppSyntax = new(LoadSyntax);
     private static readonly Brush LinkedBackground = FreezeBrush(0xDFEBFC);
     private string[] code = [];
-    private readonly Dictionary<int, List<CppInteger>> integers = [];
+    private readonly Dictionary<int, List<CppNumber>> numbers = [];
     private readonly Dictionary<int, string> originalNumberLines = [];
     private Dictionary<int, string> comments = [];
+    private readonly SearchPanel documentFind;
 
     public CppCodeEditor()
     {
@@ -27,21 +31,57 @@ public sealed class CppCodeEditor : TextEditor
         FontPreferences.ApplyCppEditor(this);
         Padding = new Thickness(4, 4, 4, 4);
         BorderThickness = new Thickness(0);
-        SetResourceReference(BackgroundProperty, "WorkspaceSurface");
-        Foreground = Brushes.Black;
-        LineNumbersForeground = FreezeBrush(0x586A80);
+        Background = CodeEditorPalette.Background;
+        Foreground = CodeEditorPalette.Foreground;
+        LineNumbersForeground = CodeEditorPalette.LineNumber;
+        TextArea.Caret.CaretBrush = CodeEditorPalette.Caret;
         SyntaxHighlighting = CppSyntax.Value;
         Options.IndentationSize = 4;
         Options.EnableTextDragDrop = false;
-        Options.HighlightCurrentLine = true;
-        TextArea.TextView.CurrentLineBackground = FreezeBrush(0xF3F6FA);
-        TextArea.SelectionBrush = FreezeBrush(0xADD6FF);
         TextArea.TextView.BackgroundRenderers.Add(new LinkedLineRenderer(this));
+        InitializeVisuals();
+        documentFind = SearchPanel.Install(this);
+        documentFind.SetResourceReference(TemplateProperty, "CppFindTemplate");
+        documentFind.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is ToggleButton &&
+                InputManager.Current.MostRecentInputDevice is MouseDevice &&
+                documentFind.Template.FindName("PART_searchTextBox", documentFind) is TextBox field)
+                field.Focus();
+        }));
+        documentFind.MarkerBrush = FreezeBrush(0xF8D797);
+        documentFind.Localization = new FindLocalization();
+        IsVisibleChanged += (_, e) => { if (e.NewValue is false) documentFind.Close(); };
     }
 
     public int CaretLine => code.Length == 0 ? -1 : TextArea.Caret.Line - 1;
     internal string? CodeLine(int line) => (uint)line < (uint)code.Length ? code[line] : null;
     public int LinkedLine { get; private set; } = -1;
+    internal bool IsDocumentFindFocused => documentFind.IsKeyboardFocusWithin;
+
+    internal bool TryOpenDocumentFind()
+    {
+        if (!IsVisible || (!IsKeyboardFocusWithin && !IsDocumentFindFocused)) return false;
+        if (!IsDocumentFindFocused && SelectedText is { Length: > 0 } text && text.AsSpan().IndexOfAny('\r', '\n') < 0)
+            documentFind.SearchPattern = documentFind.UseRegex ? System.Text.RegularExpressions.Regex.Escape(text) : text;
+        documentFind.Open();
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+        {
+            if (IsVisible && !documentFind.IsClosed) documentFind.Reactivate();
+        });
+        return true;
+    }
+
+    private sealed class FindLocalization : ICSharpCode.AvalonEdit.Search.Localization
+    {
+        public override string MatchCaseText => "区分大小写";
+        public override string MatchWholeWordsText => "全字匹配";
+        public override string UseRegexText => "使用正则表达式";
+        public override string FindNextText => "下一项 (F3)";
+        public override string FindPreviousText => "上一项 (Shift+F3)";
+        public override string ErrorText => "表达式无效";
+        public override string NoMatchesFoundText => "无匹配项";
+    }
 
     public int GetLineFromPoint(Point point)
     {
@@ -89,38 +129,68 @@ public sealed class CppCodeEditor : TextEditor
         return block;
     }
 
-    internal Dictionary<int, string> SetCodeLines(IReadOnlyList<string> lines, Func<ulong, bool>? isImageAddress = null)
+    private static int DetectIndentSize(IEnumerable<string> lines)
+    {
+        int[] votes = new int[9];
+        int previous = 0;
+        bool previousOpensBlock = false;
+        foreach (string line in lines)
+        {
+            var content = line.AsSpan().TrimStart();
+            if (content.IsEmpty || content.StartsWith("//") || content.StartsWith("/*") ||
+                content.StartsWith("*") || content.StartsWith("#")) continue;
+            int indent = line.Length - content.Length;
+            int delta = indent - previous;
+            if (previousOpensBlock && delta is 2 or 4 or 8 && !line.AsSpan(0, indent).Contains('\t'))
+                votes[delta]++;
+            previous = indent;
+            int comment = content.IndexOf("//");
+            if (comment >= 0) content = content[..comment];
+            previousOpensBlock = content.TrimEnd().EndsWith("{");
+        }
+        int best = 4;
+        foreach (int width in new[] { 2, 8 })
+            if (votes[width] > votes[best]) best = width;
+        return best;
+    }
+    private CppParameterColorizer? parameterColorizer;
+
+    internal Dictionary<int, string> SetCodeLines(IReadOnlyList<string> lines, Func<ulong, bool>? isImageAddress = null,
+        int? indentationSize = null)
     {
         var sourceComments = new Dictionary<int, string>();
-        integers.Clear();
+        numbers.Clear();
         originalNumberLines.Clear();
-        code = CppNumericDisplay.Format(lines, isImageAddress, sourceComments, (line, start, text) =>
+        code = CppNumericDisplay.Format(lines, isImageAddress, sourceComments, (line, number) =>
         {
-            if (!CppInteger.TryParse(start, text, out var number)) return;
-            if (!integers.TryGetValue(line, out var values)) integers[line] = values = [];
+            if (!numbers.TryGetValue(line, out var values)) numbers[line] = values = [];
             values.Add(number);
         });
         comments.Clear();
         LinkedLine = -1;
+        Options.IndentationSize = indentationSize ?? DetectIndentSize(code);
+        if (parameterColorizer != null) TextArea.TextView.LineTransformers.Remove(parameterColorizer);
         Text = string.Join('\n', code);
+        parameterColorizer = CppParameterColorizer.Create(Document, brackets, CppSyntax.Value);
+        if (parameterColorizer != null) TextArea.TextView.LineTransformers.Add(parameterColorizer);
         return sourceComments;
     }
 
-    internal CppInteger? IntegerAt(int line, int column) => integers.TryGetValue(line, out var values)
+    internal CppNumber? NumberAt(int line, int column) => numbers.TryGetValue(line, out var values)
         ? values.FirstOrDefault(value => column >= value.Start && column < value.Start + value.Length) : null;
 
-    internal int IntegerOrdinal(int line, CppInteger number) => integers[line].IndexOf(number);
+    internal int NumberOrdinal(int line, CppNumber number) => numbers[line].IndexOf(number);
 
     internal void RestoreRadices(IReadOnlyDictionary<(int Line, int Ordinal), CodeNumberRadix> saved)
     {
         foreach (var ((line, ordinal), radix) in saved)
-            if (integers.TryGetValue(line, out var values) && (uint)ordinal < (uint)values.Count)
+            if (numbers.TryGetValue(line, out var values) && (uint)ordinal < (uint)values.Count)
                 ChangeRadix(line, values[ordinal], radix);
     }
 
-    internal void ChangeRadix(int line, CppInteger value, CodeNumberRadix radix)
+    internal void ChangeRadix(int line, CppNumber value, CodeNumberRadix radix)
     {
-        if (!integers.TryGetValue(line, out var values) || !values.Contains(value)) return;
+        if (!numbers.TryGetValue(line, out var values) || !values.Contains(value)) return;
         string replacement = value.Format(radix);
         originalNumberLines.TryAdd(line, code[line]);
         int difference = replacement.Length - value.Length;
@@ -137,7 +207,7 @@ public sealed class CppCodeEditor : TextEditor
     {
         if (!originalNumberLines.TryGetValue(line, out var original)) return null;
         int shift = 0;
-        foreach (var number in integers[line])
+        foreach (var number in numbers[line])
         {
             if (column < number.Start) break;
             if (column < number.Start + number.Length)
@@ -193,7 +263,7 @@ public sealed class CppCodeEditor : TextEditor
             "FFXIVPatchParser.Desktop.CppCodeHighlighting.xshd")
             ?? throw new InvalidOperationException("未找到 C++ 着色定义。");
         using var reader = XmlReader.Create(stream);
-        return HighlightingLoader.Load(reader, HighlightingManager.Instance);
+        return CppSemanticColorizer.WithCatalogTypes(HighlightingLoader.Load(reader, HighlightingManager.Instance));
     }
 
     private static Brush FreezeBrush(uint rgb)
@@ -209,7 +279,7 @@ public sealed class CppCodeEditor : TextEditor
 
         public void Draw(TextView textView, DrawingContext drawingContext)
         {
-            if (editor.LinkedLine < 0 || !textView.VisualLinesValid) return;
+            if (editor.LinkedLine < 0 || editor.LinkedLine == editor.CaretLine || !editor.TextArea.Selection.IsEmpty || !textView.VisualLinesValid) return;
             foreach (var line in textView.VisualLines)
             {
                 if (line.FirstDocumentLine.LineNumber != editor.LinkedLine + 1) continue;

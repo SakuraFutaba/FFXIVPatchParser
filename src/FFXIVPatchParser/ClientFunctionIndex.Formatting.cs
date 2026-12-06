@@ -8,10 +8,19 @@ namespace FFXIVPatchParser;
 public enum ClientInstructionTokenKind
 {
     Text, Keyword, Mnemonic, Register, Number, Address, Punctuation, OperandEncoding,
-    FunctionSymbol, VirtualTableSymbol, InstanceSymbol, StaticSymbol, Type, Field, String
+    FunctionSymbol, VirtualTableSymbol, InstanceSymbol, StaticSymbol, Type, Field, String, ReferenceCount, JumpCount, MemoryValueLabel,
+    OperandQualifier
 }
 
-public readonly record struct ClientInstructionToken(string Text, ClientInstructionTokenKind Kind, uint? AddressRva = null);
+public readonly record struct ClientInstructionToken(string Text, ClientInstructionTokenKind Kind, uint? AddressRva = null)
+{
+    public bool IsInstructionPrefix { get; init; }
+    public int? OperandIndex { get; init; }
+    public Register OperandRegister { get; init; }
+    public ulong? RawNumber { get; init; }
+    public int NumberByteCount { get; init; }
+    public ReadOnlyMemory<byte> RawNumberBytes { get; init; }
+}
 
 public sealed partial class ClientFunctionIndex
 {
@@ -24,7 +33,7 @@ public sealed partial class ClientFunctionIndex
     private readonly HashSet<uint> relocatedPointers;
 
     public ClientInstructionToken[] FormatInstruction(ClientFunctionInstruction row, bool hexadecimal = false,
-        Func<uint, string?>? resolveName = null, int operandColumn = 0)
+        Func<uint, string?>? resolveName = null, int operandColumn = 0, bool showMemoryInitialValue = false)
     {
         var instruction = row.Encoding;
         if (instruction.IsInvalid) return [new(row.Text, ClientInstructionTokenKind.Text)];
@@ -32,6 +41,17 @@ public sealed partial class ClientFunctionIndex
         formatter.Options.FirstOperandCharIndex = operandColumn;
         var output = new InstructionTokenOutput(this, row, resolveName, automaticRadix: !hexadecimal);
         formatter.Format(in instruction, output);
+        if (inlineExcelSheets.TryGetValue(row.Rva, out var sheet))
+            output.Tokens.Add(new("  ·  " + sheet, ClientInstructionTokenKind.Keyword));
+        if (showMemoryInitialValue && output.MemoryAddress is uint slot &&
+            FormatMemoryInitialValue(instruction, slot, hexadecimal, resolveName) is { } initialValue)
+        {
+            output.Tokens.Add(new(" ; 初值 ", ClientInstructionTokenKind.MemoryValueLabel));
+            output.Tokens.Add(initialValue);
+            if (instruction.MemorySize is MemorySize.Float32 or MemorySize.Float64 && initialValue.RawNumber is ulong bits &&
+                ClientFloatingConstants.Describe(bits, initialValue.NumberByteCount) is { } meaning)
+                output.Tokens.Add(new(" ; " + meaning, ClientInstructionTokenKind.Keyword));
+        }
         return output.Tokens.ToArray();
     }
 
@@ -85,10 +105,12 @@ public sealed partial class ClientFunctionIndex
         Func<uint, string?>? resolveName, bool useSymbols = true, bool automaticRadix = true) : FormatterOutput
     {
         public List<ClientInstructionToken> Tokens { get; } = new(12);
+        public uint? MemoryAddress { get; private set; }
 
         public override void Write(string text, FormatterTextKind kind) => Tokens.Add(new(text, kind switch
         {
-            FormatterTextKind.Prefix or FormatterTextKind.Keyword or FormatterTextKind.Decorator or
+            FormatterTextKind.Keyword => ClientInstructionTokenKind.OperandQualifier,
+            FormatterTextKind.Prefix or FormatterTextKind.Decorator or
                 FormatterTextKind.Directive => ClientInstructionTokenKind.Keyword,
             FormatterTextKind.Mnemonic => ClientInstructionTokenKind.Mnemonic,
             FormatterTextKind.Register => ClientInstructionTokenKind.Register,
@@ -98,13 +120,19 @@ public sealed partial class ClientFunctionIndex
             _ => ClientInstructionTokenKind.Text
         }));
 
+        public override void WritePrefix(in Instruction instruction, string text, PrefixKind prefix) =>
+            Tokens.Add(new(text, ClientInstructionTokenKind.Keyword) { IsInstructionPrefix = true });
+
+        public override void WriteRegister(in Instruction instruction, int operand, int instructionOperand, string text, Register register) =>
+            Tokens.Add(new(text, ClientInstructionTokenKind.Register) { OperandIndex = instructionOperand, OperandRegister = register });
+
         public override void WriteNumber(in Instruction instruction, int operand, int instructionOperand, string text,
             ulong value, NumberKind numberKind, FormatterTextKind kind)
         {
             var opKind = instructionOperand >= 0 ? instruction.GetOpKind(instructionOperand) : (OpKind?)null;
             if (value == 0xE0000000 && opKind is OpKind.Immediate32 or OpKind.Immediate32to64 or OpKind.Immediate64)
             {
-                Write("0xE0000000", kind);
+                AddNumber("0xE0000000", value, opKind, numberKind, instructionOperand);
                 return;
             }
             uint? address = opKind is { } operandKind ? index.OperandAddress(row, operandKind, value) : null;
@@ -117,7 +145,7 @@ public sealed partial class ClientFunctionIndex
                         instruction.Mnemonic is Mnemonic.And or Mnemonic.Or or Mnemonic.Xor or Mnemonic.Test;
                     text = FormatAutomaticInteger(text, mask);
                 }
-                Write(text, kind);
+                AddNumber(text, value, opKind, numberKind, instructionOperand);
                 return;
             }
             string? name = null;
@@ -129,6 +157,11 @@ public sealed partial class ClientFunctionIndex
                 {
                     var symbol = index.ExactSymbol(rva, out tokenKind);
                     name ??= symbol;
+                    if (index.FindStringLiteral(rva) is { } literal)
+                    {
+                        name = literal;
+                        tokenKind = ClientInstructionTokenKind.String;
+                    }
                 }
                 if (tokenKind == ClientInstructionTokenKind.Address && instruction.FlowControl == FlowControl.Call &&
                     index.Map(rva, true, out _, out _))
@@ -137,8 +170,90 @@ public sealed partial class ClientFunctionIndex
                     tokenKind = ClientInstructionTokenKind.FunctionSymbol;
                 }
             }
-            Tokens.Add(new(name ?? $"0x{value:X}", tokenKind, address));
+            if (opKind == OpKind.Memory && address is uint memory)
+            {
+                MemoryAddress = memory;
+            }
+            Tokens.Add(new(name ?? $"0x{value:X}", tokenKind, address) { OperandIndex = instructionOperand });
         }
+
+        private void AddNumber(string text, ulong value, OpKind? operand, NumberKind numberKind, int instructionOperand)
+        {
+            int width = operand switch
+            {
+                OpKind.Immediate8_2nd => row.ConstantOffsets.ImmediateSize2,
+                >= OpKind.Immediate8 and <= OpKind.Immediate32to64 => row.ConstantOffsets.ImmediateSize,
+                _ => 0
+            };
+            if (width == 0)
+                width = numberKind switch
+                {
+                    NumberKind.Int8 or NumberKind.UInt8 => 1,
+                    NumberKind.Int16 or NumberKind.UInt16 => 2,
+                    NumberKind.Int32 or NumberKind.UInt32 => 4,
+                    _ => 8
+                };
+            ulong bits = width == 8 ? value : value & ((1UL << (width * 8)) - 1);
+            Tokens.Add(new(text, ClientInstructionTokenKind.Number) { OperandIndex = instructionOperand, RawNumber = bits, NumberByteCount = width });
+        }
+    }
+
+    private ClientInstructionToken? FormatMemoryInitialValue(in Instruction instruction, uint rva, bool hexadecimal,
+        Func<uint, string?>? resolveName)
+    {
+        if (instruction.Mnemonic == Mnemonic.Lea || instruction.SegmentPrefix is Register.FS or Register.GS) return null;
+        int size = instruction.MemorySize.GetSize();
+        bool pointer = size == sizeof(ulong) && cachedListing?.IsRelocatedPointer(rva) == true;
+        if (size <= 0) return null;
+        if (size is not (1 or 2 or 4 or 8))
+        {
+            byte[] bytesToRead = new byte[size <= 64 ? size : 16];
+            if (!ReadInitialMemory(rva, bytesToRead, size)) return null;
+            var prefix = bytesToRead.AsSpan(0, Math.Min(size, 16));
+            string hexBytes = BitConverter.ToString(prefix.ToArray()).Replace('-', ' ');
+            return new(size == prefix.Length ? hexBytes : $"{hexBytes} …（{size} 字节）", ClientInstructionTokenKind.Text)
+            {
+                RawNumberBytes = size <= 64 ? bytesToRead : default,
+                NumberByteCount = size <= 64 ? size : 0
+            };
+        }
+        Span<byte> bytes = stackalloc byte[8];
+        bytes.Clear();
+        if (!ReadInitialMemory(rva, bytes[..size])) return null;
+        ulong value = BinaryPrimitives.ReadUInt64LittleEndian(bytes);
+        if (size == 8 && FindImportSlot(rva)?.DescribeInitialValue(value) is { } importValue) return importValue;
+        if (pointer && ContainsImageAddress(value))
+        {
+            uint target = (uint)(value - ImageBase);
+            string? name = ExactSymbol(target, out var kind);
+            if (FindStringLiteral(target) is { } literal) return new(literal, ClientInstructionTokenKind.String, target);
+            return new(resolveName?.Invoke(target) ?? name ?? $"0x{value:X}", kind, target);
+        }
+        string text = hexadecimal ? $"0x{value:X}" : instruction.MemorySize switch
+        {
+            MemorySize.Float32 => BitConverter.UInt32BitsToSingle((uint)value).ToString("R", CultureInfo.InvariantCulture),
+            MemorySize.Float64 => BitConverter.UInt64BitsToDouble(value).ToString("R", CultureInfo.InvariantCulture),
+            _ => value >= LargeIntegerHexThreshold ? $"0x{value:X}" : value.ToString(CultureInfo.InvariantCulture)
+        };
+        return new(text, ClientInstructionTokenKind.Number) { RawNumber = value, NumberByteCount = size };
+    }
+
+    private bool ReadInitialMemory(uint rva, Span<byte> destination, int? operandSize = null)
+    {
+        foreach (var section in sections)
+        {
+            long delta = (long)rva - section.VirtualAddress;
+            int size = section.VirtualSize == 0 ? section.SizeOfRawData : section.VirtualSize;
+            if (delta < 0 || delta + (operandSize ?? destination.Length) > size) continue;
+            // PE 加载器将 VirtualSize 中超过文件数据的部分补零。
+            if (delta >= section.SizeOfRawData) return true;
+            int count = (int)Math.Min(destination.Length, section.SizeOfRawData - delta);
+            long offset = section.PointerToRawData + delta;
+            if (section.PointerToRawData <= 0 || offset + count > image.Length) return false;
+            image.AsSpan((int)offset, count).CopyTo(destination);
+            return true;
+        }
+        return false;
     }
 
     private static string FormatAutomaticInteger(string text, bool mask)
@@ -191,6 +306,35 @@ public sealed partial class ClientFunctionIndex
         return name == null || name.StartsWith("sub_", StringComparison.Ordinal) ? null : name;
     }
 
+    public ClientInstructionToken[]? FormatImagePointer(ClientImageRow row, Func<uint, string?>? resolveName = null)
+    {
+        if (row.ImportInitialValue is { } import && row is { DataSymbol: { } slotName, Rva: uint slotRva })
+            return [slotName with { Text = resolveName?.Invoke(slotRva) ?? slotName.Text },
+                new(" ; 初值 ", ClientInstructionTokenKind.MemoryValueLabel), import];
+        if (row.VirtualTable is { } table)
+            return [new(resolveName?.Invoke(table.Rva) ?? row.DataSymbol?.Text ?? table.Name,
+                ClientInstructionTokenKind.VirtualTableSymbol, table.Rva)];
+        if (row.PointerTargetRva is not uint target) return null;
+
+        var name = ExactSymbol(target, out var kind);
+        if (name?.StartsWith("sub_", StringComparison.Ordinal) == true) name = null;
+        string? alias = resolveName?.Invoke(target);
+        if (row.VirtualSlot is { } slot)
+            return [new(alias ?? name ?? slot.DeclaredName ?? slot.FallbackName, ClientInstructionTokenKind.FunctionSymbol, target)];
+
+        var value = alias ?? name;
+        var pointer = row.PointerString is { } text ? new ClientInstructionToken(text, ClientInstructionTokenKind.String, target) :
+            new(value ?? $"0x{ImageBase + target:X}", value == null ? ClientInstructionTokenKind.Address :
+                kind == ClientInstructionTokenKind.Address ? ClientInstructionTokenKind.StaticSymbol : kind, target);
+        if (row.DataSymbol is { } label && row.Rva is uint location)
+        {
+            label = label with { Text = resolveName?.Invoke(location) ?? label.Text };
+            if (label.Kind == ClientInstructionTokenKind.VirtualTableSymbol) return [label];
+            return [label, new("  →  ", ClientInstructionTokenKind.Punctuation), pointer];
+        }
+        return row.PointerString != null ? [pointer] : [new("指针 ", ClientInstructionTokenKind.Keyword), pointer];
+    }
+
     private string? ExactSymbol(uint rva, out ClientInstructionTokenKind kind)
     {
         kind = ClientInstructionTokenKind.FunctionSymbol;
@@ -206,7 +350,12 @@ public sealed partial class ClientFunctionIndex
             else high = mid;
         }
         kind = ClientInstructionTokenKind.Address;
-        if (!signatureNames.TryGetValue(rva, out var names)) return null;
+        if (!signatureNames.TryGetValue(rva, out var names))
+        {
+            if (!importSlots.TryGetValue(rva, out var import)) return null;
+            kind = ClientInstructionTokenKind.StaticSymbol;
+            return import.Name;
+        }
         kind = signatureSymbolKinds[rva];
         return names[0];
     }
@@ -252,8 +401,9 @@ public sealed partial class ClientFunctionIndex
         var bytes = image.AsSpan((int)row.FileOffset, instruction.Length);
         var offsets = row.ConstantOffsets;
         int opcode = 0;
-        while (opcode < bytes.Length && bytes[opcode] is
-               (>= 0x40 and <= 0x4F) or 0xF0 or 0xF2 or 0xF3 or 0x66 or 0x67 or 0x2E or 0x36 or 0x3E or 0x26 or 0x64 or 0x65)
+        while (opcode < bytes.Length && (bytes[opcode] is 0xF0 or 0xF2 or 0xF3 or 0x66 or 0x67 or
+               0x2E or 0x36 or 0x3E or 0x26 or 0x64 or 0x65 ||
+               instruction.CodeSize == CodeSize.Code64 && bytes[opcode] is >= 0x40 and <= 0x4F))
             opcode++;
         opcode += instruction.Encoding switch
         {

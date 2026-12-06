@@ -23,20 +23,22 @@ internal sealed class WorkspaceEditorTabs(string group, Action clear, bool singl
     internal event Action<WorkspaceEditorDocument>? Opened;
     internal event Action<ClosedWorkspaceEditor>? Closed;
 
-    internal Task OpenAsync(string key, string title, Func<Task> load, Func<Action?>? capture = null, bool refresh = false, string? location = null)
+    internal Task OpenAsync(string key, string title, Func<Task> load, Func<Action?>? capture = null, bool refresh = false,
+        string? location = null, bool preserveBackgroundPreview = false)
     {
         if (IsCurrent(key) && !refresh) return Task.CompletedTask;
         var entry = items.State(key);
         if (entry == null || refresh || entry.Title != title) entry = new Entry(key, title, location ?? key, load, capture);
-        return ActivateAsync(entry);
+        return ActivateAsync(entry, preserveBackgroundPreview && current != null && items.Preview != null && !IsCurrent(items.Preview));
     }
 
-    private async Task ActivateAsync(Entry entry)
+    private async Task ActivateAsync(Entry entry, bool preserveBackgroundPreview = false)
     {
         if (ready && current != null && items.State(current) is { } old && items.Preview != current)
             old.Restore = old.Capture?.Invoke();
         if (single) items.Clear();
-        items.Open(entry.Key);
+        if (preserveBackgroundPreview && !single) items.RestorePinned(entry.Key, items.Count, entry);
+        else items.Open(entry.Key);
         if (single) items.Pin(entry.Key);
         items[entry.Key] = entry;
         current = entry.Key;
@@ -54,6 +56,23 @@ internal sealed class WorkspaceEditorTabs(string group, Action clear, bool singl
             ready = true;
             entry.Restore?.Invoke();
         }
+    }
+
+    internal void SuspendView()
+    {
+        if (ready && current != null && items.State(current) is { } entry) entry.Restore = entry.Capture?.Invoke();
+        ready = false;
+        revision++;
+    }
+
+    internal async Task ResumeViewAsync()
+    {
+        if (current == null || items.State(current) is not { } entry) return;
+        var activeRevision = ++revision;
+        await entry.Load();
+        if (activeRevision != revision) return;
+        ready = true;
+        entry.Restore?.Invoke();
     }
 
     internal void Deactivate()

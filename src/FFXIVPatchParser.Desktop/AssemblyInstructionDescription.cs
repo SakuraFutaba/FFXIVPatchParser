@@ -44,7 +44,7 @@ internal static class AssemblyInstructionDescription
             }
             operands.Add($"{text}  {access}");
         }
-        if (operands.Count != 0) lines.Add(string.Join(" · ", operands));
+        if (operands.Count != 0) lines.Add(string.Join("；", operands));
         if (operation == null || operands.Count == 0 || instruction.IsStackInstruction || instruction.IsStringInstruction)
         {
             var registers = new List<string>();
@@ -54,7 +54,7 @@ internal static class AssemblyInstructionDescription
                     registers.Add($"{register.Register.ToString().ToLowerInvariant()}  {access}");
             }
             if (registers.Count != 0)
-                lines.Add("寄存器  " + string.Join(" · ", registers.Take(8)) + (registers.Count > 8 ? " · …" : ""));
+                lines.Add("寄存器  " + string.Join("；", registers.Take(8)) + (registers.Count > 8 ? "；…" : ""));
             if (operands.Count == 0 && info.GetUsedMemory().GetEnumerator().MoveNext())
                 lines.Add("访问隐含内存操作数。");
         }
@@ -64,7 +64,7 @@ internal static class AssemblyInstructionDescription
         if (instruction.RflagsCleared != RflagsBits.None) flags.Add($"清零 {instruction.RflagsCleared}");
         if (instruction.RflagsSet != RflagsBits.None) flags.Add($"置位 {instruction.RflagsSet}");
         if (instruction.RflagsUndefined != RflagsBits.None) flags.Add($"未定义 {instruction.RflagsUndefined}");
-        if (flags.Count != 0) lines.Add("标志位  " + string.Join(" · ", flags));
+        if (flags.Count != 0) lines.Add("标志位  " + string.Join("；", flags));
         if (instruction.HasLockPrefix) lines.Add("LOCK 前缀使内存的读改写具有原子性。");
         if (instruction.IsStringInstruction && (instruction.HasRepPrefix || instruction.HasRepnePrefix))
             lines.Add("重复执行字符串操作，计数归零时停止。比较和扫描也会按前缀检查零标志。");
@@ -101,7 +101,7 @@ internal static class AssemblyInstructionDescription
         return row.Encoding.FlowControl switch
         {
             FlowControl.ConditionalBranch => Address(row.FallThroughRva) is { } next
-                ? $"跳转目标  {target ?? "地址未解析"} · 条件不满足时继续到 {next}"
+                ? $"跳转目标  {target ?? "地址未解析"}；条件不满足时继续到 {next}"
                 : $"跳转目标  {target ?? "地址未解析"}",
             FlowControl.UnconditionalBranch => target == null ? "直接跳转" : $"跳转目标  {target}",
             FlowControl.IndirectBranch => "间接跳转，运行时读取目标地址。",

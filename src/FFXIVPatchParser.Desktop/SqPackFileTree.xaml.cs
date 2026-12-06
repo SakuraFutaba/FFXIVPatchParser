@@ -11,6 +11,7 @@ public partial class SqPackFileTree : UserControl
     private LocalGameSource? source;
     private SqPackFileTreeIndex? index;
     private SqPackFileSystemEntry? selected;
+    private string? selectedDirectory;
     private string selectedFolder = "";
     private CancellationTokenSource? building, filtering;
     private Task buildTask = Task.CompletedTask;
@@ -27,8 +28,9 @@ public partial class SqPackFileTree : UserControl
         var folder = selectedFolder;
         return () =>
         {
-            if (selected == entry || index == null) return;
+            if ((selected == entry && selectedDirectory == null) || index == null) return;
             selected = entry;
+            selectedDirectory = null;
             selectedFolder = folder;
             ExpandAncestors(folder);
             if (displayedFolder is { } displayed && DirectoryTree.ItemsSource is Node[] roots)
@@ -36,7 +38,11 @@ public partial class SqPackFileTree : UserControl
         };
     }
 
-    internal void ClearSelection() => selected = null;
+    internal void ClearSelection()
+    {
+        selected = null;
+        selectedDirectory = null;
+    }
 
     internal void SetSource(LocalGameSource? game)
     {
@@ -48,6 +54,7 @@ public partial class SqPackFileTree : UserControl
         index = null;
         displayedFolder = null;
         selected = null;
+        selectedDirectory = null;
         selectedFolder = "";
         expanded.Clear();
         DirectoryTree.ItemsSource = null;
@@ -202,7 +209,7 @@ public partial class SqPackFileTree : UserControl
             pending.Token.ThrowIfCancellationRequested();
             var expandMatches = query.Length != 0 && folder.FileCount <= 150;
             var items = folder.Folders.Select(child => new Node(this, child, expandMatches)).ToArray();
-            var directoryAnchor = (DirectoryTree.SelectedItem as Node)?.DirectoryPath;
+            var directoryAnchor = selectedDirectory;
             displayedFolder = folder;
             DirectoryTree.ItemsSource = items;
             FileCount.Text = folder.FileCount == 0 ? "没有匹配的文件。" : "";
@@ -215,7 +222,9 @@ public partial class SqPackFileTree : UserControl
 
     private void SelectFile(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (e.NewValue is not Node { Entry: { } entry } node || entry == selected) return;
+        if (e.NewValue is not Node node) return;
+        selectedDirectory = node.DirectoryPath;
+        if (node.Entry is not { } entry || entry == selected) return;
         selected = entry;
         selectedFolder = node.ParentPath;
         ExpandAncestors(node.ParentPath);

@@ -26,7 +26,10 @@ public sealed record GameActionDetail(GameActionDetailKind Kind, uint Id, string
 
 public sealed partial class LocalGameSource
 {
-    public GameActionDetail? ReadActionDetail(GameActionDetailKind kind, uint id, int theme = 0, uint previewJob = 0)
+    public GameActionDetail? ReadActionDetail(GameActionDetailKind kind, uint id, int theme = 0, uint previewJob = 0) =>
+        ReadActionDetail(kind, id, theme, previewJob, includeUnnamed: false);
+
+    public GameActionDetail? ReadActionDetail(GameActionDetailKind kind, uint id, int theme, uint previewJob, bool includeUnnamed)
     {
         lock (gate)
         {
@@ -38,12 +41,18 @@ public sealed partial class LocalGameSource
                 GameActionDetailKind.ClassJob => ("ClassJob", "a540f082"),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind))
             };
-            if (GetVerifiedRawSheet(sheet, signature) is not { } rows || !rows.TryGetRow(id, out var row) ||
-                ReadAnimationText(row, 0) is not { Length: > 0 } name)
+            if (GetVerifiedRawSheet(sheet, signature) is not { } rows || !rows.TryGetRow(id, out var row))
                 return kind == GameActionDetailKind.Action ? ReadCraftActionDetail(id, theme, previewJob) : null;
 
+            string name = ReadAnimationText(row, 0) ?? "";
+            if (name.Length == 0)
+            {
+                var craft = kind == GameActionDetailKind.Action ? ReadCraftActionDetail(id, theme, previewJob) : null;
+                if (craft != null || !includeUnnamed) return craft;
+            }
+
             if (kind == GameActionDetailKind.ClassJob)
-                return new(kind, id, name, id is > 0 and < 100 ? 62000 + id : 0, "职业", 0, null,
+                return new(kind, id, name, name.Length != 0 && id is > 0 and < 100 ? 62000 + id : 0, "职业", 0, null,
                     null, null, null, null, [], false);
 
             var colors = GetVerifiedRawSheet("UIColor", "182f49e3");

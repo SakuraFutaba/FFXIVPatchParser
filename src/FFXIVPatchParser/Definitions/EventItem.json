@@ -4,6 +4,7 @@
   "defaultColumn": "Singular",
   "definitions": [
     { "index": 0, "name": "Singular" },
-    { "index": 10, "name": "Icon", "converter": { "type": "icon" } }
+    { "index": 10, "name": "Icon", "converter": { "type": "icon" } },
+    { "index": 15, "name": "CastTime" }
   ]
 }

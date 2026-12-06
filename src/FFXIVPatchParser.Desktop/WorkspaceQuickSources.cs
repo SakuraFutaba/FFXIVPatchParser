@@ -179,6 +179,7 @@ public partial class SqPackFileTree
                 {
                     if (displayedFolder != folder || DirectoryTree.ItemsSource is not Node[] items) return;
                     selected = entry;
+                    selectedDirectory = null;
                     selectedFolder = current.Path;
                     ExpandAncestors(current.Path);
                     RevealFile(folder!, items, entry);
@@ -210,7 +211,7 @@ public partial class IconBrowser
 public partial class ResearchTablePanel
 {
     internal QuickSearch QuickTables() => WorkspaceQuickSources.Rows(TableChoices.Items.OfType<Choice>().ToArray(),
-        item => item.Title, _ => "", item => TableChoices.SelectedItem = item);
+        item => item.Title, _ => "", item => { TableChoices.SelectedItem = item; DirectoryScroll.Reveal(TableChoices, item); });
 }
 
 public partial class ModelPreview

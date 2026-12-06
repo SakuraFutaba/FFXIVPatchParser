@@ -11,7 +11,7 @@ using System.Windows.Threading;
 
 namespace FFXIVPatchParser.Desktop;
 
-public enum SqPackPage { Tables, Images, Models, Audio, PatchImages, PatchModels, PatchAudio, Maps, Files }
+public enum SqPackPage { Tables, Images, Models, Audio, PatchImages, PatchModels, PatchAudio, Maps, Files, Code }
 
 public partial class SqPackBrowser : UserControl
 {
@@ -55,9 +55,20 @@ public partial class SqPackBrowser : UserControl
     {
         InitializeComponent();
         InitializeEditors();
+        InitializeClientTypeNavigation();
         ResearchTablesPanel.ExecutableOffsetRequested = OpenGameExecutableAtAsync;
         GameFunctionsDirectoryHost.Content = GameFunctionsView.FunctionDirectory;
-        GameFunctionsView.FunctionChosen += () => _ = OpenFunctionExecutableAsync();
+        GameSignaturesDirectoryHost.Content = GameFunctionsView.SignatureDirectory;
+        GameFunctionsView.FunctionChosen += () =>
+        {
+            ChooseCodeMode(LocalCodeMode.Symbols);
+            _ = OpenFunctionExecutableAsync();
+        };
+        GameFunctionsView.SignatureChosen += () =>
+        {
+            ChooseCodeMode(LocalCodeMode.Signatures);
+            _ = OpenFunctionExecutableAsync();
+        };
         GameFunctionsView.NavigateRequested += (_, e) => ShowGameExecutableBytes(e.FileOffset);
         GameFunctionsView.CppDocumentRequested += async (function, anchor, name) => await OpenExecutableCppAsync(function, anchor, name);
         GameFunctionsView.ImageDocumentRequested += async (address, offset) =>
@@ -107,8 +118,6 @@ public partial class SqPackBrowser : UserControl
         UpdateFileLayout(page == SqPackPage.Files);
         if (switchingTableSession) RestoreTableSession();
         if (openingFiles && !showGameDirectory) ResumeFilePreview();
-        if (openingFiles && fileSystemMode == LocalFileSystemMode.Functions && physicalFile == null)
-            _ = ShowGameFunctionsAsync();
         UpdateVisiblePanels();
         StartImageCatalogIfVisible();
         DisplayBrowserStatus();
@@ -329,7 +338,7 @@ public partial class SqPackBrowser : UserControl
         cataloguePreload = null;
         var work = Task.WhenAll(StopImageCatalogueAsync(), LocalModelsPanel.StopCatalogueAsync(), LocalMapsPanel.StopLoadingAsync(),
             LocalAudioPanel.StopCatalogueAsync(), LocalIconBrowser.StopAsync(), LocalUldBrowser.StopAsync(), ResearchTablesPanel.StopAsync(),
-            GameFunctionsView.StopAsync());
+            GameFunctionsView.StopAsync(), typeSourceLoad);
         SetMediaSource(null);
         return work;
     }
@@ -572,27 +581,35 @@ public partial class SqPackBrowser : UserControl
         for (var i = 0; i < page.Columns.Count; i++)
         {
             var column = page.Columns[i];
-            var rawName = page.Raw.Columns[i].Name;
-            var detail = column.Name == rawName ? rawName : $"{column.Name} · {rawName}";
             var iconOnly = IconOnlyColumn(page, i);
             var hasIcons = iconOnly || page.PreviewColumns.Contains(i);
             var hasLinks = page.LinkColumns.Contains(i);
-            AddTableColumn(i, column.Name, $"{detail} · {column.Type} · 偏移 {column.Offset}", $"GridValues[{i}]",
+            AddTableColumn(i, column.Name, TableColumnDetail(column, page.Raw.Columns[i]), $"GridValues[{i}]",
                 hasIcons, iconOnly, hasLinks);
         }
         TableGrid.FrozenColumnCount = 1;
+        // 首次显示先用首屏样本确定像素列宽，避免 WPF 在 SizeToHeader 下先布局整张宽表。
+        if (scrollToFirst) ApplyTableColumnSizing(page);
         TableGrid.ItemsSource = page.Rows;
-        ApplyTableColumnSizing(page);
+        if (!scrollToFirst) ApplyTableColumnSizing(page);
         restore();
         if (scrollToFirst && page.Rows.Count > 0) TableGrid.ScrollIntoView(page.Rows[0]);
         QueueTableIconPreviews();
     }
 
-    private void AddTableColumn(int index, string name, string detail, string binding, bool hasIcons = false, bool iconOnly = false, bool hasLinks = false)
+    private static string TableColumnDetail(SheetColumn column, SheetColumn raw)
+        => $"{(column.Name == raw.Name ? raw.Name : $"{column.Name} · {raw.Name}")} · {column.Type} · 偏移 {column.Offset}";
+
+    private TableFilterHeader CreateTableHeader(int index, string name, string detail)
     {
         var header = new TableFilterHeader(name, detail);
         header.SetFilter(columnFilters.GetValueOrDefault(index));
         header.Click += (_, _) => OpenTableFilter(index, name, header);
+        return header;
+    }
+
+    private void AddTableColumn(int index, string name, string detail, string binding, bool hasIcons = false, bool iconOnly = false, bool hasLinks = false)
+    {
         var column = hasIcons
             ? (DataGridColumn)new DataGridTemplateColumn { CellTemplate = TableIconTemplate(index, binding, !iconOnly, hasLinks) }
             : new DataGridTextColumn
@@ -601,7 +618,7 @@ public partial class SqPackBrowser : UserControl
                 ElementStyle = TableValueStyle(index, hasLinks)
             };
         column.ClipboardContentBinding = new Binding(binding);
-        column.Header = header;
+        column.Header = CreateTableHeader(index, name, detail);
         column.Width = DataGridLength.SizeToHeader;
         TableGrid.Columns.Add(column);
     }
@@ -1136,9 +1153,10 @@ public partial class SqPackBrowser : UserControl
         public event PropertyChangedEventHandler? PropertyChanged;
         public void SetPresentation(SheetCell[] values, TableRelatedCell?[]? related, bool resolved)
         {
+            Resolved = resolved;
+            if (ReferenceEquals(Cells, values) && ReferenceEquals(Related, related)) return;
             Cells = values;
             Related = related;
-            Resolved = resolved;
             gridValues = null;
             PropertyChanged?.Invoke(this, new(null));
         }

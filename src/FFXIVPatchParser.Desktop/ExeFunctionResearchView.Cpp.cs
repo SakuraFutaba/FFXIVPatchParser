@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,11 +8,48 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private sealed class CppDocument(IReadOnlyList<ClientDecompiledLine> lines, bool reviewed)
+    private sealed class CppDocument(IReadOnlyList<ClientDecompiledLine> source, bool reviewed, ClientFunctionDocumentation? documentation)
     {
         private Dictionary<uint, ClientFunctionAnnotation[]>? indexedReferences;
         private ILookup<int, ClientFunctionAnnotation>? referencesByLinkedLine;
-        public IReadOnlyList<ClientDecompiledLine> Lines { get; } = lines;
+        private HashSet<string>? returnedVariables;
+        private readonly string[] header = DocumentationLines(documentation);
+        private bool MergesSummary { get; } = documentation != null && source.Count > 0 &&
+            source[0].Text.TrimStart() is var first && first.StartsWith("//", StringComparison.Ordinal) &&
+            first[2..].Trim() == documentation.Summary.Trim() && source[0].Rvas.Count == 0 && source[0].BlockStarts.Count == 0;
+        public IReadOnlyList<ClientDecompiledLine> Source { get; } = source;
+        private IReadOnlyList<ClientDecompiledLine>? display;
+        public IReadOnlyList<ClientDecompiledLine> Lines => display ??= header.Select(text => new ClientDecompiledLine(text, []))
+            .Concat(Source.Skip(MergesSummary ? 1 : 0)).ToArray();
+        public int DisplayLine(int sourceLine) => MergesSummary && sourceLine == 0 ? 1 :
+            header.Length + sourceLine - (MergesSummary ? 1 : 0);
+        public int SourceLine(int displayLine) => displayLine >= header.Length ?
+            displayLine - header.Length + (MergesSummary ? 1 : 0) : -1;
+
+        public bool ReturnsVariable(string name)
+        {
+            returnedVariables ??= Source.SelectMany(line => ActionIdReturnedVariable.Matches(line.Text.Split("//", 2)[0])
+                .Select(match => match.Groups["name"].Value)).ToHashSet(StringComparer.Ordinal);
+            return returnedVariables.Contains(name);
+        }
+
+        private static string[] DocumentationLines(ClientFunctionDocumentation? doc)
+        {
+            if (doc == null) return [];
+            var lines = new List<string> { "/**" };
+            Append(doc.Summary);
+            foreach (var parameter in doc.Parameters)
+                Append($"@param {parameter.Name} {parameter.Description}");
+            if (!string.IsNullOrWhiteSpace(doc.Returns)) Append("@return " + doc.Returns);
+            lines.Add(" */");
+            return lines.ToArray();
+
+            void Append(string text)
+            {
+                foreach (string line in text.Replace("*/", "* /").ReplaceLineEndings("\n").Split('\n'))
+                    lines.Add(" * " + line);
+            }
+        }
         public bool IsReviewed { get; } = reviewed;
         public Dictionary<uint, int> LinkedLines { get; } = [];
         public Dictionary<int, IReadOnlyList<uint>> GameIdRvasByLine { get; } = [];
@@ -37,7 +75,15 @@ public partial class ExeFunctionResearchView
     private CancellationTokenSource? cppRequest;
     private bool cppAttempted;
     private CppDocument? cppDocument;
+    private int? cppReferenceCount;
     private readonly Dictionary<(string Build, uint Rva, bool Reviewed), Dictionary<(int Line, int Ordinal), CodeNumberRadix>> cppRadices = [];
+
+    private void RefreshCppReferenceLink()
+    {
+        cppReferenceCount = analysis is { } function && imageListing is { } listing
+            ? listing.IncomingReferenceCount(function.Entry.Rva) : null;
+        CppEditor.SetReferenceLens(cppReferenceLine, cppReferenceCount);
+    }
 
     private void ClearCppPseudocode()
     {
@@ -48,7 +94,8 @@ public partial class ExeFunctionResearchView
         generatedCppNames.Clear();
         ambiguousCppNames.Clear();
         if (CppEditor.Document.TextLength != 0) CppEditor.SetCodeLines([]);
-        CppDocumentation.Visibility = Visibility.Collapsed;
+        cppReferenceCount = null;
+        SetCppStickyDeclaration(CppEditor, null);
         ClearCppStatus();
     }
 
@@ -64,7 +111,8 @@ public partial class ExeFunctionResearchView
         cppDocument = DisplayCpp(CppEditor, lines, result.Instructions, reviewed: true);
         for (int line = 0; line < result.Entry.CppPseudocode.Count; line++)
             if (result.Entry.CppPseudocode[line].GameIdRvas is { Count: > 0 } references)
-                cppDocument.GameIdRvasByLine.Add(line, references);
+                cppDocument.GameIdRvasByLine.Add(cppDocument.DisplayLine(line), references);
+        ClearCppStatus();
     }
 
     private void EnsureCppPseudocode()
@@ -88,7 +136,10 @@ public partial class ExeFunctionResearchView
         var token = request.Token;
         try
         {
-            var lines = await current.DecompileAsync(function.Entry.Rva, token);
+            var game = source;
+            if (game != null && !string.Equals(executablePath,
+                Path.Combine(Path.GetDirectoryName(game.SqPackPath)!, "ffxiv_dx11.exe"), StringComparison.OrdinalIgnoreCase)) game = null;
+            var lines = await Task.Run(() => current.DecompileAsync(function.Entry.Rva, game, token), token);
             var expanded = await Task.Run(() => current.WithDecompiledInstructions(function, lines, token), token);
             token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(analysis, function)) return;
@@ -130,10 +181,10 @@ public partial class ExeFunctionResearchView
     private CppDocument DisplayCpp(CppCodeEditor editor, IReadOnlyList<ClientDecompiledLine> lines,
         IReadOnlyList<ClientFunctionInstruction> instructions, bool reviewed = false)
     {
-        var document = new CppDocument(lines, reviewed);
+        var document = new CppDocument(lines, reviewed, analysis?.Entry.FunctionDocumentation);
         var anchors = new Dictionary<uint, int>();
         for (int i = 0; i < lines.Count; i++)
-            foreach (var rva in lines[i].Rvas) anchors.TryAdd(rva, i);
+            foreach (var rva in lines[i].Rvas) anchors.TryAdd(rva, document.DisplayLine(i));
 
         foreach (var (rva, line) in anchors) document.LinkedLines[rva] = line;
         if (instructions.Count > 0)
@@ -160,12 +211,18 @@ public partial class ExeFunctionResearchView
 
     private void SetCppDocumentText(CppCodeEditor editor, CppDocument document)
     {
-        var defaults = editor.SetCodeLines(CppDisplayLines(document.Lines, !document.IsReviewed),
-            index is { } current ? current.ContainsImageAddress : null);
+        var displayLines = CppDisplayLines(document.Lines, !document.IsReviewed);
+        if (!document.IsReviewed) CppCodeEditor.FormatGeneratedIndentation(displayLines);
+        var defaults = editor.SetCodeLines(displayLines, index is { } current ? current.ContainsImageAddress : null,
+            document.IsReviewed ? null : CppCodeEditor.GeneratedIndentSize);
         document.Declaration = FindCppDeclaration(editor);
+        var stickyDeclaration = document.Declaration;
         if (index != null && analysis != null &&
             cppRadices.TryGetValue((index.Sha256, analysis.Entry.Rva, document.IsReviewed), out var saved))
+        {
             editor.RestoreRadices(saved);
+            stickyDeclaration = FindCppDeclaration(editor);
+        }
         if (document.IsReviewed && analysis is { } active)
         {
             foreach (var notes in active.Entry.Pseudocode.GroupBy(note => note.Rva))
@@ -176,10 +233,11 @@ public partial class ExeFunctionResearchView
                 AppendDefault(line, evidence);
             }
             for (int line = 0; line < active.Entry.CppPseudocode.Count; line++)
-                AppendDefault(line, active.Entry.CppPseudocode[line].Comment);
+                AppendDefault(document.DisplayLine(line), active.Entry.CppPseudocode[line].Comment);
         }
         document.DefaultComments = defaults;
         ApplyCppComments(editor, document);
+        SetCppStickyDeclaration(editor, stickyDeclaration);
 
         void AppendDefault(int line, string text)
         {
@@ -191,8 +249,8 @@ public partial class ExeFunctionResearchView
     private void ApplyCppComments(CppCodeEditor editor, CppDocument document)
     {
         var comments = new Dictionary<int, string>(document.DefaultComments);
-        foreach (var (line, note) in GetCppLineComments(document.IsReviewed, document.Lines))
-            comments[line] = note;
+        foreach (var (line, note) in GetCppLineComments(document.IsReviewed, document.Source))
+            comments[document.DisplayLine(line)] = note;
         editor.SetLineComments(comments);
     }
 
@@ -217,11 +275,20 @@ public partial class ExeFunctionResearchView
         var edit = new MenuItem { Header = "编辑本行注释…", InputGestureText = "/" };
         edit.Click += (_, _) => EditCppCommentAt(editor, contextLine);
         var menu = new ContextMenu();
+        var pointerMenu = new MenuItem { Visibility = Visibility.Collapsed };
+        uint? pointerTarget = null;
+        pointerMenu.Click += (_, _) =>
+        {
+            if (pointerTarget is uint target) FollowAddress(target);
+        };
         var references = new MenuItem { Header = "查看引用…", InputGestureText = "X" };
-        references.Click += (_, _) => ShowAddressReferences(MenuAddress(rename: false));
+        references.Click += (_, _) => ShowAddressReferences(MenuAddress(rename: false), new(CppLine: contextLine));
         var rename = new MenuItem { Header = "重命名符号…", InputGestureText = "N" };
         rename.Click += (_, _) => RenameAddress(MenuAddress(rename: true));
         var dataMenu = new MenuItem { Header = "打开 ULD 详情", Visibility = Visibility.Collapsed };
+        ClientStructDefinition? typeTarget = null;
+        var typeMenu = new MenuItem { Header = "打开类型定义", Visibility = Visibility.Collapsed };
+        typeMenu.Click += (_, _) => { if (typeTarget != null) ClientTypeRequested?.Invoke(typeTarget); };
         var tableMenu = new MenuItem { Visibility = Visibility.Collapsed };
         ExeTableReference? tableTarget = null;
         tableMenu.Click += (_, _) =>
@@ -229,11 +296,13 @@ public partial class ExeFunctionResearchView
             if (tableTarget is { } target) TableNavigateRequested?.Invoke(this, target);
         };
         MenuItem[] radixItems = [];
+        menu.Items.Add(pointerMenu);
         menu.Items.Add(references);
         menu.Items.Add(rename);
         menu.Items.Add(edit);
         menu.Items.Add(dataMenu);
         menu.Items.Add(tableMenu);
+        menu.Items.Add(typeMenu);
         menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem { Header = "复制", Command = ApplicationCommands.Copy, CommandTarget = editor.TextArea });
         menu.Items.Add(new MenuItem { Header = "全选", Command = ApplicationCommands.SelectAll, CommandTarget = editor.TextArea });
@@ -241,32 +310,45 @@ public partial class ExeFunctionResearchView
         editor.ContextMenuOpening += (sender, args) =>
         {
             bool fromKeyboard = args.CursorLeft < 0;
-            var token = fromKeyboard ? TokenAtCaret(editor) : TokenAt(editor, Mouse.GetPosition(editor.TextArea.TextView));
-            contextLine = token?.Line ?? (fromKeyboard ? editor.CaretLine : editor.GetLineFromPoint(Mouse.GetPosition(editor)));
+            contextLine = fromKeyboard ? editor.CaretLine : editor.GetLineFromPoint(Mouse.GetPosition(editor));
+            int column = fromKeyboard ? editor.TextArea.Caret.Column - 1 : -1;
+            if (!fromKeyboard && editor.TryCodeLocation(Mouse.GetPosition(editor.TextArea.TextView), out int row, out int col, out _))
+            {
+                contextLine = row;
+                column = col;
+            }
+            var token = editor.CodeLine(contextLine) is { } text ? TokenAt(contextLine, column, text) : null;
             foreach (var item in radixItems) menu.Items.Remove(item);
             radixItems = [];
-            var number = token != null ? editor.IntegerAt(contextLine, token.Column) : null;
+            var number = editor.NumberAt(contextLine, column);
+            pointerTarget = CppPointerTarget(token, number);
+            pointerMenu.Visibility = pointerTarget.HasValue ? Visibility.Visible : Visibility.Collapsed;
+            pointerMenu.Header = pointerTarget is uint address ? $"转到汇编地址 0x{index!.ImageBase + address:X}" : null;
             if (number != null)
             {
                 int line = contextLine;
-                string sign = CppInteger.HasUnaryMinus(token!.Text.AsSpan(0, number.Start)) ? "-" : "";
                 var document = cppDocument;
-                radixItems = CodeNumberRadixMenu.CreateItems(radix => sign + number.Format(radix), radix =>
+                radixItems = CodeNumberRadixMenu.CreateItems(number.ByteWidth, number.Preview, radix =>
                 {
                     if (index == null || analysis == null || document == null || document != cppDocument) return;
-                    int ordinal = editor.IntegerOrdinal(line, number);
+                    int ordinal = editor.NumberOrdinal(line, number);
                     if (ordinal < 0) return;
                     var key = (index.Sha256, analysis.Entry.Rva, document.IsReviewed);
                     if (!cppRadices.TryGetValue(key, out var saved)) cppRadices.Add(key, saved = []);
                     saved[(line, ordinal)] = radix;
                     editor.ChangeRadix(line, number, radix);
+                    SetCppStickyDeclaration(editor, FindCppDeclaration(editor));
                 });
                 for (int i = 0; i < radixItems.Length; i++) menu.Items.Insert(i, radixItems[i]);
             }
             edit.IsEnabled = references.IsEnabled = rename.IsEnabled = contextLine >= 0;
-            PopulateGameDataMenu(dataMenu, token?.TryReadId(out _) == true
+            edit.IsEnabled = contextLine >= 0 && cppDocument?.SourceLine(contextLine) >= 0;
+            var semantic = token == null ? null : SemanticToken(token);
+            PopulateGameDataMenu(dataMenu, token != null && semantic?.TryReadId(out _) == true
                 ? CppGameReference(token) is { } reference ? [reference] : []
                 : CppGameReferencesOnLine(contextLine));
+            typeTarget = token == null ? null : ClientTypeAt(token);
+            typeMenu.Visibility = typeTarget == null ? Visibility.Collapsed : Visibility.Visible;
             tableTarget = token == null ? null : CppTableReference(token);
             tableMenu.Visibility = tableTarget != null ? Visibility.Visible : Visibility.Collapsed;
             tableMenu.Header = tableTarget is { } table ? $"转到 {table.Sheet} 表" : null;
@@ -287,11 +369,25 @@ public partial class ExeFunctionResearchView
         }
     }
 
+    private uint? CppPointerTarget(CodeToken? token, CppNumber? number)
+    {
+        if (index is not { } current || cppDocument is not { IsReviewed: false } document ||
+            token == null || document.SourceLine(token.Line) < 0) return null;
+        if (number != null)
+        {
+            if (number.IsNegative || number.IsFloating ||
+                !current.ContainsImageAddress(number.Magnitude)) return null;
+            return (uint)(number.Magnitude - current.ImageBase);
+        }
+        return TryCppSymbol(token, out uint symbol) && current.ContainsImageAddress(current.ImageBase + symbol) ? symbol : null;
+    }
+
     private void EditCppCommentAt(CppCodeEditor editor, int line)
     {
         var document = cppDocument;
         if (document == null || line < 0 || line >= document.Lines.Count) return;
-        if (EditCppComment(document.IsReviewed, line, document.Lines[line], document.DefaultComments.GetValueOrDefault(line)))
+        int sourceLine = document.SourceLine(line);
+        if (sourceLine >= 0 && EditCppComment(document.IsReviewed, sourceLine, document.Source[sourceLine], document.DefaultComments.GetValueOrDefault(line)))
             ApplyCppComments(editor, document);
     }
 
@@ -350,10 +446,12 @@ public partial class ExeFunctionResearchView
     {
         if (e.NewValue is true && AssemblyRows.SelectedItem is AssemblyRow row) ScrollAssemblyRowIntoView(row);
         if (e.NewValue is false) CloseInstructionTooltip();
+        QueueImageHeaderUpdate();
     }
 
     private void CodePageKeyDown(object sender, KeyEventArgs e)
     {
+        if (currentPage == "cpp" && CppEditor.IsDocumentFindFocused) return;
         if (HandleWorkspaceKey(sender, e)) return;
         if (e.Key != Key.Tab || Keyboard.Modifiers != ModifierKeys.None) return;
         if (currentPage == "assembly")

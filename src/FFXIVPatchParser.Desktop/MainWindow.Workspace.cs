@@ -27,8 +27,8 @@ public partial class MainWindow
 
     private RadioButton WorkspaceCategory => activeNavigation switch
     {
-        var page when page == LocalFilesNav => LocalFunctionsTab.IsChecked == true ? LocalFunctionsTab :
-            LocalGameFilesTab.IsChecked == true ? LocalGameFilesTab : LocalAssetFilesTab,
+        var page when page == LocalFilesNav => LocalGameFilesTab.IsChecked == true ? LocalGameFilesTab : LocalAssetFilesTab,
+        var page when page == LocalCodeNav => CodeTab(SelectedCodeMode),
         var page when page == PatchNav => PatchFunctionsTab.IsChecked == true ? PatchFunctionsTab :
             PatchAssetsTab.IsChecked == true ? PatchAssetsTab : PatchGameFilesTab,
         var page when page == SqPackNav => ResearchTablePageTab.IsChecked == true ? ResearchTablePageTab : NativeTablePageTab,
@@ -58,7 +58,7 @@ public partial class MainWindow
         PatchAssets.EditorTabsChanged += QueueWorkspaceRefresh;
         foreach (var preview in new FrameworkElement[] { SqPackView.FileTexturePreview, SqPackView.FileModelPreview,
                      SqPackView.FileAudioPreview, SqPackView.FileMapPreview, SqPackView.TablesPanel, SqPackView.GameImagePreview,
-                     SqPackView.GameHexToolbar, SqPackView.FileHexNavigation })
+                     SqPackView.GameHexToolbar, SqPackView.FileHexNavigation, SqPackView.GameFunctionsView })
             preview.IsVisibleChanged += (_, _) => QueueWorkspaceRefresh();
         foreach (var preview in new[] { SqPackView.LocalModelsPanel, SqPackView.FileModelPreview, SqPackView.PatchModelPreview })
         {
@@ -156,10 +156,17 @@ public partial class MainWindow
             return PatchAssetsTab.IsChecked == true ? (PatchAssets.AssetsTree, [Part(PatchAssets)])
                 : (ResourcesTree, [Part(ResourceHexView), Part(ResourceHexView, "WorkspaceOffsets")]);
         if (activeNavigation == DiffNav) return (SheetsList, [DiffActions]);
+        if (activeNavigation == LocalCodeNav)
+            return (SelectedCodeMode switch
+            {
+                LocalCodeMode.Types => view.ClientTypeDirectory,
+                LocalCodeMode.Signatures => view.GameSignaturesDirectoryHost,
+                _ => view.ExecutableDiffDirectory ?? view.GameFunctionsDirectoryHost
+            }, [view.ExecutableWorkspaceActions]);
         if (activeNavigation == LocalFilesNav)
         {
-            if (LocalGameFilesTab.IsChecked == true || LocalFunctionsTab.IsChecked == true)
-                return (view.ExecutableDiffDirectory ?? (LocalFunctionsTab.IsChecked == true ? view.GameFunctionsDirectoryHost : view.GameDirectoryPane),
+            if (LocalGameFilesTab.IsChecked == true)
+                return (view.ExecutableDiffDirectory ?? view.GameDirectoryPane,
                     [view.ExecutableWorkspaceActions, view.SwitchGamePreviewButton, VisiblePart(view.GameImagePreview, "Actions"),
                     view.GameHexToolbar.Visibility == Visibility.Visible ? view.GameHexToolbar : null]);
             return (view.FileTree, [view.FileWorkspaceActions,
@@ -198,10 +205,11 @@ public partial class MainWindow
 
     private void ApplyWorkspaceInsets()
     {
-        var flushPreview = WorkspaceCategory == PatchFunctionsTab || activeNavigation == CatalogNav || activeNavigation == DiffNav || activeNavigation == SqPackNav || activeNavigation == PatchImagesNav ||
+        var flushPreview = WorkspaceCategory == PatchFunctionsTab || activeNavigation == CatalogNav || activeNavigation == DiffNav || activeNavigation == SqPackNav || activeNavigation == LocalCodeNav || activeNavigation == PatchImagesNav ||
                            activeNavigation == LocalImagesNav || activeNavigation == LocalModelsNav || activeNavigation == LocalMapsNav ||
                            activeNavigation == PatchModelsNav || activeNavigation == LocalAudioNav || activeNavigation == PatchAudioNav ||
-                           activeNavigation == LocalFilesNav && (SqPackView.FileModelPreview.IsVisible || SqPackView.FileMapPreview.IsVisible);
+                           activeNavigation == LocalFilesNav && (SqPackView.FileModelPreview.IsVisible || SqPackView.FileMapPreview.IsVisible ||
+                                                                 SqPackView.GameFunctionsView.IsVisible);
         var inset = activeNavigation == CatalogNav ? 0 : flushPreview ? WorkspaceFrame.BorderThickness.Left : PreviewInset;
         var headerGap = flushPreview ? 0 : 4;
         if (directoryGutter != null) directoryGutter.Width = new GridLength((directoryCollapsed ? 0 : SplitterWidth) + inset);
@@ -320,7 +328,7 @@ public partial class MainWindow
 
     private void UpdateDirectoryHeader()
     {
-        var hasModes = activeNavigation == PatchNav || activeNavigation == LocalFilesNav || activeNavigation == SqPackNav ||
+        var hasModes = activeNavigation == PatchNav || activeNavigation == LocalFilesNav || activeNavigation == LocalCodeNav || activeNavigation == SqPackNav ||
                        activeNavigation == LocalModelsNav || activeNavigation == LocalImagesNav;
         DirectoryBar.Visibility = directoryCollapsed ? Visibility.Collapsed : Visibility.Visible;
         DirectoryModes.Visibility = !directoryCollapsed && hasModes ? Visibility.Visible : Visibility.Collapsed;

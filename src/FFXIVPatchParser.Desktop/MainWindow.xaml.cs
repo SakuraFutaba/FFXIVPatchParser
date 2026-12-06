@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         ready = true;
         activeNavigation = PatchNav;
         InitializeWorkspace();
+        SqPackView.GameFunctionsView.DirectoryOptionsChanged += UpdateFilterButton;
         SqPackView.NavigationStarting += RememberNavigation;
         SqPackView.GameDirectoryRequested += () => LocalGameFilesTab.IsChecked = true;
         PatchFunctions.OpenAddressRequested += async (path, address) =>
@@ -53,12 +54,18 @@ public partial class MainWindow : Window
                 SqPackPage.Maps => LocalMapsNav,
                 SqPackPage.Audio => LocalAudioNav,
                 SqPackPage.Files => LocalFilesNav,
+                SqPackPage.Code => LocalCodeNav,
                 _ => null
             };
             if (destination != null) destination.IsChecked = true;
             if (page == SqPackPage.Tables) NativeTablePageTab.IsChecked = true;
             if (page == SqPackPage.Images) TexturePageTab.IsChecked = true;
             if (page == SqPackPage.Models && CharacterPageTab.IsChecked == true) ResourceModelTab.IsChecked = true;
+        };
+        SqPackView.CodeModeRequested += mode =>
+        {
+            CodeTab(mode).IsChecked = true;
+            LocalCodeNav.IsChecked = true;
         };
         SqPackView.LocalModelsPanel.CatalogueModeChanged += mode =>
         {
@@ -134,6 +141,7 @@ public partial class MainWindow : Window
             _ when sender == PatchNav => (null, "Patch · 文件系统"),
             _ when sender == DiffNav => (null, "Patch · 表格"),
             _ when sender == LocalFilesNav => (SqPackPage.Files, "SqPack · 文件系统"),
+            _ when sender == LocalCodeNav => (SqPackPage.Code, "SqPack · 代码"),
             _ when sender == SqPackNav => (SqPackPage.Tables, "SqPack · 表格"),
             _ when sender == LocalImagesNav => (SqPackPage.Images, "SqPack · 图片"),
             _ when sender == LocalModelsNav => (SqPackPage.Models, "SqPack · 模型"),
@@ -148,9 +156,13 @@ public partial class MainWindow : Window
         {
             if (selected is not (SqPackPage.PatchImages or SqPackPage.PatchModels or SqPackPage.PatchAudio))
                 LocalNavigation.IsExpanded = true;
+            if (selected == SqPackPage.Files)
+                SqPackView.ShowFileSystemMode(LocalGameFilesTab.IsChecked == true ? LocalFileSystemMode.Game : LocalFileSystemMode.Assets);
+            if (selected == SqPackPage.Code) SqPackView.ShowCodeMode(SelectedCodeMode);
             SqPackView.ShowPage(selected);
+            if (selected == SqPackPage.Code) _ = SqPackView.ShowCodeAsync();
         }
-        else SqPackView.SuspendFilePreview();
+        else SqPackView.SuspendWorkspacePreview();
         SqPackView.Visibility = page != null ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = title;
         DiffTableHeader.Visibility = DiffView.Visibility;
@@ -159,6 +171,7 @@ public partial class MainWindow : Window
         ImagePageTabs.Visibility = page == SqPackPage.Images ? Visibility.Visible : Visibility.Collapsed;
         TablePageTabs.Visibility = page == SqPackPage.Tables ? Visibility.Visible : Visibility.Collapsed;
         SqPackFileSystemTabs.Visibility = page == SqPackPage.Files ? Visibility.Visible : Visibility.Collapsed;
+        CodePageTabs.Visibility = page == SqPackPage.Code ? Visibility.Visible : Visibility.Collapsed;
         SqPackView.SetTableTabHeader(LocalTableHeader, page == SqPackPage.Tables);
         UpdateMediaControls();
         UpdateMainStatusVisibility();
@@ -304,15 +317,33 @@ public partial class MainWindow : Window
         RefreshWorkspaceLayout();
     }
 
-    private async void LocalFileSystemTabChanged(object sender, RoutedEventArgs e)
+    private void LocalFileSystemTabChanged(object sender, RoutedEventArgs e)
     {
         if (!ready) return;
-        var mode = sender == LocalFunctionsTab ? LocalFileSystemMode.Functions :
-            sender == LocalGameFilesTab ? LocalFileSystemMode.Game : LocalFileSystemMode.Assets;
+        var mode = sender == LocalGameFilesTab ? LocalFileSystemMode.Game : LocalFileSystemMode.Assets;
         if (activeNavigation == LocalFilesNav && mode != SqPackView.FileSystemMode) RememberNavigation();
         SqPackView.ShowFileSystemMode(mode);
         RefreshWorkspaceLayout();
-        if (mode == LocalFileSystemMode.Functions) await SqPackView.ShowGameFunctionsAsync();
+    }
+
+    private LocalCodeMode SelectedCodeMode => LocalTypesTab.IsChecked == true ? LocalCodeMode.Types :
+        LocalSignaturesTab.IsChecked == true ? LocalCodeMode.Signatures : LocalCodeMode.Symbols;
+
+    private RadioButton CodeTab(LocalCodeMode mode) => mode switch
+    {
+        LocalCodeMode.Types => LocalTypesTab,
+        LocalCodeMode.Signatures => LocalSignaturesTab,
+        _ => LocalFunctionsTab
+    };
+
+    private async void LocalCodeTabChanged(object sender, RoutedEventArgs e)
+    {
+        if (!ready) return;
+        var mode = SelectedCodeMode;
+        if (activeNavigation == LocalCodeNav && mode != SqPackView.CodeMode) RememberNavigation();
+        SqPackView.ShowCodeMode(mode);
+        RefreshWorkspaceLayout();
+        if (activeNavigation == LocalCodeNav) await SqPackView.ShowCodeAsync();
     }
 
     private void UpdatePatchFileSystemTab()

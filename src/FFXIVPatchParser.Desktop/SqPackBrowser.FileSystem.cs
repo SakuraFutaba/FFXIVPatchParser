@@ -87,6 +87,12 @@ public partial class SqPackBrowser
         Visibility FileVisible(SqPackPage target) => files ? Visible(target) : Visibility.Collapsed;
     }
 
+    internal void SuspendWorkspacePreview()
+    {
+        SuspendPhysicalView();
+        SuspendFilePreview();
+    }
+
     internal void SuspendFilePreview()
     {
         if (currentPage != SqPackPage.Files) return;

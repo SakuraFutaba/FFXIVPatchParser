@@ -211,7 +211,7 @@
           <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <ComboBox x:Name="ActionDetailKind" Width="144" SelectedIndex="0" AutomationProperties.Name="详情类型"
                       SelectionChanged="ActionDetailKindChanged">
-              <ComboBoxItem Content="技能"/><ComboBoxItem Content="状态"/><ComboBoxItem Content="特性"/>
+              <ComboBoxItem Content="技能"/><ComboBoxItem Content="状态"/><ComboBoxItem Content="特性"/><ComboBoxItem Content="职业"/>
             </ComboBox>
             <TextBlock Text="数据行 ID" Margin="12,0,6,0" VerticalAlignment="Center"/>
             <Button x:Name="PreviousActionDetailId" Style="{StaticResource PreviousItemButton}" Click="StepActionDetailId"
@@ -225,7 +225,7 @@
           </WrapPanel>
           <ScrollViewer x:Name="ActionDetailScroll" VerticalScrollBarVisibility="Auto">
             <ContentControl x:Name="ActionDetailContent" MaxWidth="520" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
-                            Content="输入技能、状态或特性的 ID 查看详情。"/>
+                            Content="输入技能、状态、特性或职业的 ID 查看详情。"/>
           </ScrollViewer>
         </DockPanel>
       </TabItem>

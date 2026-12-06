@@ -22,6 +22,17 @@
 - 确认 EXD 字段的用途后，补充仓库内的 SaintCoinach 兼容定义并核对 EXH 列布局。字段用途尚未确认时保留原始类型和位置。
 - 知识库留在 `knowledge/`。`docs/` 和 `tests/` 仍用于本地资料，公开页面避免引用其中的文件。仓库文件不得包含本机用户名、私人绝对路径或游戏资源副本。
 
+## 项目技能
+
+用户反复强调的项目习惯，或已经验证且可复用的工作流，发现后主动更新对应技能。具体构建的观察留在知识库，技能记录可复用的步骤、证据要求和验收方式。
+
+| 任务 | 技能 |
+| --- | --- |
+| 离线反编译、跨构建定位和复核符号、开始研究 Benchmark EXE | [ffxiv-client-symbols](.agents/skills/ffxiv-client-symbols/SKILL.md) |
+| 技能复唱、充能和层数、消耗、职业量谱和技能替换 | [ffxiv-action-research](.agents/skills/ffxiv-action-research/SKILL.md) |
+| 国服补丁目录、全量 CDN 文件、历史 EXE 与差分取样 | [ffxiv-patch-research](.agents/skills/ffxiv-patch-research/SKILL.md) |
+| 桌面交互、代码预览、卡顿回归和本地发布 | [ffxiv-desktop-workflow](.agents/skills/ffxiv-desktop-workflow/SKILL.md) |
+
 ## 界面交互
 
 - 同类控件沿用共用样式。目录树与上方搜索栏、右侧预览与上方工具栏的间距统一为 4 DIP。修改布局时一起核对 Patch 与 SqPack 的对应页面，并检查空白、选中和切换标签时的显示。

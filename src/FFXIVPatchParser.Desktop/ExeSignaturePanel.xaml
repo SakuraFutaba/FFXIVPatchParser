@@ -4,7 +4,7 @@
   <Grid x:Name="SignatureLayout">
     <Grid x:Name="SignatureDirectory">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <DockPanel Margin="4,4,4,4" LastChildFill="True">
+      <DockPanel x:Name="SignatureFilters" Visibility="Collapsed" LastChildFill="True">
         <ComboBox x:Name="CategoryFilter" DockPanel.Dock="Right" DisplayMemberPath="Label" Width="99" Margin="4,0,0,0"
                   AutomationProperties.Name="签名结果类型" SelectionChanged="CategoryChanged"/>
         <TextBox x:Name="SignatureFilter" Style="{StaticResource SearchTextBox}" Tag="筛选签名…"

@@ -201,8 +201,9 @@ public partial class SqPackBrowser
 
     private void ApplyVisibleRelations(TablePage page, RelatedSheetPage view, TableRow[] rows)
     {
-        var columnsChanged = !page.Columns.SequenceEqual(view.Data.Columns);
-        tablePage = page with { Columns = view.Data.Columns };
+        var updated = page with { Columns = view.Data.Columns };
+        tablePage = updated;
+        var templatesChanged = false;
         var byRow = view.Cells.ToLookup(pair => pair.Key.Row);
         foreach (var row in rows)
         {
@@ -212,14 +213,29 @@ public partial class SqPackBrowser
             {
                 details ??= new TableRelatedCell?[values.Length];
                 var cell = details[key.Column] = new(relation);
-                if (cell.IsLink) columnsChanged |= page.LinkColumns.Add(key.Column);
-                if (relation.IconPath != null) columnsChanged |= page.IconColumns.Add(key.Column);
-                if (cell.PreviewIconPath != null) columnsChanged |= page.PreviewColumns.Add(key.Column);
+                if (cell.IsLink) templatesChanged |= page.LinkColumns.Add(key.Column);
+                if (relation.IconPath != null) templatesChanged |= page.IconColumns.Add(key.Column);
+                if (cell.PreviewIconPath != null) templatesChanged |= page.PreviewColumns.Add(key.Column);
             }
             row.SetPresentation(values, details, true);
         }
-        if (columnsChanged) RefreshRelationColumns();
-        else QueueTableIconPreviews();
+        if (templatesChanged || updated.Columns.Count != page.Columns.Count ||
+            Enumerable.Range(0, page.Columns.Count).Any(i => IconOnlyColumn(page, i) != IconOnlyColumn(updated, i)))
+        {
+            RefreshRelationColumns();
+            return;
+        }
+        if (!page.Columns.SequenceEqual(updated.Columns))
+        {
+            var restoreWidths = TableColumnSizing.Capture(TableGrid, preserveScroll: false);
+            for (var i = 0; i < updated.Columns.Count; i++)
+                if (page.Columns[i] != updated.Columns[i])
+                    TableGrid.Columns[i + 1].Header = CreateTableHeader(i, updated.Columns[i].Name,
+                        TableColumnDetail(updated.Columns[i], page.Raw.Columns[i]));
+            ApplyTableColumnSizing(updated);
+            restoreWidths();
+        }
+        QueueTableIconPreviews();
     }
 
     private void RefreshRelationColumns()

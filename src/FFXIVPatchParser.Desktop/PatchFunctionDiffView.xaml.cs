@@ -271,7 +271,7 @@ public partial class PatchFunctionDiffView : UserControl
             if (selectedPair is { } pair && FunctionList.Items.Contains(pair))
             {
                 FunctionList.SelectedItem = pair;
-                if (FunctionList.IsVisible) FunctionList.ScrollIntoView(pair);
+                DirectoryScroll.Reveal(FunctionList, pair);
             }
         }
         finally { replacingPairs = false; }
@@ -282,7 +282,7 @@ public partial class PatchFunctionDiffView : UserControl
     {
         if (!FunctionList.Items.Contains(pair)) SearchBox.Clear();
         FunctionList.SelectedItem = pair;
-        FunctionList.ScrollIntoView(pair);
+        DirectoryScroll.Reveal(FunctionList, pair);
     }
 
     internal IEnumerable<ClientFunctionPair> Pairs => pairs;

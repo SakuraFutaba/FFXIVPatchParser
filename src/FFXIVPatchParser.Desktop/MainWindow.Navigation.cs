@@ -27,12 +27,14 @@ public partial class MainWindow
 
     private sealed record NavigationLocation(RadioButton Page, string? Table = null, RowKey? Row = null,
         int Column = -1, string? ImagePath = null, bool NewSide = false, ImagePage ImageMode = ImagePage.Textures,
-        bool ResearchTables = false, LocalFileSystemMode FileSystemMode = LocalFileSystemMode.Assets);
+        bool ResearchTables = false, LocalFileSystemMode FileSystemMode = LocalFileSystemMode.Assets,
+        LocalCodeMode CodeMode = LocalCodeMode.Symbols);
 
     private NavigationLocation CaptureNavigation()
     {
         var page = activeNavigation ?? PatchNav;
         if (page == LocalFilesNav) return new(page, FileSystemMode: SqPackView.FileSystemMode);
+        if (page == LocalCodeNav) return new(page, CodeMode: SqPackView.CodeMode);
         if (page == SqPackNav)
         {
             if (SqPackView.IsResearchTableMode) return new(page, ResearchTables: true);
@@ -130,10 +132,13 @@ public partial class MainWindow
                 var tab = destination.FileSystemMode switch
                 {
                     LocalFileSystemMode.Game => LocalGameFilesTab,
-                    LocalFileSystemMode.Functions => LocalFunctionsTab,
                     _ => LocalAssetFilesTab
                 };
                 tab.IsChecked = true;
+            }
+            else if (destination.Page == LocalCodeNav)
+            {
+                CodeTab(destination.CodeMode).IsChecked = true;
             }
             else if (destination.Page == DiffNav)
             {

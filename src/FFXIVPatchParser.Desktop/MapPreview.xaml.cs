@@ -199,7 +199,7 @@ public partial class MapPreview : UserControl
             {
                 var selected = rows.FirstOrDefault(map => CameraMapKey(map) == CameraMapKey(selectedMap));
                 MapList.SelectedItem = selected;
-                if (selected != null && MapList.IsVisible) MapList.ScrollIntoView(selected);
+                if (selected != null) DirectoryScroll.Reveal(MapList, selected);
             }
         }
         finally { updatingList = false; }

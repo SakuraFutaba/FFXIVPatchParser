@@ -169,7 +169,7 @@ public partial class UldBrowser : UserControl
     {
         UldDirectoryList.SelectedItem = UldDirectoryList.Items.OfType<string>().FirstOrDefault(item =>
             item.Equals(path, StringComparison.OrdinalIgnoreCase));
-        if (UldDirectoryList.SelectedItem is { } item) UldDirectoryList.ScrollIntoView(item);
+        if (UldDirectoryList.SelectedItem is { } item) DirectoryScroll.Reveal(UldDirectoryList, item);
     }
 
     private async void SelectUldDirectory(object sender, SelectionChangedEventArgs e)

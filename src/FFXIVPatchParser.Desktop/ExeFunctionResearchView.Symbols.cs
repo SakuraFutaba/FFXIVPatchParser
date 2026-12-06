@@ -46,17 +46,19 @@ public partial class ExeFunctionResearchView
 
     private bool TryCppSymbol(string name, out uint rva)
     {
-        if (localAddresses.TryGetValue(name, out rva) || originalCppNames.TryGetValue(name, out rva) ||
-            generatedCppNames.TryGetValue(name, out rva)) return true;
+        if (localAddresses.TryGetValue(name, out rva) || generatedCppNames.TryGetValue(name, out rva) ||
+            originalCppNames.TryGetValue(name, out rva)) return true;
 
         rva = 0;
         if (index is not { } current) return false;
         int underscore = name.IndexOf('_');
-        if (underscore < 0 ||
-            !ulong.TryParse(name.AsSpan(underscore + 1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value))
-            return false;
+        if (underscore < 0) return false;
         string prefix = name[..underscore];
-        if (prefix is "FUN" or "DAT" or "LAB" or "PTR" or "UNK" or "EXT")
+        // Ghidra 的标签可以包含原名，例如 s_SolBahamutSize_14211c3f8 或 PTR_DAT_142xxxxxx。
+        int valueStart = (prefix is "PTR" or "DAT" or "s" ? name.LastIndexOf('_') : underscore) + 1;
+        if (!ulong.TryParse(name.AsSpan(valueStart), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value))
+            return false;
+        if (prefix is "FUN" or "DAT" or "LAB" or "PTR" or "UNK" or "EXT" or "s")
         {
             if (value < current.ImageBase || value - current.ImageBase > uint.MaxValue) return false;
             value -= current.ImageBase;
@@ -67,9 +69,12 @@ public partial class ExeFunctionResearchView
         return true;
     }
 
+    private bool TryCppSymbol(CodeToken token, out uint rva) =>
+        TryCppSymbol(token.Name, out rva) || TryCppSymbol(token.Leaf, out rva) || TryCppSymbol(token.Leaf.TrimStart('_'), out rva);
+
     private string[] CppDisplayLines(IReadOnlyList<ClientDecompiledLine> lines, bool generated)
     {
-        if (index is not { } current || !generated && localNames.Count == 0)
+        if (index is not { } current)
             return lines.Select(line => line.Text).ToArray();
         if (generated)
         {
@@ -77,14 +82,14 @@ public partial class ExeFunctionResearchView
             ambiguousCppNames.Clear();
         }
         var locals = generated ? analysis?.Entry.CppLocalNames : null;
-        string original = string.Join('\n', lines.Select(line => line.Text));
+        string original = string.Join('\n', lines.Select(line => generated ? line.AddressText ?? line.Text : line.Text));
         return CppSymbols.Replace(original, match =>
         {
             var name = match.Groups["name"];
             uint address;
             if (name.Success)
             {
-                if (!TryCppSymbol(name.Value, out address))
+                if (!TryCppSymbol(name.Value, out address) && (!generated || !TryCppSymbol(name.Value.TrimStart('_'), out address)))
                     return locals?.GetValueOrDefault(name.Value) ?? match.Value;
             }
             else if (generated && match.Groups["literal"] is { Success: true } literal &&
@@ -95,25 +100,32 @@ public partial class ExeFunctionResearchView
             }
             else return match.Value;
 
+            if (current.FindStringLiteral(address) is { } literalValue) return literalValue;
             if (LocalSymbolName(address) is { } alias) return alias;
             if (!generated) return match.Value;
-            var verified = locals?.GetValueOrDefault(match.Value) ?? current.FindVerifiedSymbolName(address);
-            if (verified == null || !VerifiedCppName.IsMatch(verified)) return match.Value;
-            string[] pieces = verified.Split(['.', ':'], StringSplitOptions.RemoveEmptyEntries);
-            string leaf = pieces[^1];
-            if (!ambiguousCppNames.Contains(leaf) &&
-                !generatedCppNames.TryAdd(leaf, address) && generatedCppNames[leaf] != address)
-            {
-                generatedCppNames.Remove(leaf);
-                ambiguousCppNames.Add(leaf);
-            }
-            return string.Join("::", pieces.TakeLast(2));
+            var displayName = locals?.GetValueOrDefault(match.Value) ?? current.FindVerifiedSymbolName(address);
+            if (displayName == null || !VerifiedCppName.IsMatch(displayName)) return match.Value;
+            string[] pieces = displayName.Split(['.', ':'], StringSplitOptions.RemoveEmptyEntries);
+            string shown = string.Join("::", pieces.TakeLast(2));
+            RememberSymbol(shown, address);
+            if (shown != pieces[^1]) RememberSymbol(pieces[^1], address);
+            return shown;
         }).Split('\n');
+
+        void RememberSymbol(string name, uint address)
+        {
+            if (!ambiguousCppNames.Contains(name) && !generatedCppNames.TryAdd(name, address) && generatedCppNames[name] != address)
+            {
+                generatedCppNames.Remove(name);
+                ambiguousCppNames.Add(name);
+            }
+        }
     }
 
     private uint? AddressForCodeOperation(CppCodeEditor? editor = null, bool useDirectory = false, bool rename = false)
     {
-        if (useDirectory) return (FunctionList.SelectedItem as FunctionChoice)?.Rva ?? analysis?.Entry.Rva;
+        if (useDirectory) return FunctionList.SelectedItem is FunctionChoice choice
+            ? choice.NeedsReview ? null : choice.Rva : analysis?.Entry.Rva;
         if (editor != null)
         {
             var document = cppDocument;
@@ -139,6 +151,8 @@ public partial class ExeFunctionResearchView
         var documentLine = editor.Document.GetLineByNumber(line + 1);
         string text = editor.Document.GetText(documentLine);
         int column = editor.CaretOffset - documentLine.Offset;
+        if ((TokenAt(line, column, text) ?? TokenAt(line, column - 1, text)) is { } token && TryCppSymbol(token, out uint target))
+            return target;
         foreach (Match match in CppSymbols.Matches(text))
         {
             var name = match.Groups["name"];
@@ -209,7 +223,7 @@ public partial class ExeFunctionResearchView
     private uint? FindCppCallTarget(CodeToken token, CppDocument document)
     {
         if (index is not { } current) return null;
-        if (TryCppSymbol(token.Leaf, out uint symbol) && current.IsExecutableRva(symbol)) return symbol;
+        if (TryCppSymbol(token, out uint symbol) && current.IsExecutableRva(symbol)) return symbol;
         foreach (uint anchor in document.Lines[token.Line].Rvas)
             if (InstructionAt(anchor) is { Flow: "Call" or "UnconditionalBranch", TargetRva: { } target } && current.IsExecutableRva(target) &&
                 (MatchesName(current.FindVerifiedSymbolName(target)) || current.FindSymbolNames(target).Any(MatchesName)))
@@ -258,6 +272,7 @@ public partial class ExeFunctionResearchView
             (index.FindFunction(rva) is { } entry && entry.Rva == rva ? entry.Name : Hex(rva));
         if (!EditFunctionComment(FunctionCommentAnchor.Symbol(rva), $"RVA {Hex(rva)} · {priorName}", rename: true, defaultText: priorName)) return;
         LoadLocalSymbolNames();
+        UpdateAuxiliarySymbolNames(rva);
         var known = FindDirectoryEntry(rva);
         if (known != null && known.Rva == rva)
         {
@@ -277,6 +292,7 @@ public partial class ExeFunctionResearchView
         if (AssemblyRows.ItemsSource is AssemblyRow[] rows)
             foreach (var row in rows) row.RefreshSymbols();
         else imageRows?.RefreshSymbols();
+        QueueImageHeaderUpdate();
         if (analysis is not { } active) return;
         RefreshCppSymbols(CppEditor, cppDocument);
         if (currentPage == "calls") PopulateCallRows(active);

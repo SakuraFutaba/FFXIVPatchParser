@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Specialized;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,7 +11,13 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private readonly record struct ImageLocation(uint? Rva, long? Offset = null);
+    private enum ImageAlignment { KeepVisible, UpperViewport, Header }
+
+    private readonly record struct ImageLocation(uint? Rva, long? Offset = null)
+    {
+        public bool? SectionHeader { get; init; }
+        public ImageAlignment Alignment { get; init; }
+    }
     private ClientFunctionIndex.ImageListing? imageListing;
     private ImageRows? imageRows;
     private string? executablePath;
@@ -27,11 +34,16 @@ public partial class ExeFunctionResearchView
     internal event Action<uint?, long?>? ImageDocumentRequested;
     internal event Action<uint, string>? CompareDocumentRequested;
     internal FrameworkElement ImageActions => ExeActions;
+    internal bool TryOpenCppFind() => CppEditor.TryOpenDocumentFind();
 
-    private sealed class ImageRows(int count, Func<int, AssemblyRow> create) : IList
+    private sealed class ImageRows(
+        int sourceCount, IReadOnlyDictionary<int, ClientImageFoldRegion> collapsed,
+        Func<ImageRows, int, AssemblyRow> create) : IList, INotifyCollectionChanged
     {
+        private ImageRowProjection projection = new(sourceCount, collapsed.Values);
         private readonly AssemblyRow?[] window = new AssemblyRow?[512];
-        public int Count { get; } = count;
+        public event NotifyCollectionChangedEventHandler? CollectionChanged;
+        public int Count => projection.Count;
         public bool IsReadOnly => true;
         public bool IsFixedSize => true;
         public bool IsSynchronized => false;
@@ -41,12 +53,27 @@ public partial class ExeFunctionResearchView
         {
             ArgumentOutOfRangeException.ThrowIfNegative(row);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Count);
-            int slot = row % window.Length;
-            if (window[slot] is not { } value || value.ImageIndex != row) window[slot] = value = create(row);
+            int original = SourceIndexAt(row);
+            int slot = original % window.Length;
+            if (window[slot] is not { } value || value.SourceImageIndex != original)
+                window[slot] = value = create(this, original);
             return value;
         }
 
-        public int IndexOf(object? value) => value is AssemblyRow { ImageOwner: { } owner, ImageIndex: var row } && owner == this ? row : -1;
+        public bool IsCollapsed(int sourceRow) => collapsed.ContainsKey(sourceRow);
+
+        public void RefreshFolds()
+        {
+            projection = new(sourceCount, collapsed.Values);
+            foreach (var row in window)
+                if (row is { IsFunctionDeclaration: true } or { IsSectionDeclaration: true }) row.RefreshImageFoldState();
+            CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Reset));
+        }
+
+        public int SourceIndexAt(int visibleRow) => projection.SourceIndexAt(visibleRow);
+        public int VisibleIndexOf(int sourceRow) => projection.VisibleIndexOf(sourceRow);
+        public int VisibleAnchorOf(int sourceRow) => projection.VisibleAnchorOf(sourceRow);
+        public int IndexOf(object? value) => value is AssemblyRow row && row.ImageOwner == this ? VisibleIndexOf(row.SourceImageIndex) : -1;
         public void RefreshSymbols()
         {
             foreach (var row in window)
@@ -66,21 +93,28 @@ public partial class ExeFunctionResearchView
     private void BindImage(ClientFunctionIndex current, ClientFunctionIndex.ImageListing listing)
     {
         imageListing = listing;
-        imageRows = new ImageRows(listing.Count, rowIndex =>
+        RefreshCppReferenceLink();
+        if (!imageFoldStates.TryGetValue(current.Sha256, out var collapsed))
+            imageFoldStates.Add(current.Sha256, collapsed = []);
+        collapsedImageRegions = collapsed;
+        ResetImageBranches();
+        EndAssemblyDrag();
+        ClearAssemblyTextSelection();
+        imageRows = new ImageRows(listing.Count, collapsed, (rows, originalIndex) =>
         {
-            var row = listing[rowIndex];
+            var row = listing[originalIndex];
             var instruction = row.Instruction ?? new ClientFunctionInstruction(row.Rva ?? 0, row.FileOffset ?? -1, row.Bytes,
                 row.Text, "Data", null, null);
             return new AssemblyRow(instruction, current, LocalSymbolName)
             {
-                ImageOwner = imageRows, ImageIndex = rowIndex, ImageRow = row,
+                ImageOwner = rows, SourceImageIndex = originalIndex, ImageRow = row,
                 Comment = row.Instruction != null ? GetAssemblyComment(instruction.Rva) : GetImageDataComment(row),
                 NumberRadices = row.Instruction != null ? assemblyRadices.GetValueOrDefault(instruction.Rva) : null
             };
         });
         AssemblyRows.ItemsSource = imageRows;
-        ResetImageBranches();
         AssemblyBranches.SetImageSource(ReadImageBranches);
+        QueueImageHeaderUpdate();
         ShowPage();
     }
 
@@ -97,7 +131,7 @@ public partial class ExeFunctionResearchView
     {
         if (currentPage == "cpp" && ImageDocumentRequested != null)
             ImageDocumentRequested(location.Rva, location.Offset);
-        else OpenImageLocation(location, remember);
+        else OpenImageLocation(location with { Alignment = ImageAlignment.UpperViewport }, remember);
     }
 
     internal void FocusExecutableListing()
@@ -113,6 +147,9 @@ public partial class ExeFunctionResearchView
     {
         var address = SelectedImageLocation();
         bool selected = AssemblyRows.SelectedIndex >= 0;
+        string? hash = index?.Sha256;
+        int? top = imageRows is { Count: > 0 } source ? source.SourceIndexAt(Math.Clamp(imageTopRow, 0, source.Count - 1)) : null;
+        double horizontal = ImageScroller()?.HorizontalOffset ?? 0;
         var back = imageBack.Reverse().ToArray();
         var forward = imageForward.Reverse().ToArray();
         return () =>
@@ -123,6 +160,11 @@ public partial class ExeFunctionResearchView
             foreach (var value in back) imageBack.Push(value);
             foreach (var value in forward) imageForward.Push(value);
             OpenImageLocation(location, remember: false, select: selected);
+            if (top is int sourceTop && index?.Sha256 == hash && imageRows is { } rows && ImageScroller() is { } scroll)
+            {
+                scroll.ScrollToVerticalOffset(rows.VisibleAnchorOf(sourceTop));
+                scroll.ScrollToHorizontalOffset(horizontal);
+            }
         };
     }
 
@@ -155,14 +197,21 @@ public partial class ExeFunctionResearchView
             EnsureIndex();
             return;
         }
-        int position = location.Rva is uint rva ? imageListing.FindRva(rva) : imageListing.FindFileOffset(location.Offset!.Value);
-        if (position < 0)
+        int sourceRow = location.Rva is uint rva ? imageListing.FindRva(rva) : imageListing.FindFileOffset(location.Offset!.Value);
+        if (sourceRow < 0)
         {
             MainWindow.Notify(this, "地址超出当前 EXE 的映像或文件范围。");
             return;
         }
-        var row = imageRows.RowAt(position);
-        if (remember && SelectedImageLocation() is { } previous && previous != RowLocation(row))
+        var previousLocation = remember ? SelectedImageLocation() : null;
+        if (location.SectionHeader is bool sectionHeader)
+        {
+            var region = sectionHeader ? imageListing.FindSectionRegion(sourceRow) : imageListing.FindFunctionRegion(sourceRow);
+            if (region is { } declaration && declaration.Rva == location.Rva) sourceRow = declaration.HeaderRow;
+        }
+        var row = RevealImageRow(sourceRow);
+        if (selectedAuxiliarySymbol?.NeedsReview == true) selectedAuxiliarySymbol = null;
+        if (previousLocation is { } previous && previous != RowLocation(row))
         {
             imageBack.Push(previous);
             imageForward.Clear();
@@ -173,11 +222,15 @@ public partial class ExeFunctionResearchView
         try
         {
             AssemblyRows.SelectedItem = select ? row : null;
-            ScrollAssemblyRowIntoView(row);
+            ScrollAssemblyRowIntoView(row, location.Alignment);
         }
         finally { changingImageLocation = false; }
+        var previousSymbol = FunctionList.SelectedItem;
         UpdateImageFunction(row, analyze: true);
+        if (select && FunctionList.SelectedItem is { } symbol && !Equals(symbol, previousSymbol))
+            DirectoryScroll.Reveal(FunctionList, symbol);
         UpdateImageActions();
+        QueueImageHeaderUpdate();
     }
 
     private ImageLocation? SelectedImageLocation()
@@ -185,20 +238,33 @@ public partial class ExeFunctionResearchView
         if (imageRows is not { Count: > 0 } rows) return null;
         var row = AssemblyRows.SelectedItem as AssemblyRow ?? rows.RowAt(Math.Clamp(imageTopRow, 0, rows.Count - 1));
         if (row.ImageRow?.IsRichColumnHeader == true) row = rows.RowAt(row.ImageIndex - 1);
-        if (row.ImageRow?.FunctionDeclaration != null) row = rows.RowAt(row.ImageIndex + 1);
         return RowLocation(row);
     }
 
-    private static ImageLocation RowLocation(AssemblyRow row) => new(row.ImageRow?.Rva, row.ImageRow?.FileOffset);
+    private static ImageLocation RowLocation(AssemblyRow row) => row.ImageRow switch
+    {
+        { FunctionDeclaration: { } function } => new(function.Rva) { SectionHeader = false },
+        { SectionDeclaration: uint rva } => new(rva) { SectionHeader = true },
+        _ => new(row.ImageRow?.Rva, row.ImageRow?.FileOffset)
+    };
 
     private static uint? AssemblyCodeAddress(AssemblyRow? row) => row is { IsInstruction: true } ? row.Instruction.Rva :
         row?.ImageRow?.FunctionDeclaration?.Rva;
 
-    private void ScrollAssemblyRowIntoView(AssemblyRow row)
+    private ScrollViewer? ImageScroller() => AssemblyRows.Template?.FindName("DG_ScrollViewer", AssemblyRows) as ScrollViewer;
+
+    private void ScrollAssemblyRowIntoView(AssemblyRow row, ImageAlignment alignment = ImageAlignment.KeepVisible)
     {
-        if (row.ImageIndex > 0 && row.IsInstruction && imageRows is { } rows &&
-            rows.RowAt(row.ImageIndex - 1) is { ImageRow.FunctionDeclaration: { } entry } declaration && entry.Rva == row.Instruction.Rva)
-            AssemblyRows.ScrollIntoView(declaration);
+        int visibleRow = row.ImageIndex;
+        if (visibleRow >= 0 && alignment != ImageAlignment.KeepVisible && ImageScroller() is { ViewportHeight: > 0 } scroll)
+        {
+            double contextRows = alignment == ImageAlignment.Header ? (row.IsFunctionDeclaration ? 1 : 0) :
+                Math.Clamp(Math.Floor(scroll.ViewportHeight / 5), 2, 8);
+            scroll.ScrollToVerticalOffset(Math.Max(0, visibleRow - contextRows));
+            return;
+        }
+        if (visibleRow > 0 && imageRows is { } rows)
+            AssemblyRows.ScrollIntoView(rows.RowAt(Math.Max(0, visibleRow - 2)));
         AssemblyRows.ScrollIntoView(row);
     }
 
@@ -206,6 +272,7 @@ public partial class ExeFunctionResearchView
     {
         if (imageRows == null || e.VerticalChange == 0) return;
         imageTopRow = Math.Clamp((int)e.VerticalOffset, 0, imageRows.Count - 1);
+        QueueImageHeaderUpdate();
         if (AssemblyRows.SelectedItem == null) QueueImageSelectionUpdate();
     }
 
@@ -226,12 +293,19 @@ public partial class ExeFunctionResearchView
         uint? address = AssemblyCodeAddress(row);
         var choice = address is { } rva ? FindDirectoryEntry(rva) : null;
         if (changingImageLocation || currentPage != "assembly") return;
+        if (selectedAuxiliarySymbol is { NeedsReview: false } selected &&
+            (row?.ImageRow?.Rva ?? address) != selected.Rva)
+            selectedAuxiliarySymbol = null;
         if (choice == null)
         {
             selection = null;
-            changingList = true;
-            try { FunctionList.SelectedIndex = -1; }
-            finally { changingList = false; }
+            if (selectedAuxiliarySymbol != null) SyncDirectorySelection();
+            else
+            {
+                changingList = true;
+                try { FunctionList.SelectedIndex = -1; }
+                finally { changingList = false; }
+            }
             if (analysis != null || analysisRequest != null) ClearFunction();
         }
         else if (analyze && (analysis?.Entry.Rva != choice.Rva && (!ReferenceEquals(selection, choice) || analysisRequest == null)))
@@ -250,14 +324,14 @@ public partial class ExeFunctionResearchView
     {
         if (!from.TryPop(out var location)) return;
         if (SelectedImageLocation() is { } previous) to.Push(previous);
-        OpenImageLocation(location, remember: false);
+        OpenImageLocation(location with { Alignment = ImageAlignment.UpperViewport }, remember: false);
     }
 
     private void UpdateImageActions()
     {
         ImageBackButton.IsEnabled = imageBack.Count > 0;
         ImageForwardButton.IsEnabled = imageForward.Count > 0;
-        ImageSearchButton.Visibility = ImageBackButton.Visibility = ImageForwardButton.Visibility = currentPage == "cpp"
+        ImageResetWidthsButton.Visibility = ImageSearchButton.Visibility = ImageBackButton.Visibility = ImageForwardButton.Visibility = currentPage == "cpp"
             ? Visibility.Collapsed : Visibility.Visible;
         ImageEvidenceButton.IsEnabled = index != null;
         ImageFlowButton.IsEnabled = ImageCompareButton.IsEnabled = analysis != null;
@@ -373,7 +447,15 @@ public partial class ExeFunctionResearchView
     private void OpenImageEvidence(object sender, RoutedEventArgs e)
     {
         if (index is not { } current || sender is not UIElement anchor) return;
-        var details = new TextBox { Text = analysis != null ? EvidencePage.Text : $"构建 {current.Build}\nSHA-256 {current.Sha256}\n映像基址 {Hex(current.ImageBase)}",
+        string text = analysis != null ? EvidencePage.Text : $"构建 {current.Build}\nSHA-256 {current.Sha256}\n映像基址 {Hex(current.ImageBase)}";
+        if (AssemblyRows.SelectedItem is AssemblyRow { ImageRow.VirtualTable: { } table })
+            text += $"\n{table.Name}\n{DescribeVirtualTableExtent(table)}";
+        if (SelectedImageLocation()?.Rva is uint rva && current.FindSymbolLocation(rva) != null && rva != analysis?.Entry.Rva)
+        {
+            string evidence = BuildSignatureEvidence(current, rva);
+            if (evidence.Length > 0) text += $"\nRVA {Hex(rva)}\n\n{evidence}";
+        }
+        var details = new TextBox { Text = text,
             IsReadOnly = true, Width = 480, MaxHeight = 440, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         ShowImageDetails(anchor, details);
     }

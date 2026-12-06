@@ -40,6 +40,8 @@ flowchart LR
 | 模型怎样选择着色器，树叶和贴花的透明信息存在哪里？ | [Shader 资源、模型材质与预览](shaders.md) |
 | smsm-ff14 能帮助离线调用游戏 shader、还原光照和材质吗？ | [smsm-ff14 源码评估与验证计划](smsm-ff14.md) |
 | 怎样在国服 EXE 定位函数，核对 MapEffect、TMB、AVFX 或 ULD 的运行规则？ | [客户端执行逻辑与地址核对](client-runtime.md) |
+| 如何迁移国际服符号并在更新后重新定位？ | [客户端符号迁移与重定位](exe-symbols.md) |
+| C++、汇编的颜色、选区、括号和缩进怎样与 VS Code 对齐？ | [代码编辑器的配色与高亮](code-editor-ui.md) |
 | 怎样重做一次验证，判断读到了正确的构建、行或资源？ | [复现实验与验证](verification.md) |
 
 ## 几个可直接用上的发现

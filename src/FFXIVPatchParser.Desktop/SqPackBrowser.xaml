@@ -368,6 +368,18 @@
         <TextBlock x:Name="GameFilterMessage" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center"
                    TextWrapping="Wrap" Margin="8" Foreground="{DynamicResource Muted}" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
       </Grid>
+      <Grid x:Name="ClientTypeDirectory" Visibility="Collapsed">
+        <ListBox x:Name="ClientTypeList" Style="{StaticResource WorkspaceDirectoryList}"
+                 AutomationProperties.Name="FFCS 类型" VirtualizingPanel.VirtualizationMode="Recycling"
+                 SelectionChanged="ClientTypeSelected" PreviewMouseLeftButtonDown="ClientTypeListMouseDown" PreviewKeyDown="ClientTypeListKeyDown">
+          <ListBox.ItemTemplate><DataTemplate>
+            <TextBlock Text="{Binding Name}" ToolTip="{Binding QualifiedName}" TextTrimming="CharacterEllipsis"/>
+          </DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <TextBox x:Name="ClientTypeSearch" Visibility="Collapsed" TextChanged="ClientTypeFilterChanged"/>
+      </Grid>
+      <ContentControl x:Name="GameSignaturesDirectoryHost" Visibility="Collapsed"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
       <ContentControl x:Name="GameFunctionsDirectoryHost" Visibility="Collapsed"
                       HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
       <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整游戏目录宽度"/>
@@ -392,6 +404,8 @@
                      Text="{Binding Text, ElementName=GameFilePath}"/>
           <local:TexturePreview x:Name="GameImagePreview" Visibility="Collapsed"/>
           <local:ExeFunctionResearchView x:Name="GameFunctionsView" Visibility="Collapsed"/>
+          <local:CppCodeEditor x:Name="ClientTypeEditor" Visibility="Collapsed" Padding="0" AutomationProperties.Name="FFCS 类型定义"
+                               PreviewMouseLeftButtonDown="TypeEditorMouseDown" PreviewKeyDown="TypeEditorKeyDown"/>
           <local:PatchFunctionDiffView x:Name="LocalExecutableDiff" Visibility="Collapsed"/>
           <Border x:Name="GameConfigurationPanel" Style="{StaticResource RoundedPreviewFrame}" Visibility="Collapsed"
                   ToolTip="{Binding Text, ElementName=GameFileStatus}">

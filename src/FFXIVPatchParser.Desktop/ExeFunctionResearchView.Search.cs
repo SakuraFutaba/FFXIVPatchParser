@@ -47,12 +47,12 @@ public partial class ExeFunctionResearchView
         };
         field.SetResourceReference(StyleProperty, "SearchTextBox");
         System.Windows.Automation.AutomationProperties.SetName(field, title);
-        var find = SearchButton("查找");
-        var previous = SearchButton("↑");
+        var find = kind == ExeSearchKind.Text ? SearchIconButton("查找", "CodeSearchIconSearch") : SearchButton("查找");
+        var previous = kind == ExeSearchKind.Text ? SearchIconButton("上一项", "CodeSearchIconArrowUp") : SearchButton("↑");
         previous.ToolTip = "上一项";
         System.Windows.Automation.AutomationProperties.SetName(previous, "上一项");
         previous.IsEnabled = false;
-        var next = SearchButton("↓");
+        var next = kind == ExeSearchKind.Text ? SearchIconButton("下一项", "CodeSearchIconArrowDown") : SearchButton("↓");
         next.ToolTip = "下一项";
         System.Windows.Automation.AutomationProperties.SetName(next, "下一项");
         next.IsEnabled = false;
@@ -66,8 +66,8 @@ public partial class ExeFunctionResearchView
         scope.SetResourceReference(StyleProperty, "PreviewToolbarComboBox");
         var direction = new ComboBox { ItemsSource = new[] { "全部位置", "当前位置向下", "当前位置向上" }, SelectedIndex = 0, MinWidth = 124 };
         direction.SetResourceReference(StyleProperty, "PreviewToolbarComboBox");
-        var matchCase = SearchToggle("Aa", "区分大小写");
-        var regex = SearchToggle(".*", "使用正则表达式");
+        var matchCase = SearchToggle("FindMatchCaseGlyph", "区分大小写", field);
+        var regex = SearchToggle("FindRegexGlyph", "使用正则表达式", field);
         var extras = new CheckBox { Content = "包括地址和位移", VerticalAlignment = VerticalAlignment.Center };
         var toolbar = new DockPanel();
         DockPanel.SetDock(next, Dock.Right);
@@ -78,10 +78,13 @@ public partial class ExeFunctionResearchView
         toolbar.Children.Add(find);
         if (kind == ExeSearchKind.Text)
         {
-            DockPanel.SetDock(regex, Dock.Right);
-            DockPanel.SetDock(matchCase, Dock.Right);
-            toolbar.Children.Add(regex);
-            toolbar.Children.Add(matchCase);
+            var inputOptions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 2, 0)
+            };
+            inputOptions.Children.Add(matchCase);
+            inputOptions.Children.Add(regex);
+            App.SetSearchOptionsContent(field, inputOptions);
         }
         toolbar.Children.Add(field);
         var options = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
@@ -133,7 +136,7 @@ public partial class ExeFunctionResearchView
         cancel.Click += (_, _) => request?.Cancel();
         field.KeyDown += (_, args) =>
         {
-            if (args.Key != Key.Enter) return;
+            if (args.Key != Key.Enter || !field.IsKeyboardFocused) return;
             args.Handled = true;
             Start();
         };
@@ -252,10 +255,25 @@ public partial class ExeFunctionResearchView
         return button;
     }
 
-    private static ToggleButton SearchToggle(string title, string description)
+    private static Button SearchIconButton(string title, string iconKey)
     {
-        var button = new ToggleButton { Content = title, ToolTip = description, MinWidth = 30 };
+        var button = new Button { ToolTip = title, Margin = new Thickness(0, 0, 2, 0) };
+        button.SetResourceReference(StyleProperty, "CodeSearchIconButtonStyle");
+        button.SetResourceReference(ContentControl.ContentProperty, iconKey);
+        System.Windows.Automation.AutomationProperties.SetName(button, title);
+        return button;
+    }
+
+    private static ToggleButton SearchToggle(string iconKey, string description, TextBox input)
+    {
+        var button = new ToggleButton { ToolTip = description };
+        button.SetResourceReference(StyleProperty, "SearchInputOptionToggle");
+        button.SetResourceReference(ContentControl.ContentProperty, iconKey);
         System.Windows.Automation.AutomationProperties.SetName(button, description);
+        button.Click += (_, _) =>
+        {
+            if (InputManager.Current.MostRecentInputDevice is MouseDevice) input.Focus();
+        };
         return button;
     }
 }
