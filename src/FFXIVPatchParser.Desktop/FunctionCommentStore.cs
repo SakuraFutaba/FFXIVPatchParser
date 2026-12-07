@@ -10,6 +10,7 @@ internal readonly record struct FunctionCommentAnchor(string View, uint Rva, int
 {
     public static FunctionCommentAnchor Assembly(uint rva) => new("assembly", rva);
     public static FunctionCommentAnchor Symbol(uint rva) => new("symbol", rva);
+    public static FunctionCommentAnchor CppLocal(uint function, string name) => new("cppLocal", function, SourceHash: name);
 
     public static FunctionCommentAnchor Cpp(bool reviewed, uint function, int lineIndex, ClientDecompiledLine line)
     {
@@ -43,6 +44,22 @@ internal sealed class FunctionCommentStore
     }
 
     public string Sha256 { get; }
+
+    internal static FunctionCommentStore OpenDefault(string executableSha256) =>
+        new(Path.Combine(Workspace.Temp, "ui", "function-comments"), executableSha256);
+
+    internal bool Reload()
+    {
+        var latest = Read();
+        if (latest.Count == notes.Count && latest.All(note => notes.GetValueOrDefault(note.Key) == note.Value)) return false;
+        notes = latest;
+        return true;
+    }
+
+    internal Dictionary<string, string> GetCppLocalNames(uint function) => notes
+        .Where(note => note.Key.View == "cppLocal" && note.Key.Rva == function && note.Key.Line == 0 && note.Key.SourceHash != null)
+        .ToDictionary(note => note.Key.SourceHash!, note => note.Value, StringComparer.Ordinal);
+
     public string? Get(FunctionCommentAnchor anchor) => notes.GetValueOrDefault(anchor);
     public Dictionary<uint, string> GetSymbols() => notes.Where(note => note.Key.View == "symbol" && note.Key.Line == 0)
         .ToDictionary(note => note.Key.Rva, note => note.Value);
@@ -84,6 +101,9 @@ internal sealed class FunctionCommentStore
             if (value != null && anchor.View == "symbol" && notes.Any(note =>
                 note.Key.View == "symbol" && note.Key != anchor && note.Value == value))
                 throw new IOException("此名称已用于另一个地址。");
+            if (value != null && anchor.View == "cppLocal" && notes.Any(note =>
+                note.Key.View == "cppLocal" && note.Key.Rva == anchor.Rva && note.Key != anchor && note.Value == value))
+                throw new IOException("此名称已用于同一函数中的另一个变量。");
             var next = new Dictionary<FunctionCommentAnchor, string>(notes);
             if (value == null) next.Remove(anchor);
             else next[anchor] = value;

@@ -14,6 +14,15 @@ public sealed partial class LocalGameSource
     public string? ReadFunctionReferenceLabel(string kind, uint id)
     {
         if (kind == "AgentId") return FunctionAgentNames.Value.GetValueOrDefault(id);
+        if (kind == "ActionParam")
+        {
+            lock (gate)
+            {
+                if (ReadActionParam(id) is not { } row) return null;
+                return $"Value = {row.Value}\nValuePvP = {row.ValuePvP}" +
+                    (row.ValuePvP == short.MinValue ? $"（PvP 沿用 Value，取 {row.Value}）" : "（PvP 取此值）");
+            }
+        }
         var (sheet, signature, column) = kind switch
         {
             "LogMessage" => ("LogMessage", "8a9fe863", 5),

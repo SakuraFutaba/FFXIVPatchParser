@@ -10,7 +10,11 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class PatchFunctionDiffView
 {
-    private sealed record CppRevisionLine(string Text, uint? Address, ClientFunctionAnnotation[] References);
+    private sealed record CppRevisionLine(string Text, uint? Address, ClientFunctionAnnotation[] References,
+        ClientDecompiledLine Source, int SourceIndex)
+    {
+        internal string? DefaultComment { get; init; }
+    }
     private sealed record CppRevision(string Name, CppRevisionLine[] Lines, bool Reviewed, string? Status);
     private readonly record struct CppPaneRow(int Number, bool Changed, ClientCppDiff.Span[] Spans);
 
@@ -24,10 +28,12 @@ public partial class PatchFunctionDiffView
         afterPane = new(AfterCpp, before: false);
         overview = new(AfterCpp);
         OverviewHost.Child = overview;
-        ComparisonActionCards.Attach(BeforeCpp, () => comparisonSources?.CardGame, beforePane.ReferenceAt);
-        ComparisonActionCards.Attach(AfterCpp, () => comparisonSources?.CardGame, afterPane.ReferenceAt);
-        AttachAddressNavigation(BeforeCpp, beforePane, () => beforePath);
-        AttachAddressNavigation(AfterCpp, afterPane, () => afterPath);
+        ComparisonActionCards.Attach(BeforeCpp, () => ComparisonCardSources(true), beforePane.ReferenceAt);
+        ComparisonActionCards.Attach(AfterCpp, () => ComparisonCardSources(false), afterPane.ReferenceAt);
+        AttachCppActions(BeforeCpp, beforePane, true);
+        AttachCppActions(AfterCpp, afterPane, false);
+        AttachAddressNavigation(BeforeCpp, beforePane, true);
+        AttachAddressNavigation(AfterCpp, afterPane, false);
         ConnectScroll(BeforeCpp, AfterCpp);
         ConnectScroll(AfterCpp, BeforeCpp);
 
@@ -43,24 +49,48 @@ public partial class PatchFunctionDiffView
             }));
         }
 
-        void AttachAddressNavigation(CppCodeEditor editor, CppPane pane, Func<Input?> input)
+        void AttachAddressNavigation(CppCodeEditor editor, CppPane pane, bool before)
         {
             editor.PreviewMouseDoubleClick += (_, e) =>
             {
-                if (Keyboard.Modifiers != ModifierKeys.Control || input() is not { } side ||
+                if (Keyboard.Modifiers != ModifierKeys.Control ||
                     pane.AddressAt(editor.GetLineFromPoint(e.GetPosition(editor))) is not uint address) return;
-                OpenAddressRequested?.Invoke(side.Path, address);
+                OpenWorkspaceCode(before, address, PatchCodeAction.Assembly);
                 e.Handled = true;
             };
         }
     }
 
-    private async void ComparisonModeChanged(object sender, RoutedEventArgs e)
+    private (LocalGameSource? Baseline, LocalGameSource? Side) ComparisonCardSources(bool before) =>
+        (comparisonSources?.CardGame, before ? comparisonSources?.BeforeGame : comparisonSources?.AfterGame);
+
+    private async void ComparisonModeChanged(object sender, RoutedEventArgs e) => await SwitchCodeViewAsync();
+
+    private async Task SwitchCodeViewAsync(bool? before = null, uint? address = null)
     {
-        bool assembly = AssemblyMode.IsChecked == true;
+        var pair = SelectedDirectoryPair;
+        bool assembly = assemblyMode = !assemblyMode;
+        AssemblyMode.Content = assembly ? "C++" : "汇编";
+        AssemblyMode.ToolTip = assembly ? "切换到 C++ 对照" : "切换到汇编对照";
         CppDiff.Visibility = assembly ? Visibility.Collapsed : Visibility.Visible;
         DiffGrid.Visibility = assembly ? Visibility.Visible : Visibility.Collapsed;
         await ShowSelectedPairAsync();
+        if (before is not bool oldSide || assemblyMode != assembly || SelectedDirectoryPair != pair || !IsVisible) return;
+        if (assembly)
+        {
+            if (address is uint rva && assemblyDisplayRows.FirstOrDefault(row => (oldSide ? row.Before : row.After)?.Rva == rva) is { } row)
+            {
+                DiffGrid.SelectedItem = row;
+                DiffGrid.CurrentCell = new(row, DiffGrid.Columns[oldSide ? 0 : 1]);
+                DiffGrid.ScrollIntoView(row);
+            }
+            DiffGrid.Focus();
+        }
+        else
+        {
+            (oldSide ? BeforeCpp : AfterCpp).Focus();
+            if (address is uint rva) (oldSide ? beforePane : afterPane).RevealAddress(rva);
+        }
     }
 
     private void ClearCppDiff()
@@ -75,10 +105,14 @@ public partial class PatchFunctionDiffView
         ClientFunctionPair pair, CancellationToken token)
     {
         var sources = comparisonSources;
+        var leftAliases = SymbolAliases(true);
+        var rightAliases = SymbolAliases(false);
         var result = await Task.Run(async () =>
         {
             var left = await ReadCppRevisionAsync(before, pair.BeforeRva, pair.Name, sources?.BeforeGame, token);
             var right = await ReadCppRevisionAsync(after, pair.AfterRva, pair.Name, sources?.AfterGame, token);
+            left = ApplyCppEdits(left, before, pair.BeforeRva, leftAliases);
+            right = ApplyCppEdits(right, after, pair.AfterRva, rightAliases);
             var rows = ClientCppDiff.Align(left.Lines.Select(line => line.Text).ToArray(), right.Lines.Select(line => line.Text).ToArray(), token);
             if (left.Status != null || right.Status != null)
                 for (int i = 0; i < rows.Length; i++) rows[i] = rows[i] with { Changed = false };
@@ -112,20 +146,30 @@ public partial class PatchFunctionDiffView
         if (entry?.CppPseudocode.Count > 0)
         {
             var references = entry.Annotations.ToLookup(reference => reference.Rva);
-            var lines = entry.CppPseudocode.Select(note => new CppRevisionLine(
-                note.Comment.Length == 0 || note.Text.Contains("//", StringComparison.Ordinal) ? note.Text : note.Text + "  // " + note.Comment,
+            var text = entry.CppPseudocode.Select(note => note.Text).ToArray();
+            CppCodeEditor.FormatFunctionIndentation(text);
+            var lines = entry.CppPseudocode.Select((note, i) => WithDefaultComments(new CppRevisionLine(
+                text[i],
                 note.Rva == 0 ? null : note.Rva,
-                note.GameIdRvas.Append(note.Rva).SelectMany(anchor => references[anchor]).Distinct().ToArray())).ToArray();
+                note.GameIdRvas.Append(note.Rva).SelectMany(anchor => references[anchor]).Distinct().ToArray(),
+                new(note.Text, note.Rva == 0 ? [] : [note.Rva]), i), [note.Comment])).ToArray();
             return new(name, lines, true, null);
         }
         try
         {
             var decompiled = await index.DecompileAsync(address, game, token);
             var lines = decompiled.SkipWhile(line => string.IsNullOrWhiteSpace(line.Text)).ToArray();
-            string[] text = lines.Select(line => line.Text).ToArray();
-            CppCodeEditor.FormatGeneratedIndentation(text);
-            return new(name, lines.Select((line, i) => new CppRevisionLine(text[i],
-                line.Rvas.Count > 0 ? line.Rvas[0] : null, [])).ToArray(), false,
+            string[] text = lines.Select(line => ExeFunctionResearchView.ApplyVerifiedCppLocals(line.Text, entry?.CppLocalNames)).ToArray();
+            CppCodeEditor.FormatFunctionIndentation(text);
+            var notes = (entry?.Pseudocode ?? []).Where(note => note.Comment.Length > 0).ToLookup(note => note.Rva);
+            var references = index.ReadInstructionReferences(index.DisassembleManual(address, token), token)
+                .Concat(entry?.Annotations ?? []).Distinct().ToLookup(reference => reference.Rva);
+            return new(name, lines.Select((line, i) =>
+            {
+                var comments = line.Rvas.SelectMany(anchor => notes[anchor]).Select(note => note.Comment).Distinct().ToArray();
+                return WithDefaultComments(new CppRevisionLine(text[i], line.Rvas.Count > 0 ? line.Rvas[0] : null,
+                    line.Rvas.SelectMany(anchor => references[anchor]).Distinct().ToArray(), line, decompiled.Count - lines.Length + i), comments);
+            }).ToArray(), false,
                 lines.Length == 0 ? "Ghidra 没有生成伪代码。" : null);
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -153,8 +197,9 @@ public partial class PatchFunctionDiffView
         {
             revision = next;
             returnedVariables = ExeFunctionResearchView.FindReturnedVariables(next.Lines.Select(line => line.Text));
-            editor.SetCodeLines(alignment.Select(row => (before ? row.Before : row.After) is var line && line >= 0
-                ? next.Lines[line].Text : "").ToArray(), index.ContainsImageAddress, next.Reviewed ? null : CppCodeEditor.GeneratedIndentSize);
+            var comments = editor.SetCodeLines(alignment.Select(row => (before ? row.Before : row.After) is var line && line >= 0
+                ? next.Lines[line].Text : "").ToArray(), index.ContainsImageAddress, CppCodeEditor.GeneratedIndentSize);
+            editor.SetLineComments(comments);
             if (gutter != null) return;
             var view = editor.TextArea.TextView;
             gutter = new(editor, this);
@@ -174,7 +219,8 @@ public partial class PatchFunctionDiffView
                 ClientCppDiff.Span[] spans = [];
                 if (line is { Changed: true, Before: >= 0, After: >= 0 })
                 {
-                    var changes = ClientCppDiff.ChangedSpans(editor.CodeLine(i)!, counterpart.editor.CodeLine(i)!);
+                    var changes = ClientCppDiff.ChangedSpans(editor.Document.GetText(editor.Document.GetLineByNumber(i + 1)),
+                        counterpart.editor.Document.GetText(counterpart.editor.Document.GetLineByNumber(i + 1)));
                     spans = changes.Before;
                 }
                 rows[i] = new(original + 1, line.Changed, spans);
@@ -191,17 +237,35 @@ public partial class PatchFunctionDiffView
             gutter?.InvalidateVisual();
         }
 
-        internal (GameActionDetailKind Kind, uint Id)? ReferenceAt(int row, int column)
+        internal (string Kind, uint Id)? ReferenceAt(int row, int column)
         {
             if (revision == null || (uint)row >= (uint)rows.Length || rows[row].Number == 0 || editor.CodeLine(row) is not { } text)
                 return null;
-            var line = revision.Lines[rows[row].Number - 1];
+            int sourceRow = rows[row].Number - 1;
+            var line = revision.Lines[sourceRow];
+            if (editor.OriginalNumberLocation(row, column) is { } original) (text, column) = original;
             return ExeFunctionResearchView.FindComparisonGameReference(text, column, revision.Name, revision.Reviewed,
-                line.References, returnedVariables);
+                line.References, returnedVariables,
+                ExeFunctionResearchView.PrecedingCppCode(sourceRow, index => revision.Lines[index].Text));
         }
 
         internal uint? AddressAt(int row) => revision != null && (uint)row < (uint)rows.Length && rows[row].Number > 0
             ? revision.Lines[rows[row].Number - 1].Address : null;
+
+        internal void RevealAddress(uint address)
+        {
+            if (revision == null) return;
+            int row = Array.FindIndex(rows, line => line.Number > 0 &&
+                (revision.Lines[line.Number - 1].Address == address || revision.Lines[line.Number - 1].Source.Rvas.Contains(address)));
+            if (row >= 0) editor.SetLinkedLine(row);
+        }
+
+        internal FunctionCommentAnchor? CommentAt(int row, uint function) =>
+            revision != null && (uint)row < (uint)rows.Length && rows[row].Number > 0
+                ? Anchor(revision, function, revision.Lines[rows[row].Number - 1]) : null;
+
+        internal string? DefaultCommentAt(int row) => revision != null && (uint)row < (uint)rows.Length && rows[row].Number > 0
+            ? revision.Lines[rows[row].Number - 1].DefaultComment : null;
 
         private void CopyRealLines(object sender, DataObjectCopyingEventArgs e)
         {

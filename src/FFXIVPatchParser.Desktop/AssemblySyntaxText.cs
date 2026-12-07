@@ -7,6 +7,8 @@ using System.Windows.Threading;
 
 namespace FFXIVPatchParser.Desktop;
 
+public sealed record AssemblyRowReference(string Kind, uint Id, string? Label);
+
 public sealed class AssemblySyntaxText : TextBlock
 {
     public static readonly DependencyProperty SegmentsProperty = DependencyProperty.Register(
@@ -17,6 +19,8 @@ public sealed class AssemblySyntaxText : TextBlock
         nameof(Comment), typeof(string), typeof(AssemblySyntaxText), new PropertyMetadata(null, OnContentChanged));
     public static readonly DependencyProperty CommentPrefixProperty = DependencyProperty.Register(
         nameof(CommentPrefix), typeof(string), typeof(AssemblySyntaxText), new PropertyMetadata("  ; ", OnContentChanged));
+    public static readonly DependencyProperty RowReferenceProperty = DependencyProperty.Register(
+        nameof(RowReference), typeof(AssemblyRowReference), typeof(AssemblySyntaxText), new PropertyMetadata(null, OnContentChanged));
 
     public static readonly RoutedEvent ReferenceRequestedEvent = EventManager.RegisterRoutedEvent(
         "ReferenceRequested", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(AssemblySyntaxText));
@@ -176,6 +180,12 @@ public sealed class AssemblySyntaxText : TextBlock
         set => SetValue(CommentProperty, value);
     }
 
+    public AssemblyRowReference? RowReference
+    {
+        get => (AssemblyRowReference?)GetValue(RowReferenceProperty);
+        set => SetValue(RowReferenceProperty, value);
+    }
+
     public string CommentPrefix
     {
         get => (string)GetValue(CommentPrefixProperty);
@@ -193,8 +203,24 @@ public sealed class AssemblySyntaxText : TextBlock
     {
         var target = (AssemblySyntaxText)sender;
         if (e.Property == SegmentsProperty) target.UpdateSegments();
+        if (e.Property == RowReferenceProperty || e.Property == SegmentsProperty && target.RowReference != null)
+            target.UpdateReferenceToolTip();
         target.UpdateComment();
         if (e.Property == SegmentsProperty) target.RefreshBracketColors();
+    }
+
+    private void UpdateReferenceToolTip()
+    {
+        var inline = Inlines.FirstInline;
+        if (Segments == null) return;
+        foreach (var segment in Segments)
+        {
+            if (inline is not Run run) break;
+            inline = run.NextInline;
+            run.ToolTip = RowReference is { } reference && segment.Kind == ClientInstructionTokenKind.Number &&
+                segment.RawNumber == reference.Id
+                ? ExeFunctionResearchView.ReferenceLabelCard(reference.Kind, reference.Id, reference.Label) : null;
+        }
     }
 
     private void UpdateSegments()

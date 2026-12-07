@@ -19,7 +19,7 @@ public partial class ExeFunctionResearchView
         if (failedCommentBuild == current.Sha256 && !retry) return null;
         try
         {
-            functionComments = new(Path.Combine(Workspace.Temp, "ui", "function-comments"), current.Sha256);
+            functionComments = FunctionCommentStore.OpenDefault(current.Sha256);
             failedCommentBuild = null;
             return functionComments;
         }
@@ -31,10 +31,12 @@ public partial class ExeFunctionResearchView
         }
     }
 
-    private string? GetAssemblyComment(uint rva) => GetFunctionComments()?.Get(FunctionCommentAnchor.Assembly(rva));
+    private string? GetAssemblyComment(uint rva) =>
+        GetFunctionComments()?.Get(FunctionCommentAnchor.Assembly(rva)) ?? index?.GetDefaultAssemblyComment(rva);
 
     private bool EditAssemblyComment(uint rva) =>
-        EditFunctionComment(FunctionCommentAnchor.Assembly(rva), $"汇编 · RVA 0x{rva:X}");
+        EditFunctionComment(FunctionCommentAnchor.Assembly(rva), $"汇编 · RVA 0x{rva:X}",
+            defaultText: index?.GetDefaultAssemblyComment(rva));
 
     private static FunctionCommentAnchor? ImageDataAnchor(ClientImageRow row) => row.Rva is { } rva
         ? new FunctionCommentAnchor("imageData", rva) : row.FileOffset is { } offset
@@ -57,6 +59,18 @@ public partial class ExeFunctionResearchView
     private bool EditFunctionComment(FunctionCommentAnchor anchor, string location, bool rename = false, string? defaultText = null)
     {
         if (GetFunctionComments(retry: true) is not { } store) return false;
+        return EditFunctionComment(this, store, anchor, location, rename, defaultText);
+    }
+
+    internal static bool EditFunctionComment(FrameworkElement owner, FunctionCommentStore store, FunctionCommentAnchor anchor,
+        string location, bool rename = false, string? defaultText = null, Func<string, bool>? conflicts = null)
+    {
+        try { store.Reload(); }
+        catch (Exception ex) when (IsCommentFileError(ex))
+        {
+            MainWindow.Notify(owner, "读取函数注释失败：" + ex.Message);
+            return false;
+        }
         string? original = store.Get(anchor);
         var editor = new TextBox
         {
@@ -65,7 +79,8 @@ public partial class ExeFunctionResearchView
             VerticalScrollBarVisibility = rename ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto,
             MaxLength = rename ? 128 : 0
         };
-        AutomationProperties.SetName(editor, rename ? "符号名称" : "注释内容");
+        bool local = anchor.View == "cppLocal";
+        AutomationProperties.SetName(editor, local ? "局部变量名称" : rename ? "符号名称" : "注释内容");
         if (rename)
         {
             editor.Tag = "输入新名称，清空后恢复原名";
@@ -90,7 +105,8 @@ public partial class ExeFunctionResearchView
         DockPanel.SetDock(error, Dock.Bottom);
         panel.Children.Add(error);
         panel.Children.Add(editor);
-        var dialog = new Window { Title = rename ? "重命名符号" : "编辑注释", Owner = Window.GetWindow(this), Content = panel,
+        var dialog = new Window { Title = local ? "重命名局部变量" : rename ? "重命名符号" : "编辑注释",
+            Owner = Window.GetWindow(owner), Content = panel,
             Width = 460, Height = rename ? 174 : 235, MinWidth = 300, MinHeight = rename ? 160 : 185, ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         bool changed = false;
@@ -113,12 +129,14 @@ public partial class ExeFunctionResearchView
                 string value = rename ? editor.Text.Trim() : editor.Text;
                 if (rename && string.Equals(value, defaultText, StringComparison.Ordinal))
                 {
-                    dialog.DialogResult = true;
-                    return;
+                    if (!local) { dialog.DialogResult = true; return; }
+                    value = "";
                 }
                 if (rename && value.Length > 0 && (!char.IsAsciiLetter(value[0]) && value[0] != '_' ||
                     value.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_')))
                     throw new IOException("名称只能包含英文字母、数字和下划线，开头不能是数字。");
+                if (rename && value != original && value != defaultText && value.Length > 0 && conflicts?.Invoke(value) == true)
+                    throw new IOException("此名称已用于同一函数中的另一个变量。");
                 if (!rename && defaultText != null &&
                     string.Equals(value.ReplaceLineEndings("\n").TrimEnd(), defaultText.ReplaceLineEndings("\n").TrimEnd(), StringComparison.Ordinal))
                     value = "";
@@ -133,6 +151,19 @@ public partial class ExeFunctionResearchView
         }
     }
 
-    private static bool IsCommentFileError(Exception ex) =>
+    internal static bool EditCppLocalName(FrameworkElement owner, FunctionCommentStore store, uint function,
+        string name, CppRenameScope scope)
+    {
+        if (!scope.IsUnique(name))
+        {
+            MainWindow.Notify(owner, "存在多个同名变量，无法确定要重命名的声明。");
+            return false;
+        }
+        string original = store.GetCppLocalNames(function).FirstOrDefault(pair => pair.Value == name).Key ?? name;
+        return EditFunctionComment(owner, store, FunctionCommentAnchor.CppLocal(function, original), $"局部变量 · {name}",
+            rename: true, defaultText: original, conflicts: scope.Contains);
+    }
+
+    internal static bool IsCommentFileError(Exception ex) =>
         ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException;
 }

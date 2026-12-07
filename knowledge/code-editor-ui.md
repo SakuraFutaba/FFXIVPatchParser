@@ -74,6 +74,12 @@ C++ 的 `Ctrl+F` 和 EXE 的 `Alt+T` 复用查找输入框的样式。区分大�
 
 实现：[C++ 高亮层](../src/FFXIVPatchParser.Desktop/CppCodeEditor.Visuals.cs)、[括号索引](../src/FFXIVPatchParser.Desktop/CppBracketIndex.cs)、[汇编选区](../src/FFXIVPatchParser.Desktop/ExeFunctionResearchView.TextSelection.cs)、[语义范围](../src/FFXIVPatchParser.Desktop/ExeFunctionResearchView.EditorVisuals.cs)。
 
+## 汇编与 C++ 导航
+
+在 SqPack 代码工作区按 `Tab`，用当前标签判断函数。焦点在 C++ 正文时，根据当前行已有的指令地址跳到汇编。一个伪代码行可以对应多条机器码，从汇编进入时保留原指令地址，光标仍在同一行就可以往返。焦点在标签栏或目录等处、或当前没有对应指令时，定位函数声明。从汇编选中的函数声明按 `Tab`，定位同一函数的 C++ 声明。文本输入框和 C++ 查找框保留原有 Tab 行为。[Tab 切换](../src/FFXIVPatchParser.Desktop/ExeFunctionResearchView.Cpp.cs)
+
+代码工具栏的前进、后退共用一组位置历史，记录 EXE 构建、汇编地址或 C++ 函数和指令位置。双击汇编普通指令时，在目录里显示所属函数，同时保留右侧位置。双击跳转行或明确的地址操作数时跳到目标。节和函数的折叠箭头在收起时朝右，展开时朝下。[代码位置历史](../src/FFXIVPatchParser.Desktop/ExeFunctionResearchView.CodeHistory.cs)
+
 ## 同名高亮与行距
 
 C++ 伪代码和类型定义使用同一套标识符高亮。空选区按完整标识符和大小写匹配。光标所在片段用活动选区色 `#0069CC40` 突出，其他同名位置用 `#0069CC26`。VS Code 在有语言服务时可消歧符号；项目按文本匹配伪代码，同名的不同成员也会一起高亮。[VS Code 文本匹配](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/src/vs/editor/contrib/wordHighlighter/browser/textualHighlightProvider.ts) · [Light 2026 色板](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/extensions/theme-defaults/themes/2026-light.json)
@@ -84,7 +90,9 @@ C++ 正文的自动行高使用 VS Code 的 Windows 规则，按字号的 1.35 �
 
 ## 跨构建 C++ 对照
 
-代码工作区的「构建对照」可分别选择国服 7.59 和 Benchmark 的安装目录。各侧 EXE 与其配套 SqPack 用于符号和反编译，左侧核实为国服 7.59 时，其 SqPack 同时提供两侧 Action、Status、Trait 卡片和右键打开的 ULD 详情。适用职业和图标也随这一数据源。编号在 7.59 缺行时保留编号。卡片用于解释旧版资料，判断 Benchmark 行是否增删或编号是否改变仍需检查其实际表和 EXE。[双构建数据源](../src/FFXIVPatchParser.Desktop/ClientComparisonSources.cs) · [卡片与 ULD 入口](../src/FFXIVPatchParser.Desktop/ComparisonActionCards.cs)
+在设置中连接国服 7.59、填写 Benchmark 目录并开启 Benchmark 模式后，从「Patch → 代码」查看两侧 C++ 或汇编。各侧 EXE 与其配套 SqPack 用于符号和反编译。两侧的 Action、Status、Trait、ClassJob 和 LogMessage 提示使用国服 7.59 数据，例如 `RaptureLogModule::ShowLogMessage(this, 3889)` 会显示 `/petsize` 的说明。右键可打开对应的 ULD 详情。判断 Benchmark 行是否增删或编号是否改变时，检查其实际表和 EXE。[双构建数据源](../src/FFXIVPatchParser.Desktop/ClientComparisonSources.cs) · [卡片与 ULD 入口](../src/FFXIVPatchParser.Desktop/ComparisonActionCards.cs)
+
+`ActionManager::GetActionParamValue(176)` 的实参按 ActionParam 行号解释。悬停显示当前构建的 Value、ValuePvP 与回退说明，调用处同时显示默认注释。界面把行ID放在第一列，因此第二列 Value 对应 EXH 原始第0列。参数的单位由调用点决定：乘100可能换算为毫秒，用于除100的比例计算时是百分数，不能给整张表统一标为时间。Patch两侧各用自己的SqPack，某侧缺行时保留缺失状态。定义见[ActionParam](../src/FFXIVPatchParser/Definitions/ActionParam.json)，构建参数实值见[Benchmark动作机制](benchmark-evercold-action-mechanics.md#参数与表的证据)。
 
 默认先看左侧人工核验的函数。两侧各自优先显示人工稿，缺少人工稿时可按已定位入口用 Ghidra 生成。右侧地址尚未定位时保留左侧内容，并提供「指定 RVA」。双栏独立编号和水平滚动，垂直滚动同步。差异行、行内范围、空白对齐行分别对应 VS Code 的行装饰、文本装饰和 view zone。Light 2026 行内色为删除 `#AD070726`、新增 `#587C0C26`，整行和斜纹沿用亮色默认值。右沿标出差异位置，点击可跳转。汇编对照仍可通过工具栏切换。[VS Code 装饰](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/src/vs/editor/browser/widget/diffEditor/components/diffEditorDecorations.ts) · [行对齐和滚动](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/src/vs/editor/browser/widget/diffEditor/components/diffEditorViewZones/diffEditorViewZones.ts) · [Light 2026](https://github.com/microsoft/vscode/blob/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/extensions/theme-defaults/themes/2026-light.json)
 

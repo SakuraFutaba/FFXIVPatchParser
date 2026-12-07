@@ -50,6 +50,13 @@
       "kind": "Status",
       "argument": 2,
       "evidence": "公开原型的状态 ID 参数在 EDX，GetActionRange 通过该参数查询状态 433。"
+    },
+    {
+      "rva": 9296832,
+      "name": "ActionManager.GetActionParamValue",
+      "kind": "ActionParam",
+      "argument": 1,
+      "evidence": "首参 ECX 是 ActionParam 行号，入口直接转发给该表读行器。"
     }
   ],
   "functions": [
@@ -60,9 +67,873 @@
       "rva": 9588176,
       "endRva": 9589252,
       "entrySignature": "40 55 53 57 41 56 48 8B EC 48 83 EC 78 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 F0 B8 E4 00 00 00",
-      "evidence": "TextCommand 34 注册于 RVA 0x91083C。虚表槽 0x219C3A0 指向本入口。按 Pet 行号分派六项尺寸设置，TextCommandParam 428 至 433 编码小、中、大。",
-      "pseudocode": [],
-      "annotations": []
+      "evidence": "逐条核对从入口到错误处理、提示和栈 Cookie 检查的 293 条指令。跳表索引和分支相同，日志 3889 和 3890 的入口一致。Benchmark 的三个错误码写入偏移由 +0x124C 改为 +0x1E7C，六个召唤兽尺寸配置编号分别加 1。",
+      "pseudocode": [
+        {
+          "rva": 9588275,
+          "text": "将 0x15000E 写入返回对象偏移 0x124C 的 32 位字段。",
+          "comment": "将 0x15000E 写入返回对象偏移 0x124C 的 32 位字段。"
+        },
+        {
+          "rva": 9588556,
+          "text": "将 0x50107 写入返回对象偏移 0x124C 的 32 位字段。",
+          "comment": "将 0x50107 写入返回对象偏移 0x124C 的 32 位字段。"
+        },
+        {
+          "rva": 9589202,
+          "text": "将 0x150007 写入返回对象偏移 0x124C 的 32 位字段。",
+          "comment": "将 0x150007 写入返回对象偏移 0x124C 的 32 位字段。"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9588239,
+          "kind": "LogMessage",
+          "id": 3889,
+          "evidence": "调用日志模块前在 EDX 传入 3889。"
+        },
+        {
+          "rva": 9588927,
+          "kind": "LogMessage",
+          "id": 3890,
+          "evidence": "调用日志模块前在 EDX 传入 3890。"
+        }
+      ],
+      "cppLocalNames": {
+        "LAB_1409251ee": "Finish",
+        "LAB_1409251cc": "ReportInvalidPet",
+        "code_r0x000140924f43": "ReportInvalidSize"
+      },
+      "cppPseudocode": [
+        {
+          "rva": 0,
+          "text": ""
+        },
+        {
+          "rva": 0,
+          "text": ""
+        },
+        {
+          "rva": 0,
+          "text": "void TextCommand::PetSize::Execute"
+        },
+        {
+          "rva": 0,
+          "text": "               (longlong *command,short *arguments,longlong *context)"
+        },
+        {
+          "rva": 0,
+          "text": ""
+        },
+        {
+          "rva": 0,
+          "text": "{"
+        },
+        {
+          "rva": 0,
+          "text": "  int iVar1;"
+        },
+        {
+          "rva": 0,
+          "text": "  ulonglong uVar2;"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong lVar3;"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong *plVar4;"
+        },
+        {
+          "rva": 0,
+          "text": "  char cVar5;"
+        },
+        {
+          "rva": 0,
+          "text": "  RaptureLogModule *logModule;"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong lVar6;"
+        },
+        {
+          "rva": 0,
+          "text": "  int iVar7;"
+        },
+        {
+          "rva": 0,
+          "text": "  uint uVar8;"
+        },
+        {
+          "rva": 0,
+          "text": "  int iVar9;"
+        },
+        {
+          "rva": 0,
+          "text": "  undefined8 uVar10;"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong lVar11;"
+        },
+        {
+          "rva": 0,
+          "text": "  int iVar12;"
+        },
+        {
+          "rva": 0,
+          "text": "  undefined1 auStack_98 [32];"
+        },
+        {
+          "rva": 0,
+          "text": "  int aiStack_78 [2];"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong *plStack_70;"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong lStack_68;"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong lStack_60;"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong lStack_58;"
+        },
+        {
+          "rva": 0,
+          "text": "  longlong lStack_50;"
+        },
+        {
+          "rva": 0,
+          "text": "  ulonglong uStack_48;"
+        },
+        {
+          "rva": 0,
+          "text": "  ulonglong *puStack_40;"
+        },
+        {
+          "rva": 0,
+          "text": "  char cStack_38;"
+        },
+        {
+          "rva": 0,
+          "text": "  ulonglong uStack_30;"
+        },
+        {
+          "rva": 0,
+          "text": "  "
+        },
+        {
+          "rva": 9588185,
+          "text": "  uStack_30 = _g_StackCookie ^ (ulonglong)auStack_98;"
+        },
+        {
+          "rva": 9588217,
+          "text": "  if (*arguments == 0xe4) {"
+        },
+        {
+          "rva": 9588222,
+          "text": "    logModule = (RaptureLogModule *)(**(code **)(*context + 0x58))(context);"
+        },
+        {
+          "rva": 9588239,
+          "text": "    FFXIV::Client::UI::Misc::RaptureLogModule::ShowLogMessage(logModule, 3889);",
+          "gameIdRvas": [
+            9588239
+          ]
+        },
+        {
+          "rva": 9589230,
+          "text": "    goto Finish;"
+        },
+        {
+          "rva": 0,
+          "text": "  }"
+        },
+        {
+          "rva": 9588256,
+          "text": "  iVar1 = *(int *)(arguments + 4);"
+        },
+        {
+          "rva": 9588260,
+          "text": "  if (iVar1 == -1) {"
+        },
+        {
+          "rva": 9588266,
+          "text": "    lVar6 = (**(code **)(*context + 0x48))(context);"
+        },
+        {
+          "rva": 9588275,
+          "text": "    *(undefined4 *)(lVar6 + 0x124c) = 0x15000e;",
+          "comment": "失败分支写入结果码，字段位于 +0x124C。"
+        },
+        {
+          "rva": 9589230,
+          "text": "    goto Finish;"
+        },
+        {
+          "rva": 0,
+          "text": "  }"
+        },
+        {
+          "rva": 9588302,
+          "text": "  if (iVar1 == -2) {"
+        },
+        {
+          "rva": 9588321,
+          "text": "    aiStack_78[0] = 0;"
+        },
+        {
+          "rva": 9588308,
+          "text": "    cVar5 = ResolveTextCommandParameter(command,context,*(undefined8 *)(arguments + 0xc),aiStack_78);"
+        },
+        {
+          "rva": 9588329,
+          "text": "    if ((cVar5 != '\\0') && (aiStack_78[0] == 0x46)) {"
+        },
+        {
+          "rva": 9588339,
+          "text": "      (**(code **)(*command + 0x18))(command,context,arguments);"
+        },
+        {
+          "rva": 9589230,
+          "text": "      goto Finish;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9588359,
+          "text": "    lVar6 = *context;"
+        },
+        {
+          "rva": 9589196,
+          "text": "ReportInvalidPet:"
+        },
+        {
+          "rva": 9589199,
+          "text": "    lVar6 = (**(code **)(lVar6 + 0x48))(context);"
+        },
+        {
+          "rva": 9589202,
+          "text": "    *(undefined4 *)(lVar6 + 0x124c) = 0x150007;",
+          "comment": "失败分支写入结果码，字段位于 +0x124C。"
+        },
+        {
+          "rva": 9589230,
+          "text": "    goto Finish;"
+        },
+        {
+          "rva": 0,
+          "text": "  }"
+        },
+        {
+          "rva": 9588407,
+          "text": "  switch(iVar1) {"
+        },
+        {
+          "rva": 9588409,
+          "text": "  case 10:"
+        },
+        {
+          "rva": 9588409,
+          "text": "    uVar10 = 351;",
+          "comment": "Pet 10 的尺寸配置编号。"
+        },
+        {
+          "rva": 0,
+          "text": "    break;"
+        },
+        {
+          "rva": 9589193,
+          "text": "  default:"
+        },
+        {
+          "rva": 9589193,
+          "text": "    lVar6 = *context;"
+        },
+        {
+          "rva": 9589196,
+          "text": "    goto ReportInvalidPet;"
+        },
+        {
+          "rva": 9588416,
+          "text": "  case 0xe:"
+        },
+        {
+          "rva": 9588416,
+          "text": "    uVar10 = 353;",
+          "comment": "Pet 14 的尺寸配置编号。"
+        },
+        {
+          "rva": 0,
+          "text": "    break;"
+        },
+        {
+          "rva": 9588423,
+          "text": "  case 0x1e:"
+        },
+        {
+          "rva": 9588423,
+          "text": "    uVar10 = 356;",
+          "comment": "Pet 30 的尺寸配置编号。"
+        },
+        {
+          "rva": 0,
+          "text": "    break;"
+        },
+        {
+          "rva": 9588430,
+          "text": "  case 0x1f:"
+        },
+        {
+          "rva": 9588430,
+          "text": "    uVar10 = 355;",
+          "comment": "Pet 31 的尺寸配置编号。"
+        },
+        {
+          "rva": 0,
+          "text": "    break;"
+        },
+        {
+          "rva": 9588437,
+          "text": "  case 0x20:"
+        },
+        {
+          "rva": 9588437,
+          "text": "    uVar10 = 354;",
+          "comment": "Pet 32 的尺寸配置编号。"
+        },
+        {
+          "rva": 0,
+          "text": "    break;"
+        },
+        {
+          "rva": 9588444,
+          "text": "  case 0x2e:"
+        },
+        {
+          "rva": 9588444,
+          "text": "    uVar10 = 357;",
+          "comment": "Pet 46 的尺寸配置编号。"
+        },
+        {
+          "rva": 0,
+          "text": "  }"
+        },
+        {
+          "rva": 9588456,
+          "text": "  lVar6 = ConfigBase::GetConfigOption(reinterpret_cast<std::byte*>(Framework::InstancePointer2) + 0x10,uVar10);"
+        },
+        {
+          "rva": 9588470,
+          "text": "  iVar12 = 0;"
+        },
+        {
+          "rva": 9588473,
+          "text": "  if (*(int *)(lVar6 + 0x18) != 0) {"
+        },
+        {
+          "rva": 9588478,
+          "text": "    iVar12 = *(int *)(lVar6 + 0x20);"
+        },
+        {
+          "rva": 0,
+          "text": "  }"
+        },
+        {
+          "rva": 9588482,
+          "text": "  if (*(uint *)(arguments + 6) == 0xffffffff) {"
+        },
+        {
+          "rva": 9588490,
+          "text": "    iVar7 = iVar12 + 1;"
+        },
+        {
+          "rva": 9588499,
+          "text": "    iVar9 = (int)((ulonglong)((longlong)iVar7 * 0x55555555) >> 0x20) - iVar7;"
+        },
+        {
+          "rva": 9588503,
+          "text": "    iVar7 = iVar7 + ((iVar9 >> 1) - (iVar9 >> 0x1f)) * 3;"
+        },
+        {
+          "rva": 9588519,
+          "text": "    if (iVar7 < 0) {"
+        },
+        {
+          "rva": 0,
+          "text": "ReportInvalidSize:"
+        },
+        {
+          "rva": 9588547,
+          "text": "      lVar6 = (**(code **)(*context + 0x48))(context);"
+        },
+        {
+          "rva": 9588556,
+          "text": "      *(undefined4 *)(lVar6 + 0x124c) = 0x50107;",
+          "comment": "失败分支写入结果码，字段位于 +0x124C。"
+        },
+        {
+          "rva": 9589230,
+          "text": "      goto Finish;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 0,
+          "text": "  }"
+        },
+        {
+          "rva": 0,
+          "text": "  else {"
+        },
+        {
+          "rva": 9588482,
+          "text": "    uVar8 = *(uint *)(arguments + 6) & 0xfffffffe;"
+        },
+        {
+          "rva": 9588529,
+          "text": "    if (uVar8 == 0x1ac) {"
+        },
+        {
+          "rva": 9588587,
+          "text": "      iVar7 = 0;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9588537,
+          "text": "    else if (uVar8 == 0x1ae) {"
+        },
+        {
+          "rva": 9588579,
+          "text": "      iVar7 = 1;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 0,
+          "text": "    else {"
+        },
+        {
+          "rva": 9588542,
+          "text": "      if (uVar8 != 0x1b0) goto ReportInvalidSize;"
+        },
+        {
+          "rva": 9588571,
+          "text": "      iVar7 = 2;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 0,
+          "text": "  }"
+        },
+        {
+          "rva": 9588590,
+          "text": "  if (iVar7 != iVar12) {"
+        },
+        {
+          "rva": 9588611,
+          "text": "    ConfigEntry::SetValueUInt(lVar6,iVar7,1);"
+        },
+        {
+          "rva": 9588619,
+          "text": "    lVar6 = ReadTextParameterDisplayRow(iVar1);"
+        },
+        {
+          "rva": 9588626,
+          "text": "    lStack_68 = 0;"
+        },
+        {
+          "rva": 9588636,
+          "text": "    lStack_60 = 0;"
+        },
+        {
+          "rva": 9588643,
+          "text": "    lStack_58 = 0;"
+        },
+        {
+          "rva": 9588647,
+          "text": "    lStack_50 = 0;"
+        },
+        {
+          "rva": 9588654,
+          "text": "    plStack_70 = (longlong *)MemoryPool::Alloc(0x10,0,0x2c4);"
+        },
+        {
+          "rva": 9588663,
+          "text": "    plStack_70[1] = 0;"
+        },
+        {
+          "rva": 9588659,
+          "text": "    *plStack_70 = (longlong)&plStack_70;"
+        },
+        {
+          "rva": 9588674,
+          "text": "    if (lVar6 == 0) {"
+        },
+        {
+          "rva": 9588697,
+          "text": "      uVar10 = *(undefined8 *)(arguments + 0xc);"
+        },
+        {
+          "rva": 9588709,
+          "text": "      uStack_48 = MemAlloc(0x70,0,0);"
+        },
+        {
+          "rva": 9588717,
+          "text": "      if (uStack_48 == 0) {"
+        },
+        {
+          "rva": 9588742,
+          "text": "        uStack_48 = 0;"
+        },
+        {
+          "rva": 0,
+          "text": "      }"
+        },
+        {
+          "rva": 0,
+          "text": "      else {"
+        },
+        {
+          "rva": 9588728,
+          "text": "        Utf8String::ctor_copy(uStack_48,uVar10);"
+        },
+        {
+          "rva": 9588733,
+          "text": "        *(undefined4 *)(uStack_48 + 0x68) = 1;"
+        },
+        {
+          "rva": 0,
+          "text": "      }"
+        },
+        {
+          "rva": 9588749,
+          "text": "      cStack_38 = '\\x01';"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 0,
+          "text": "    else {"
+        },
+        {
+          "rva": 9588682,
+          "text": "      uStack_48 = ExcelRow::ResolveStringColumnIndirection(lVar6);"
+        },
+        {
+          "rva": 9588691,
+          "text": "      cStack_38 = '\\x02';"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9588753,
+          "text": "    puStack_40 = &uStack_48;"
+        },
+        {
+          "rva": 9588757,
+          "text": "    PushTextParameter(&plStack_70,&uStack_48);"
+        },
+        {
+          "rva": 9588778,
+          "text": "    if ((puStack_40 != (ulonglong *)0x0) && (cStack_38 == '\\x01')) {"
+        },
+        {
+          "rva": 9588789,
+          "text": "      uVar2 = *puStack_40;"
+        },
+        {
+          "rva": 9588792,
+          "text": "      *(int *)(uVar2 + 0x68) = *(int *)(uVar2 + 0x68) + -1;"
+        },
+        {
+          "rva": 9588795,
+          "text": "      if (*(int *)(uVar2 + 0x68) < 1) {"
+        },
+        {
+          "rva": 9588803,
+          "text": "        Utf8String::Dtor(uVar2);"
+        },
+        {
+          "rva": 9588816,
+          "text": "        FreeMemory(uVar2,0x70);"
+        },
+        {
+          "rva": 0,
+          "text": "      }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9588823,
+          "text": "    cStack_38 = '\\0';"
+        },
+        {
+          "rva": 9588835,
+          "text": "    uStack_48 = (ulonglong)(iVar7 + 1);"
+        },
+        {
+          "rva": 9588846,
+          "text": "    puStack_40 = &uStack_48;"
+        },
+        {
+          "rva": 9588831,
+          "text": "    PushTextParameter(&plStack_70,&uStack_48);"
+        },
+        {
+          "rva": 9588863,
+          "text": "    if ((puStack_40 != (ulonglong *)0x0) && (cStack_38 == '\\x01')) {"
+        },
+        {
+          "rva": 9588874,
+          "text": "      uVar2 = *puStack_40;"
+        },
+        {
+          "rva": 9588877,
+          "text": "      *(int *)(uVar2 + 0x68) = *(int *)(uVar2 + 0x68) + -1;"
+        },
+        {
+          "rva": 9588880,
+          "text": "      if (*(int *)(uVar2 + 0x68) < 1) {"
+        },
+        {
+          "rva": 9588888,
+          "text": "        Utf8String::Dtor(uVar2);"
+        },
+        {
+          "rva": 9588901,
+          "text": "        FreeMemory(uVar2,0x70);"
+        },
+        {
+          "rva": 0,
+          "text": "      }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9588906,
+          "text": "    uVar10 = (**(code **)(*context + 0x58))(context);"
+        },
+        {
+          "rva": 9588915,
+          "text": "    RaptureLogModule::ShowLogMessageTextParameters(uVar10, 3890, &plStack_70);",
+          "gameIdRvas": [
+            9588927
+          ]
+        },
+        {
+          "rva": 9588943,
+          "text": "    lVar6 = lStack_68;"
+        },
+        {
+          "rva": 9588943,
+          "text": "    lVar11 = lStack_60;"
+        },
+        {
+          "rva": 9588940,
+          "text": "    if (lStack_50 != 0) {"
+        },
+        {
+          "rva": 0,
+          "text": "      do {"
+        },
+        {
+          "rva": 9588964,
+          "text": "        lVar11 = *(longlong *)(lVar6 + (lStack_50 + -1 + lStack_58 & lStack_60 - 1U) * 8);"
+        },
+        {
+          "rva": 9588981,
+          "text": "        if (*(longlong **)(lVar11 + 8) != (longlong *)0x0) {"
+        },
+        {
+          "rva": 9588990,
+          "text": "          if (*(char *)(lVar11 + 0x10) == '\\x01') {"
+        },
+        {
+          "rva": 9588981,
+          "text": "            lVar6 = **(longlong **)(lVar11 + 8);"
+        },
+        {
+          "rva": 9588999,
+          "text": "            *(int *)(lVar6 + 0x68) = *(int *)(lVar6 + 0x68) + -1;"
+        },
+        {
+          "rva": 9589002,
+          "text": "            if (*(int *)(lVar6 + 0x68) < 1) {"
+        },
+        {
+          "rva": 9589010,
+          "text": "              Utf8String::Dtor(lVar6);"
+        },
+        {
+          "rva": 9589023,
+          "text": "              FreeMemory(lVar6,0x70);"
+        },
+        {
+          "rva": 0,
+          "text": "            }"
+        },
+        {
+          "rva": 0,
+          "text": "          }"
+        },
+        {
+          "rva": 9589028,
+          "text": "          *(undefined8 *)(lVar11 + 8) = 0;"
+        },
+        {
+          "rva": 9589032,
+          "text": "          *(undefined1 *)(lVar11 + 0x10) = 0xff;"
+        },
+        {
+          "rva": 9589044,
+          "text": "          lVar6 = lStack_68;"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 9589048,
+          "text": "        lStack_50 = lStack_50 + -1;"
+        },
+        {
+          "rva": 9589048,
+          "text": "      } while (lStack_50 != 0);"
+        },
+        {
+          "rva": 9589056,
+          "text": "      lStack_58 = 0;"
+        },
+        {
+          "rva": 9589056,
+          "text": "      lStack_50 = 0;"
+        },
+        {
+          "rva": 9589056,
+          "text": "      lVar11 = lStack_60;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9589073,
+          "text": "    while (lVar11 != 0) {"
+        },
+        {
+          "rva": 9589088,
+          "text": "      lVar3 = *(longlong *)(lVar6 + -8 + lVar11 * 8);"
+        },
+        {
+          "rva": 9589093,
+          "text": "      lVar11 = lVar11 + -1;"
+        },
+        {
+          "rva": 9589096,
+          "text": "      if (lVar3 != 0) {"
+        },
+        {
+          "rva": 9589112,
+          "text": "        MemoryPool::Free(lVar3,0x18,0x2c4);"
+        },
+        {
+          "rva": 9589117,
+          "text": "        lVar6 = lStack_68;"
+        },
+        {
+          "rva": 0,
+          "text": "      }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9589126,
+          "text": "    if (lVar6 != 0) {"
+        },
+        {
+          "rva": 9589144,
+          "text": "      MemoryPool::Free(lVar6,lStack_60 * 8,0x2c4);"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9589157,
+          "text": "    plVar4 = plStack_70;"
+        },
+        {
+          "rva": 9589172,
+          "text": "    plStack_70 = (longlong *)0x0;"
+        },
+        {
+          "rva": 9589176,
+          "text": "    lStack_60 = 0;"
+        },
+        {
+          "rva": 9589180,
+          "text": "    lStack_68 = 0;"
+        },
+        {
+          "rva": 9589184,
+          "text": "    MemoryPool::Free(plVar4,0x10,0x2c4);"
+        },
+        {
+          "rva": 0,
+          "text": "  }"
+        },
+        {
+          "rva": 9589230,
+          "text": "Finish:"
+        },
+        {
+          "rva": 9589230,
+          "text": "  CheckStackCookie(uStack_30 ^ (ulonglong)auStack_98);"
+        },
+        {
+          "rva": 9589251,
+          "text": "  return;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        },
+        {
+          "rva": 0,
+          "text": ""
+        }
+      ],
+      "fileOffset": 9585104
     },
     {
       "name": "ReadEventItemByActionId",
@@ -111,25 +982,501 @@
       ]
     },
     {
-      "name": "ActionManager.sub_8E7280",
-      "title": "ActionManager 辅助函数 0x8E7280",
+      "name": "FFXIV.Client.Game.ActionManager.CanUseAction2",
+      "title": "检查动作使用条件",
       "category": "技能",
       "rva": 9335424,
       "endRva": 9336617,
-      "evidence": "调用方在 0xBE3AC4 通过 LEA 将 ActionManager 单例地址 RVA 0x28B0EC0 放入 RCX，在 0xBE3AD7 直接调用此入口。",
+      "evidence": "名称由两个构建同名符号与调用约定交叉确认。从两个实际 EXE 解码完整展开范围；核对通用动作、制作、职业与等级、青魔 24 槽、副本和 PvP 分支，以及五个可选 LogMessage 错误出口。Benchmark 在职业分类通过后增加 Action 第 14 列模式位检查。",
       "functionDocumentation": {
-        "summary": "已确认该调用的首参数为 ActionManager 单例，具体职责仍待核实。",
+        "summary": "检查通用指令、制作技能和战斗技能的职业、等级、解锁、配置与场景条件。在部分拒绝分支返回日志消息编号。",
         "parameters": [
           {
-            "name": "actionManager",
-            "description": "客户端动作管理器实例。"
+            "name": "type",
+            "description": "动作类型。"
+          },
+          {
+            "name": "sourceId",
+            "description": "该动作类型表内的行号。"
+          },
+          {
+            "name": "outLogMessage",
+            "description": "可空的失败消息输出，入口先置零。"
+          },
+          {
+            "name": "checkPvP",
+            "description": "在 PvP 区域执行附加技能检查。"
           }
         ],
-        "returns": ""
+        "returns": "动作可用时返回 true。"
       },
       "pseudocode": [],
-      "annotations": [],
-      "cppPseudocode": []
+      "annotations": [
+        {
+          "kind": "LogMessage",
+          "id": 574,
+          "rva": 9335794,
+          "evidence": "LogMessage 574「在当前职业下无法使用。」"
+        },
+        {
+          "kind": "LogMessage",
+          "id": 574,
+          "rva": 9335816,
+          "evidence": "LogMessage 574「在当前职业下无法使用。」"
+        },
+        {
+          "kind": "ClassJob",
+          "id": 36,
+          "rva": 9335948,
+          "evidence": "职业 36「青魔法师」"
+        },
+        {
+          "kind": "Action",
+          "id": 23269,
+          "rva": 9335954,
+          "evidence": "技能 23269「赞歌」"
+        },
+        {
+          "kind": "Action",
+          "id": 23416,
+          "rva": 9335954,
+          "evidence": "技能 23416「赞歌」"
+        },
+        {
+          "kind": "LogMessage",
+          "id": 9301,
+          "rva": 9336021,
+          "evidence": "LogMessage 9301「无法使用，没有被设置为有效技能。」"
+        },
+        {
+          "kind": "Action",
+          "id": 49078,
+          "rva": 9336369,
+          "evidence": "技能 49078「前踏步」"
+        },
+        {
+          "kind": "Action",
+          "id": 50473,
+          "rva": 9336378,
+          "evidence": "技能 50473「前踏步」"
+        },
+        {
+          "kind": "Action",
+          "id": 50474,
+          "rva": 9336378,
+          "evidence": "技能 50474「前踏步」"
+        },
+        {
+          "kind": "Action",
+          "id": 50475,
+          "rva": 9336378,
+          "evidence": "技能 50475「前踏步」"
+        },
+        {
+          "kind": "Action",
+          "id": 50476,
+          "rva": 9336378,
+          "evidence": "技能 50476「前踏步」"
+        },
+        {
+          "kind": "LogMessage",
+          "id": 573,
+          "rva": 9336142,
+          "evidence": "LogMessage 573「该技能还没有学会。」"
+        },
+        {
+          "kind": "LogMessage",
+          "id": 579,
+          "rva": 9336171,
+          "evidence": "LogMessage 579「当前状态无法使用。」"
+        },
+        {
+          "kind": "LogMessage",
+          "id": 5298,
+          "rva": 9336231,
+          "evidence": "LogMessage 5298「无法使用该技能，未在对战额外技能中进行设置。」"
+        }
+      ],
+      "cppPseudocode": [
+        {
+          "text": "bool ActionManager::CanUseAction2(ActionType type, uint32_t sourceId, uint32_t* outLogMessage, bool checkPvP)",
+          "rva": 9335424
+        },
+        {
+          "text": "{",
+          "rva": 0
+        },
+        {
+          "text": "    if (outLogMessage) *outLogMessage = 0;",
+          "rva": 9335452
+        },
+        {
+          "text": "    const bool useCharacterLevel = (ReadU8(0x142A9DBE3) & 4) != 0;",
+          "rva": 9335460
+        },
+        {
+          "text": "    auto* character = Control::GetLocalPlayer;",
+          "rva": 9335468
+        },
+        {
+          "text": "    if (!character) return false;",
+          "rva": 9335496
+        },
+        {
+          "text": "",
+          "rva": 0
+        },
+        {
+          "text": "    const auto reject = [&](uint32_t message) {",
+          "rva": 0
+        },
+        {
+          "text": "        if (outLogMessage) *outLogMessage = message;",
+          "rva": 0
+        },
+        {
+          "text": "        return false;",
+          "rva": 0
+        },
+        {
+          "text": "    };",
+          "rva": 0
+        },
+        {
+          "text": "    if (type == 5) {",
+          "rva": 9335502
+        },
+        {
+          "text": "        const auto* general = ExdModule::GetGeneralActionRow(sourceId);",
+          "rva": 9336461
+        },
+        {
+          "text": "        if (!general || !general->Icon) return false;",
+          "rva": 9336469
+        },
+        {
+          "text": "        if (general->Column4 && !UIState::IsUnlockLinkUnlocked(&UIState::Instance, general->Column4)) return false;",
+          "rva": 9336488
+        },
+        {
+          "text": "        switch (sourceId) {",
+          "rva": 9336515
+        },
+        {
+          "text": "        case 9:  return ReadU16(0x142AD4998) >= 2;",
+          "rva": 9336518,
+          "comment": "通用动作 9「随机坐骑」。"
+        },
+        {
+          "text": "        case 10: return ReadI32(0x142AEDE28) >= 2;",
+          "rva": 9336523,
+          "comment": "通用动作 10「随机宠物」。"
+        },
+        {
+          "text": "        case 12: return UIState::IsUnlockLinkUnlocked(&UIState::Instance, 12) != 1;",
+          "rva": 9336528,
+          "comment": "通用动作 12「镶嵌魔晶石」。"
+        },
+        {
+          "text": "        case 24: return ReadU16(0x142AD499A) >= 2;",
+          "rva": 9336530,
+          "comment": "通用动作 24「随机飞行坐骑」。"
+        },
+        {
+          "text": "        default: return true;",
+          "rva": 9336533
+        },
+        {
+          "text": "        }",
+          "rva": 0
+        },
+        {
+          "text": "    }",
+          "rva": 0
+        },
+        {
+          "text": "    if (type == 9) {",
+          "rva": 9335529
+        },
+        {
+          "text": "        const auto* craft = ExdModule::GetCraftActionRowIndex(sourceId);",
+          "rva": 9335540
+        },
+        {
+          "text": "        GetPlayerClassJobRow(playerState, 0);",
+          "rva": 9335557
+        },
+        {
+          "text": "        if (!craft) return false;",
+          "rva": 9335565
+        },
+        {
+          "text": "        if (GetClassJobLevel(playerState, craft->Column5, 1) < craft->Column7) return false;",
+          "rva": 9335581
+        },
+        {
+          "text": "        if (craft->Column8 && !UIState::IsUnlockLinkUnlockedOrQuestCompleted(&UIState::Instance, craft->Column8, 0, 1)) return false;",
+          "rva": 9335595
+        },
+        {
+          "text": "        const auto job = GetPlayerClassJob(playerState, 0);",
+          "rva": 9335633
+        },
+        {
+          "text": "        return craft->Column5 == job || craft->Column5 == 0;",
+          "rva": 9335645
+        },
+        {
+          "text": "    }",
+          "rva": 0
+        },
+        {
+          "text": "    if (type != 1) return true;",
+          "rva": 9335514
+        },
+        {
+          "text": "",
+          "rva": 0
+        },
+        {
+          "text": "    const uint32_t actionId = sourceId;",
+          "rva": 9335705
+        },
+        {
+          "text": "    const auto job = GetPlayerClassJob(playerState, 1);",
+          "rva": 9335700
+        },
+        {
+          "text": "    const auto* action = ReadAction(actionId);",
+          "rva": 9335711
+        },
+        {
+          "text": "    const auto* playerJob = GetPlayerClassJobRow(playerState, 1);",
+          "rva": 9335728
+        },
+        {
+          "text": "    if (!action) return false;",
+          "rva": 9335741
+        },
+        {
+          "text": "    if (checkPvP && GameMain::IsInPvPArea() && !CheckPvPAction(actionId, action)) return false;",
+          "rva": 9335748
+        },
+        {
+          "text": "    if (!this->IsActionUnlocked(action)) return false;",
+          "rva": 9335779
+        },
+        {
+          "text": "    if (!action->ClassJobCategory) return reject(574);",
+          "rva": 9335794,
+          "gameIdRvas": [
+            9335794
+          ],
+          "comment": "LogMessage 574「在当前职业下无法使用。」"
+        },
+        {
+          "text": "    const auto* category = ExdModule::GetClassJobCategoryRow(action->ClassJobCategory);",
+          "rva": 9335802
+        },
+        {
+          "text": "    if (!category || !ReadClassJobCategoryFlag(category, job)) return reject(574);",
+          "rva": 9335816,
+          "gameIdRvas": [
+            9335816
+          ],
+          "comment": "LogMessage 574「在当前职业下无法使用。」"
+        },
+        {
+          "text": "    const int requiredJob = action->ClassJob;",
+          "rva": 9335827
+        },
+        {
+          "text": "    if (requiredJob != -1) {",
+          "rva": 9335833
+        },
+        {
+          "text": "        const int level = useCharacterLevel ? character->CharacterData.Level",
+          "rva": 9335863
+        },
+        {
+          "text": "            : GetClassJobLevel(playerState, requiredJob ? requiredJob : job, 1);",
+          "rva": 9335853
+        },
+        {
+          "text": "        if (level < action->ClassJobLevel) return false;",
+          "rva": 9335875
+        },
+        {
+          "text": "        if (requiredJob == 0) return true;",
+          "rva": 9335833
+        },
+        {
+          "text": "        const int currentRequirement = action->ClassJob;",
+          "rva": 9335943
+        },
+        {
+          "text": "        if (currentRequirement == 36) {",
+          "rva": 9335948,
+          "gameIdRvas": [
+            9335948
+          ],
+          "comment": "职业 36「青魔法师」"
+        },
+        {
+          "text": "            const uint32_t equippedId = actionId == 23416 ? 23269 : actionId;",
+          "rva": 9335954,
+          "gameIdRvas": [
+            9335954
+          ],
+          "comment": "技能 23269「赞歌」 · 技能 23416「赞歌」"
+        },
+        {
+          "text": "            for (uint32_t entry : this->BlueMageActions)",
+          "rva": 9335984,
+          "comment": "24 个已装备的青魔法槽，起始偏移 +0x124。"
+        },
+        {
+          "text": "                if (entry == equippedId) return true;",
+          "rva": 9335986
+        },
+        {
+          "text": "            return reject(9301);",
+          "rva": 9336021,
+          "gameIdRvas": [
+            9336021
+          ],
+          "comment": "LogMessage 9301「无法使用，没有被设置为有效技能。」"
+        },
+        {
+          "text": "        }",
+          "rva": 0
+        },
+        {
+          "text": "        if (currentRequirement == job || currentRequirement == playerJob->Column29) return true;",
+          "rva": 9336032
+        },
+        {
+          "text": "        return (action->Flags3B & 2) != 0 && (action->Flags3D & 4) == 0;",
+          "rva": 9336059
+        },
+        {
+          "text": "    }",
+          "rva": 0
+        },
+        {
+          "text": "    if ((action->Flags3B & 2) == 0) {",
+          "rva": 9336086
+        },
+        {
+          "text": "        const auto* director = GetContentDirector(EventFramework::GetInstance());",
+          "rva": 9336250
+        },
+        {
+          "text": "        const auto* massive = GetMassivePcContentDirector(EventFramework::GetInstance());",
+          "rva": 9336266
+        },
+        {
+          "text": "        const DutyActionManager* duty = director ? &director->DutyActionManager",
+          "rva": 9336276
+        },
+        {
+          "text": "            : massive ? &massive->DutyActionManager : nullptr;",
+          "rva": 9336294
+        },
+        {
+          "text": "        if (!duty || !duty->CurrentContentExActionRowId || !duty->ActionActive[0]) return false;",
+          "rva": 9336301
+        },
+        {
+          "text": "        for (uint8_t slot = 0; slot < duty->NumValidSlots; ++slot) {",
+          "rva": 9336330
+        },
+        {
+          "text": "            const uint32_t equippedId = GetDutyActionIdForSlot(duty, slot);",
+          "rva": 9336359
+        },
+        {
+          "text": "            if (equippedId == actionId || (equippedId == 49078 &&",
+          "rva": 9336369,
+          "gameIdRvas": [
+            9336369
+          ],
+          "comment": "技能 49078「前踏步」"
+        },
+        {
+          "text": "                (actionId == 50473 || actionId == 50474 || actionId == 50475 || actionId == 50476)))",
+          "rva": 9336378,
+          "gameIdRvas": [
+            9336378
+          ],
+          "comment": "技能 50473「前踏步」 · 技能 50474「前踏步」 · 技能 50475「前踏步」 · 技能 50476「前踏步」"
+        },
+        {
+          "text": "                return duty->ActionActive[slot + 1];",
+          "rva": 9336423
+        },
+        {
+          "text": "        }",
+          "rva": 0
+        },
+        {
+          "text": "        return false;",
+          "rva": 9336414
+        },
+        {
+          "text": "    }",
+          "rva": 0
+        },
+        {
+          "text": "    if ((action->Flags3D & 4) == 0) {",
+          "rva": 9336096
+        },
+        {
+          "text": "        if (GetClassJobLevel(playerState, job, 0) >= action->ClassJobLevel) return true;",
+          "rva": 9336115
+        },
+        {
+          "text": "        return reject(573);",
+          "rva": 9336142,
+          "gameIdRvas": [
+            9336142
+          ],
+          "comment": "LogMessage 573「该技能还没有学会。」"
+        },
+        {
+          "text": "    }",
+          "rva": 0
+        },
+        {
+          "text": "    const auto* instance = GetInstanceContentDirector(EventFramework::GetInstance());",
+          "rva": 9336161
+        },
+        {
+          "text": "    if (instance && ReadU8(instance, 0xDCE) == 5) return reject(579);",
+          "rva": 9336171,
+          "gameIdRvas": [
+            9336171
+          ],
+          "comment": "LogMessage 579「当前状态无法使用。」"
+        },
+        {
+          "text": "    if (PvPProfile::IsActionAvailable(&PvPProfile::Instance, actionId) == 1) return true;",
+          "rva": 9336209
+        },
+        {
+          "text": "    return reject(5298);",
+          "rva": 9336231,
+          "gameIdRvas": [
+            9336231
+          ],
+          "comment": "LogMessage 5298「无法使用该技能，未在对战额外技能中进行设置。」"
+        },
+        {
+          "text": "}",
+          "rva": 0
+        }
+      ],
+      "fileOffset": 9332352
     },
     {
       "name": "ActionManager.sub_8ECB20",
@@ -139,18 +1486,59 @@
       "endRva": 9358229,
       "evidence": "调用方在 0xBE5F53 通过 LEA 将 ActionManager 单例地址 RVA 0x28B0EC0 放入 RCX，在 0xBE5F6B 直接调用此入口。",
       "functionDocumentation": {
-        "summary": "替换规则分支调用此入口，首参数是 ActionManager 单例。",
+        "summary": "为替换后的技能启动复唱。",
         "parameters": [
           {
-            "name": "actionManager",
-            "description": "客户端动作管理器实例。"
+            "name": "actionId",
+            "description": "替换后技能的编号。"
+          },
+          {
+            "name": "delaySeconds",
+            "description": "复唱时长，单位为秒。"
           }
         ],
-        "returns": ""
+        "returns": "无返回值。"
       },
       "pseudocode": [],
       "annotations": [],
-      "cppPseudocode": []
+      "cppPseudocode": [
+        {
+          "rva": 9358112,
+          "text": "void ActionManager::StartReplacementRecast(uint32_t actionId, float delaySeconds) {"
+        },
+        {
+          "rva": 9358148,
+          "text": "    const int group = GetRecastGroup(ActionType::Action, actionId);"
+        },
+        {
+          "rva": 9358158,
+          "text": "    auto* timer = GetRecastGroupDetail(group);"
+        },
+        {
+          "rva": 9358166,
+          "text": "    if (!timer || group == 57) return;"
+        },
+        {
+          "rva": 9358196,
+          "text": "    timer->Total = delaySeconds;"
+        },
+        {
+          "rva": 9358201,
+          "text": "    timer->ActionId = 0;"
+        },
+        {
+          "rva": 9358201,
+          "text": "    timer->Elapsed = 0.0f;"
+        },
+        {
+          "rva": 9358205,
+          "text": "    timer->IsActive = true;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
     },
     {
       "name": "ActionManager.sub_8EE230",
@@ -160,18 +1548,36 @@
       "endRva": 9364036,
       "evidence": "调用方在 0xB2B841 通过 LEA 将 ActionManager 单例地址 RVA 0x28B0EC0 放入 RCX，在 0xB2B848 直接调用此入口。",
       "functionDocumentation": {
-        "summary": "已确认该调用的首参数为 ActionManager 单例，具体职责仍待核实。",
+        "summary": "读取驯兽师法术槽编码。",
         "parameters": [
           {
-            "name": "actionManager",
-            "description": "客户端动作管理器实例。"
+            "name": "slot",
+            "description": "从零起算的三个法术槽之一。"
           }
         ],
-        "returns": ""
+        "returns": "槽位编码。索引无效时返回 0。"
       },
       "pseudocode": [],
       "annotations": [],
-      "cppPseudocode": []
+      "cppPseudocode": [
+        {
+          "rva": 9364016,
+          "text": "uint8_t ActionManager::GetBeastSlotCode(uint8_t slot) {"
+        },
+        {
+          "rva": 9364019,
+          "text": "    if (slot >= 3) return 0;"
+        },
+        {
+          "rva": 9364027,
+          "text": "    return this->BeastSlotCodes[slot];",
+          "comment": "三槽编码数组起点位于 ActionManager +0x184。"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
     },
     {
       "name": "ActionManager.sub_8F1A20",
@@ -181,18 +1587,47 @@
       "endRva": 9378413,
       "evidence": "调用方在 0xBE58AB 通过 LEA 将 ActionManager 单例地址 RVA 0x28B0EC0 放入 RCX，在 0xBE58B2 直接调用此入口。",
       "functionDocumentation": {
-        "summary": "已确认该调用的首参数为 ActionManager 单例，具体职责仍待核实。",
+        "summary": "检查动作关联的解锁链接。",
         "parameters": [
           {
-            "name": "actionManager",
-            "description": "客户端动作管理器实例。"
+            "name": "type",
+            "description": "动作类型。"
+          },
+          {
+            "name": "unlockLinkId",
+            "description": "待验证的解锁链接。"
           }
         ],
-        "returns": ""
+        "returns": "解锁条件通过时返回 true。"
       },
       "pseudocode": [],
       "annotations": [],
-      "cppPseudocode": []
+      "cppPseudocode": [
+        {
+          "rva": 9378336,
+          "text": "bool ActionManager::CheckActionUnlockLink(ActionType type, uint32_t unlockLinkId) {"
+        },
+        {
+          "rva": 9378343,
+          "text": "    if (unlockLinkId == 0) return true;"
+        },
+        {
+          "rva": 9378348,
+          "text": "    auto* context = CurrentActionUnlockContext;"
+        },
+        {
+          "rva": 9378360,
+          "text": "    if (context && ReadU8(context, 0x31) == 31 && (type == 1 || type == 11)) return true;"
+        },
+        {
+          "rva": 9378392,
+          "text": "    return UIState::Instance.IsUnlockLinkUnlockedOrQuestCompleted(unlockLinkId, 0, true);"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
     },
     {
       "name": "PlayNodeTimelineLabel",
@@ -434,8 +1869,8 @@
         },
         {
           "rva": 8595955,
-          "text": "    auto* exd = ReadPointer(global_28FE910, 0x2B40);",
-          "comment": "从 global_28FE910 指向的记录起点偏移 11072 字节，读取指针。"
+          "text": "    auto* exd = Framework::Instance->ExdModule;",
+          "comment": "EXD 模块指针位于 Framework +0x2B40。"
         },
         {
           "rva": 8595962,
@@ -568,7 +2003,7 @@
         },
         {
           "rva": 9283663,
-          "text": "  if (targetObjectId == _DAT_142aa8118) {",
+          "text": "  if (targetObjectId == localObjectId) {",
           "comment": "目标对象编号与本地角色一致，采用自身分类。"
         },
         {
@@ -582,7 +2017,7 @@
         },
         {
           "rva": 9283689,
-          "text": "  cVar1 = PvPDuelManager::IsInWolvesDen(0x142a9d408);"
+          "text": "  cVar1 = PvPDuelManager::IsInWolvesDen(&PvPDuelManager::Instance);"
         },
         {
           "rva": 9283694,
@@ -590,7 +2025,7 @@
         },
         {
           "rva": 9283717,
-          "text": "    cVar1 = PvPDuelManager::IsInDuel(0x142a9d408);"
+          "text": "    cVar1 = PvPDuelManager::IsInDuel(&PvPDuelManager::Instance);"
         },
         {
           "rva": 9283729,
@@ -598,7 +2033,7 @@
         },
         {
           "rva": 9283743,
-          "text": "      cVar1 = PvPDuelManager::IsDuelingTogether(0x142a9d408,Control::GetLocalPlayer,target);"
+          "text": "      cVar1 = PvPDuelManager::IsDuelingTogether(&PvPDuelManager::Instance,Control::GetLocalPlayer,target);"
         },
         {
           "rva": 9283748,
@@ -615,7 +2050,7 @@
         },
         {
           "rva": 9283759,
-          "text": "      if (*_DAT_142ad7ed0 == (int)target[0xf]) {"
+          "text": "      if (*localDuelOwnerId == (int)target[0xf]) {"
         },
         {
           "rva": 9283766,
@@ -637,7 +2072,7 @@
         },
         {
           "rva": 9283780,
-          "text": "    cVar1 = PvPDuelManager::IsInDuel(0x142a9d408,target);"
+          "text": "    cVar1 = PvPDuelManager::IsInDuel(&PvPDuelManager::Instance,target);"
         },
         {
           "rva": 9283785,
@@ -675,7 +2110,8 @@
         },
         {
           "rva": 9283823,
-          "text": "  if ((*(byte *)((longlong)target + 0x1ce2) & 2) != 0) {"
+          "text": "  if (target->IsAllianceMember()) {",
+          "comment": "联盟标志位于 Character +0x1CE2 的第 1 位。"
         },
         {
           "rva": 9283832,
@@ -713,7 +2149,7 @@
         },
         {
           "rva": 9283883,
-          "text": "    if (targetOwnerId == _DAT_142ad46bc) {"
+          "text": "    if (targetOwnerId == localCompanionOwnerId) {"
         },
         {
           "rva": 9283891,
@@ -812,7 +2248,7 @@
       "cppPseudocode": [
         {
           "rva": 0,
-          "text": "// 射程读 Action 行有符号字节 +0x38，值 -1 时查当前装备的射程。最后对本地角色的状态 433 按参数修正，参数 16 时返回零。"
+          "text": "  // 射程为 -1 时读取主手装备缓存。状态 433 可缩短技能射程。"
         },
         {
           "rva": 9284816,
@@ -875,7 +2311,7 @@
         },
         {
           "rva": 9285091,
-          "text": "      return _DAT_14211af70;"
+          "text": "      return 30.0f;"
         },
         {
           "rva": 0,
@@ -883,7 +2319,8 @@
         },
         {
           "rva": 9284890,
-          "text": "    rangeOrStatusSlot = (uint)action->Range;"
+          "text": "    rangeOrStatusSlot = (uint)action->Range;",
+          "comment": "Action 射程位于 +0x38。"
         },
         {
           "rva": 9284890,
@@ -897,11 +2334,11 @@
         },
         {
           "rva": 9284921,
-          "text": "      const auto equippedRow = sub_874E50(InventoryManager::Instance,0);"
+          "text": "      const auto* equippedItem = InventoryManager::GetCachedEquippedItem(InventoryManager::Instance, 0);"
         },
         {
           "rva": 9284926,
-          "text": "      if (equippedRow == 0) {"
+          "text": "      if (!equippedItem) {"
         },
         {
           "rva": 9285110,
@@ -913,8 +2350,8 @@
         },
         {
           "rva": 9284935,
-          "text": "      rangeOrStatusSlot = (uint)*(byte *)(equippedRow + 0x57);",
-          "comment": "武器射程来自缓存装备数据的无符号字节。"
+          "text": "      rangeOrStatusSlot = (uint)equippedItem->ActionRange;",
+          "comment": "装备缓存项 +0x57 的射程字节。"
         },
         {
           "rva": 0,
@@ -974,7 +2411,8 @@
         },
         {
           "rva": 9285033,
-          "text": "      return baseRange - (float)statusParam * baseRange * _DAT_14213440c;"
+          "text": "      return baseRange - (float)statusParam * baseRange / 16.0f;",
+          "comment": "状态参数以 1/16 为单位扣减基础射程。"
         },
         {
           "rva": 0,
@@ -1145,7 +2583,8 @@
         },
         {
           "rva": 9285302,
-          "text": "        if (sub_B85D20(GetEventFramework(), player, target, actionId)) return true;"
+          "text": "        if (EventFramework::IsActionAllowedByTargetEventHandler(EventFramework::GetInstance(), player, target, actionId)) return true;",
+          "comment": "枚举目标的事件处理器，只要有一个允许当前动作即放行。"
         },
         {
           "rva": 0,
@@ -1170,7 +2609,8 @@
         },
         {
           "rva": 9285369,
-          "text": "    switch (row->DeadTargetBehaviour) {"
+          "text": "    switch (row->DeadTargetBehaviour) {",
+          "comment": "按技能允许的目标死亡状态分流。列位于 Action +0x39。"
         },
         {
           "rva": 9285373,
@@ -1191,11 +2631,12 @@
         },
         {
           "rva": 9285486,
-          "text": "        if (row->ActionCategory != 8) {"
+          "text": "        if (row->ActionCategory != 8) {",
+          "comment": "类别判断仍比较 8。列位于 Action +0x22。"
         },
         {
           "rva": 9285504,
-          "text": "            if (!target->IsDead() || (kind != 1 && ReadU8(target, 0x91) != 9)) return false;",
+          "text": "            if (!target->IsDead() || (kind != 1 && target->SubKind != 9)) return false;",
           "comment": "检查目标的死亡状态，决定是否进入后续目标限制。"
         },
         {
@@ -1250,13 +2691,13 @@
         },
         {
           "rva": 9285563,
-          "text": "        auto* npcRow = sub_834300(ReadU32(target, 0x84));",
-          "comment": "从 target 指向的记录起点偏移 132 字节，读取无符号 32 位。"
+          "text": "        auto* npcRow = ReadBNpcBase(target->BaseId);",
+          "comment": "按目标的 BaseId 读取 BNpcBase 行。"
         },
         {
           "rva": 9285579,
-          "text": "        if (npcRow && (ReadU8(npcRow, 0x1B) == 15 || ReadU8(npcRow, 0x1B) == 24) && IsCharacterNullOrFriendlyToPlayer(target))",
-          "comment": "从 npcRow 指向的记录起点偏移 27 字节，读取无符号 8 位。"
+          "text": "        if (npcRow && (npcRow->Column9 == 15 || npcRow->Column9 == 24) && IsCharacterNullOrFriendlyToPlayer(target))",
+          "comment": "BNpcBase 第 9 列检查 15 或 24，取值相同。字节位于 +0x1B。"
         },
         {
           "rva": 9285603,
@@ -1268,16 +2709,15 @@
         },
         {
           "rva": 9285617,
-          "text": "    if (ReadU8(target, 0x91) == 9) {",
-          "comment": "从 target 指向的记录起点偏移 145 字节，读取无符号 8 位。"
+          "text": "    if (target->SubKind == 9) {"
         },
         {
           "rva": 9285638,
-          "text": "        if (sub_896A40(target) && actionId == 9993) return true;",
+          "text": "        if (IsBattleNpcTargetWithContentDirectorFlag3(target) && actionId == 9993) return true;",
           "gameIdRvas": [
             9285638
           ],
-          "comment": "ECX 传入的技能 ID 保存于 ESI，此比较或连续区间以原技能 ID 为基准。"
+          "comment": "副本控制器标志允许时，对此类战斗 NPC 放行动作 9993。"
         },
         {
           "rva": 9285653,
@@ -1294,15 +2734,15 @@
         },
         {
           "rva": 9285693,
-          "text": "    if (PvPDuelManager::IsInWolvesDen(&global_2A9D408) && localCharacter) {"
+          "text": "    if (PvPDuelManager::IsInWolvesDen(&PvPDuelManager::Instance) && player) {"
         },
         {
           "rva": 9285721,
-          "text": "        if (PvPDuelManager::IsInDuel(&global_2A9D408, localCharacter)) {"
+          "text": "        if (PvPDuelManager::IsInDuel(&PvPDuelManager::Instance, player)) {"
         },
         {
           "rva": 9285747,
-          "text": "            if (PvPDuelManager::IsDuelingTogether(&global_2A9D408, localCharacter, target)) return (row->Flags3B & 0x40) != 0;"
+          "text": "            if (PvPDuelManager::IsDuelingTogether(&PvPDuelManager::Instance, player, target)) return (row->Flags3B & 0x40) != 0;"
         },
         {
           "rva": 9285767,
@@ -1319,7 +2759,7 @@
         },
         {
           "rva": 9285795,
-          "text": "        if (PvPDuelManager::IsInDuel(&global_2A9D408, target)) return false;"
+          "text": "        if (PvPDuelManager::IsInDuel(&PvPDuelManager::Instance, target)) return false;"
         },
         {
           "rva": 0,
@@ -1332,7 +2772,7 @@
         {
           "rva": 9285824,
           "text": "    if (ReadU8(target, 0x1CE2) & 2) return (row->Flags3B & 0x20) != 0;",
-          "comment": "从 target 指向的记录起点偏移 7394 字节，读取无符号 8 位。"
+          "comment": "判断 Character 的联盟成员标志。标志位于 +0x1CE2。"
         },
         {
           "rva": 9285836,
@@ -1340,8 +2780,7 @@
         },
         {
           "rva": 9285845,
-          "text": "    if (ReadU8(target, 0x91) == 2) {",
-          "comment": "从 target 指向的记录起点偏移 145 字节，读取无符号 8 位。"
+          "text": "    if (target->SubKind == 2) {"
         },
         {
           "rva": 9285857,
@@ -1405,7 +2844,13 @@
           "rva": 9286951,
           "kind": "Action",
           "id": 7415,
-          "evidence": "与入口经 ReadAction 核实的技能编号直接比较。"
+          "evidence": "入口技能号比较。"
+        },
+        {
+          "rva": 9286980,
+          "kind": "Action",
+          "id": 7416,
+          "evidence": "递归射程检查的第一个参数。"
         }
       ],
       "cppPseudocode": [
@@ -1584,7 +3029,7 @@
         },
         {
           "rva": 9286996,
-          "text": "LAB_1408db554:"
+          "text": "rangeCheckComplete:"
         },
         {
           "rva": 9286996,
@@ -1677,7 +3122,7 @@
         {
           "rva": 9286216,
           "text": "       ((((cVar3 = GameMain::IsInPvPArea(), cVar3 != '\\x01' || (*(char *)(actionRowOrObject + 0x28) == '\\x01')) ||",
-          "comment": "读取当前区域的 PvP 标记，后续采用该环境对应的规则。"
+          "comment": "PvP 场景检查读取的技能行字段，7.59 偏移 0x28。"
         },
         {
           "rva": 9286230,
@@ -1722,7 +3167,8 @@
         },
         {
           "rva": 9286336,
-          "text": "      if (((_DAT_142aa0a40 != 0) && ((*(byte *)(_DAT_142aa0a40 + 0x3c) & 0x10) != 0)) ||"
+          "text": "      if (((_DAT_142aa0a40 != 0) && ((*(byte *)(_DAT_142aa0a40 + 0x3c) & 0x10) != 0)) ||",
+          "comment": "允许跳过高度差检查的标志，7.59 偏移 0x3c，掩码 0x10。"
         },
         {
           "rva": 9286320,
@@ -1734,7 +3180,8 @@
         },
         {
           "rva": 9286366,
-          "text": "          if ((*(byte *)(actionRowOrObject + 0x3c) & 0x20) != 0) {"
+          "text": "          if ((*(byte *)(actionRowOrObject + 0x3c) & 0x20) != 0) {",
+          "comment": "技能行的朝向或视线标志，7.59 偏移 0x3c。"
         },
         {
           "rva": 9286379,
@@ -1792,7 +3239,7 @@
         },
         {
           "rva": 9286489,
-          "text": "            if (_DAT_142196f44 <= fVar15) {"
+          "text": "            if (0.059999999f <= fVar15) {"
         },
         {
           "rva": 9286379,
@@ -1816,7 +3263,7 @@
         },
         {
           "rva": 9286560,
-          "text": "              if (_DAT_142123d14 < (float)(uVar12 & uVar2)) {"
+          "text": "              if (0.78539819f < (float)(uVar12 & uVar2)) {"
         },
         {
           "rva": 9286998,
@@ -1836,7 +3283,8 @@
         },
         {
           "rva": 9286579,
-          "text": "          if ((*(byte *)(actionRowOrObject + 0x3c) & 0x10) != 0) {"
+          "text": "          if ((*(byte *)(actionRowOrObject + 0x3c) & 0x10) != 0) {",
+          "comment": "技能行的朝向或视线标志，7.59 偏移 0x3c。"
         },
         {
           "rva": 9286592,
@@ -1845,7 +3293,7 @@
         },
         {
           "rva": 9286600,
-          "text": "            fVar11 = pfVar6[1] + _DAT_14211af10;"
+          "text": "            fVar11 = pfVar6[1] + 2.0f;"
         },
         {
           "rva": 9286615,
@@ -1870,7 +3318,7 @@
         },
         {
           "rva": 9286631,
-          "text": "            fVar10 = (pfVar6[1] + _DAT_14211af10) - fVar11;"
+          "text": "            fVar10 = (pfVar6[1] + 2.0f) - fVar11;"
         },
         {
           "rva": 9286675,
@@ -1907,7 +3355,7 @@
         },
         {
           "rva": 9286765,
-          "text": "              fStack_100 = _DAT_14211aef8 / fVar14;"
+          "text": "              fStack_100 = 1.0f / fVar14;"
         },
         {
           "rva": 9286769,
@@ -1991,7 +3439,8 @@
         },
         {
           "rva": 9286773,
-          "text": "              cVar3 = BGCollisionModule::RaycastMaterialFilter(*(undefined8 *)(_DAT_1428fe910 + 0x2b58),&uStack_d8,&fStack_f8,"
+          "text": "              cVar3 = BGCollisionModule::RaycastMaterialFilter(*(undefined8 *)(_DAT_1428fe910 + 0x2b58),&uStack_d8,&fStack_f8,",
+          "comment": "Framework 中的碰撞模块指针，7.59 偏移 0x2b58。"
         },
         {
           "rva": 9286751,
@@ -2023,7 +3472,7 @@
         },
         {
           "rva": 9286951,
-          "text": "        if (((actionId == 0x1cf7) && (actionRowOrObject = sub_C21780(&DAT_142ad7ed0), actionRowOrObject != 0)) &&",
+          "text": "        if (((actionId == 7415) && (actionRowOrObject = sub_C21780(&DAT_142ad7ed0), actionRowOrObject != 0)) &&",
           "gameIdRvas": [
             9286951
           ],
@@ -2031,7 +3480,11 @@
         },
         {
           "rva": 9286987,
-          "text": "           (resultCode = ActionManager::GetActionInRangeOrLoS(0x1cf8,actionRowOrObject,targetObject), (int)resultCode != 0)) {"
+          "text": "           (resultCode = ActionManager::GetActionInRangeOrLoS(7416,actionRowOrObject,targetObject), (int)resultCode != 0)) {",
+          "gameIdRvas": [
+            9286980
+          ],
+          "comment": "技能 7416「超负荷车式炮塔」"
         },
         {
           "rva": 9286998,
@@ -2043,7 +3496,7 @@
         },
         {
           "rva": 9286996,
-          "text": "        goto LAB_1408db554;"
+          "text": "        goto rangeCheckComplete;"
         },
         {
           "rva": 0,
@@ -2600,6 +4053,36 @@
           "kind": "Status",
           "id": 3689,
           "evidence": "0x8DC259 将 3689 写入 EDX，0x8DC261 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9288545,
+          "kind": "ActionParam",
+          "id": 33,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DBB66 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9288591,
+          "kind": "ActionParam",
+          "id": 73,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DBB94 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9289504,
+          "kind": "ActionParam",
+          "id": 82,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DBF25 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9289631,
+          "kind": "ActionParam",
+          "id": 109,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DBFA4 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9290346,
+          "kind": "ActionParam",
+          "id": 121,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DC26F 的 GetActionParamValue 调用。"
         }
       ],
       "evidence": "FFXIVClientStructs ActionManager.cs 第 230 行签名（E8 ?? ?? ?? ?? 8B D0 48 8B CF E8 ?? ?? ?? ?? 0F B7 55）在本构建解析后与 .pdata 入口一致。读条基值以毫秒返回。按职业、状态及特性选择即时或缩短咏唱，输出触发类别。",
@@ -3230,7 +4713,11 @@
         },
         {
           "rva": 9288550,
-          "text": "        modifier = ActionManager::GetActionParamValue(0x21);"
+          "text": "        modifier = ActionManager::GetActionParamValue(0x21);",
+          "comment": "ActionParam 33（Value = 0，ValuePvP = 0）。召唤师巴哈姆特阶段的咏唱时间增量，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9288545
+          ]
         },
         {
           "rva": 9288555,
@@ -3274,7 +4761,11 @@
         },
         {
           "rva": 9288596,
-          "text": "        modifier = ActionManager::GetActionParamValue(0x49);"
+          "text": "        modifier = ActionManager::GetActionParamValue(0x49);",
+          "comment": "ActionParam 73（Value = 0，ValuePvP = 0）。召唤师不死鸟阶段的咏唱时间增量，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9288591
+          ]
         },
         {
           "rva": 9288601,
@@ -4078,7 +5569,11 @@
         },
         {
           "rva": 9289509,
-          "text": "      modifier = ActionManager::GetActionParamValue(0x52);"
+          "text": "      modifier = ActionManager::GetActionParamValue(0x52);",
+          "comment": "ActionParam 82（Value = 13，ValuePvP = 13）。武士第 4 列为 5 的技能直接采用此咏唱时间，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9289504
+          ]
         },
         {
           "rva": 9288200,
@@ -4180,7 +5675,11 @@
         },
         {
           "rva": 9289636,
-          "text": "        modifier = ActionManager::GetActionParamValue(0x6d);"
+          "text": "        modifier = ActionManager::GetActionParamValue(0x6d);",
+          "comment": "ActionParam 109（Value = -100）。技能 24387 的咏唱时间增量，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9289631
+          ]
         },
         {
           "rva": 9289641,
@@ -4797,7 +6296,11 @@
         },
         {
           "rva": 9290351,
-          "text": "    modifier = ActionManager::GetActionParamValue(0x79);"
+          "text": "    modifier = ActionManager::GetActionParamValue(0x79);",
+          "comment": "ActionParam 121（Value = 25）。绘灵法师有状态 3689 时，按此百分比缩短当前咏唱时间。",
+          "gameIdRvas": [
+            9290346
+          ]
         },
         {
           "rva": 9290356,
@@ -4824,6 +6327,56 @@
         {
           "rva": 9287760,
           "text": "读条基值以毫秒返回。按职业、状态及特性选择即时或缩短咏唱，输出触发类别。"
+        },
+        {
+          "rva": 9288550,
+          "text": "",
+          "comment": "ActionParam 33（Value = 0，ValuePvP = 0）。召唤师巴哈姆特阶段的咏唱时间增量，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9288545,
+          "text": "",
+          "comment": "ActionParam 33（Value = 0，ValuePvP = 0）。召唤师巴哈姆特阶段的咏唱时间增量，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9288596,
+          "text": "",
+          "comment": "ActionParam 73（Value = 0，ValuePvP = 0）。召唤师不死鸟阶段的咏唱时间增量，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9288591,
+          "text": "",
+          "comment": "ActionParam 73（Value = 0，ValuePvP = 0）。召唤师不死鸟阶段的咏唱时间增量，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9289509,
+          "text": "",
+          "comment": "ActionParam 82（Value = 13，ValuePvP = 13）。武士第 4 列为 5 的技能直接采用此咏唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9289504,
+          "text": "",
+          "comment": "ActionParam 82（Value = 13，ValuePvP = 13）。武士第 4 列为 5 的技能直接采用此咏唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9289636,
+          "text": "",
+          "comment": "ActionParam 109（Value = -100）。技能 24387 的咏唱时间增量，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9289631,
+          "text": "",
+          "comment": "ActionParam 109（Value = -100）。技能 24387 的咏唱时间增量，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9290351,
+          "text": "",
+          "comment": "ActionParam 121（Value = 25）。绘灵法师有状态 3689 时，按此百分比缩短当前咏唱时间。"
+        },
+        {
+          "rva": 9290346,
+          "text": "",
+          "comment": "ActionParam 121（Value = 25）。绘灵法师有状态 3689 时，按此百分比缩短当前咏唱时间。"
         }
       ],
       "entrySignature": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 40 4C 8B 3D ?? ?? ?? ??",
@@ -5598,6 +7151,54 @@
           "kind": "Status",
           "id": 3679,
           "evidence": "0x8DCA18 将 3679 写入 EDX，0x8DCA20 调用已确认的 Status 查询函数。"
+        },
+        {
+          "rva": 9291824,
+          "kind": "ActionParam",
+          "id": 63,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DC835 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9291842,
+          "kind": "ActionParam",
+          "id": 65,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DC847 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9291904,
+          "kind": "ActionParam",
+          "id": 47,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DC885 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9291982,
+          "kind": "ActionParam",
+          "id": 92,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DC8D3 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292047,
+          "kind": "ActionParam",
+          "id": 111,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DC914 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292142,
+          "kind": "ActionParam",
+          "id": 121,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DC973 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292294,
+          "kind": "ActionParam",
+          "id": 125,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCA0B 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292329,
+          "kind": "ActionParam",
+          "id": 134,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCA2E 的 GetActionParamValue 调用。"
         }
       ],
       "evidence": "FFXIVClientStructs ActionManager.cs 第 219 行签名（E8 ?? ?? ?? ?? 85 C0 7E 1C）在本构建解析后与 .pdata 入口一致。道具和技能分别取基础毫秒数；技能继续按特性、充能、职业状态和量谱修正。",
@@ -6702,7 +8303,11 @@
         },
         {
           "rva": 9291829,
-          "text": "        modifier = ActionManager::GetActionParamValue(0x3f);"
+          "text": "        modifier = ActionManager::GetActionParamValue(0x3f);",
+          "comment": "ActionParam 63（Value = 10，ValuePvP = 10）。舞者舞步的固定复唱，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9291824
+          ]
         },
         {
           "rva": 9291834,
@@ -6782,7 +8387,11 @@
         },
         {
           "rva": 9291847,
-          "text": "        modifier = ActionManager::GetActionParamValue(0x41);"
+          "text": "        modifier = ActionManager::GetActionParamValue(0x41);",
+          "comment": "ActionParam 65（Value = 15，ValuePvP = 15）。舞者舞步结束动作的固定复唱，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9291842
+          ]
         },
         {
           "rva": 9291852,
@@ -6821,7 +8430,11 @@
         },
         {
           "rva": 9291909,
-          "text": "    modifier = ActionManager::GetActionParamValue(0x2f);"
+          "text": "    modifier = ActionManager::GetActionParamValue(0x2f);",
+          "comment": "ActionParam 47（Value = 15，ValuePvP = 15）。机工士技能 7410、16497、36978 的固定复唱，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9291904
+          ]
         },
         {
           "rva": 9291914,
@@ -6896,7 +8509,11 @@
         },
         {
           "rva": 9291987,
-          "text": "      modifier = ActionManager::GetActionParamValue(0x5c);"
+          "text": "      modifier = ActionManager::GetActionParamValue(0x5c);",
+          "comment": "ActionParam 92（Value = 15）。钐镰客这组连段技能的固定复唱，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9291982
+          ]
         },
         {
           "rva": 9291992,
@@ -6932,7 +8549,8 @@
         },
         {
           "rva": 9292034,
-          "text": "      uVar8 = 0x66;"
+          "text": "      uVar8 = 0x66;",
+          "comment": "ActionParam 102（Value = 10）。取固定复唱时间，每单位 100 毫秒。"
         },
         {
           "rva": 0,
@@ -6952,7 +8570,8 @@
         },
         {
           "rva": 9292047,
-          "text": "      uVar8 = 0x6f;"
+          "text": "      uVar8 = 0x6f;",
+          "comment": "ActionParam 111（Value = 1200）。取固定复唱时间，每单位 100 毫秒。"
         },
         {
           "rva": 0,
@@ -6960,7 +8579,8 @@
         },
         {
           "rva": 9292052,
-          "text": "    modifier = ActionManager::GetActionParamValue(uVar8);"
+          "text": "    modifier = ActionManager::GetActionParamValue(uVar8);",
+          "comment": "ActionParam 102（Value = 10）、ActionParam 111（Value = 1200）。取固定复唱时间，每单位 100 毫秒。"
         },
         {
           "rva": 9292057,
@@ -6989,7 +8609,8 @@
         },
         {
           "rva": 9292087,
-          "text": "    modifier = ActionManager::GetActionParamValue(0x6e);"
+          "text": "    modifier = ActionManager::GetActionParamValue(0x6e);",
+          "comment": "ActionParam 110（Value = 1800）。取固定复唱时间，每单位 100 毫秒。"
         },
         {
           "rva": 9292092,
@@ -7030,7 +8651,11 @@
         },
         {
           "rva": 9292147,
-          "text": "        modifier = ActionManager::GetActionParamValue(0x79);"
+          "text": "        modifier = ActionManager::GetActionParamValue(0x79);",
+          "comment": "ActionParam 121（Value = 25）。状态 3689 按此百分比缩短当前复唱。",
+          "gameIdRvas": [
+            9292142
+          ]
         },
         {
           "rva": 9292152,
@@ -7196,7 +8821,11 @@
         },
         {
           "rva": 9292334,
-          "text": "            modifier = ActionManager::GetActionParamValue(0x86);"
+          "text": "            modifier = ActionManager::GetActionParamValue(0x86);",
+          "comment": "ActionParam 134（Value = -35）。状态 3679 对彩虹点滴的复唱增量，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9292329
+          ]
         },
         {
           "rva": 9292339,
@@ -7271,7 +8900,11 @@
         },
         {
           "rva": 9292299,
-          "text": "    modifier = ActionManager::GetActionParamValue(0x7d);"
+          "text": "    modifier = ActionManager::GetActionParamValue(0x7d);",
+          "comment": "ActionParam 125（Value = 15）。绘灵法师这组彩绘技能直接返回此复唱，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9292294
+          ]
         },
         {
           "rva": 9292304,
@@ -7294,6 +8927,101 @@
         {
           "rva": 9290464,
           "text": "道具和技能分别取基础毫秒数；技能继续按特性、充能、职业状态和量谱修正。"
+        },
+        {
+          "rva": 9291829,
+          "text": "",
+          "comment": "ActionParam 63（Value = 10，ValuePvP = 10）。舞者舞步的固定复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9291824,
+          "text": "",
+          "comment": "ActionParam 63（Value = 10，ValuePvP = 10）。舞者舞步的固定复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9291847,
+          "text": "",
+          "comment": "ActionParam 65（Value = 15，ValuePvP = 15）。舞者舞步结束动作的固定复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9291842,
+          "text": "",
+          "comment": "ActionParam 65（Value = 15，ValuePvP = 15）。舞者舞步结束动作的固定复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9291909,
+          "text": "",
+          "comment": "ActionParam 47（Value = 15，ValuePvP = 15）。机工士技能 7410、16497、36978 的固定复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9291904,
+          "text": "",
+          "comment": "ActionParam 47（Value = 15，ValuePvP = 15）。机工士技能 7410、16497、36978 的固定复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9291987,
+          "text": "",
+          "comment": "ActionParam 92（Value = 15）。钐镰客这组连段技能的固定复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9291982,
+          "text": "",
+          "comment": "ActionParam 92（Value = 15）。钐镰客这组连段技能的固定复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292052,
+          "text": "",
+          "comment": "ActionParam 102（Value = 10）、ActionParam 111（Value = 1200）。取固定复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292047,
+          "text": "",
+          "comment": "ActionParam 111（Value = 1200）。取固定复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292034,
+          "text": "",
+          "comment": "ActionParam 102（Value = 10）。取固定复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292087,
+          "text": "",
+          "comment": "ActionParam 110（Value = 1800）。取固定复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292084,
+          "text": "",
+          "comment": "ActionParam 110（Value = 1800）。取固定复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292147,
+          "text": "",
+          "comment": "ActionParam 121（Value = 25）。状态 3689 按此百分比缩短当前复唱。"
+        },
+        {
+          "rva": 9292142,
+          "text": "",
+          "comment": "ActionParam 121（Value = 25）。状态 3689 按此百分比缩短当前复唱。"
+        },
+        {
+          "rva": 9292299,
+          "text": "",
+          "comment": "ActionParam 125（Value = 15）。绘灵法师这组彩绘技能直接返回此复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292294,
+          "text": "",
+          "comment": "ActionParam 125（Value = 15）。绘灵法师这组彩绘技能直接返回此复唱，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292334,
+          "text": "",
+          "comment": "ActionParam 134（Value = -35）。状态 3679 对彩虹点滴的复唱增量，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292329,
+          "text": "",
+          "comment": "ActionParam 134（Value = -35）。状态 3679 对彩虹点滴的复唱增量，每单位 100 毫秒。"
         }
       ],
       "entrySignature": "48 89 5C 24 08 48 89 74 24 10 55 57 41 54 41 56 41 57 48 8B EC 48 83 EC 30 4C 8B 25 ?? ?? ?? ??",
@@ -7342,7 +9070,38 @@
         "uVar3": "spellId",
         "lVar6": "actionRow"
       },
-      "pseudocode": [],
+      "pseudocode": [
+        {
+          "rva": 9294163,
+          "text": "",
+          "comment": "ActionParam 53（Value = 0）。光速状态对魔力消耗倍率的加数，单位为百分点。"
+        },
+        {
+          "rva": 9294158,
+          "text": "",
+          "comment": "ActionParam 53（Value = 0）。光速状态对魔力消耗倍率的加数，单位为百分点。"
+        },
+        {
+          "rva": 9294824,
+          "text": "",
+          "comment": "ActionParam 30（Value = 0，ValuePvP = 0）。巴哈姆特阶段的魔力消耗增量，每单位 100 点 MP。"
+        },
+        {
+          "rva": 9294819,
+          "text": "",
+          "comment": "ActionParam 30（Value = 0，ValuePvP = 0）。巴哈姆特阶段的魔力消耗增量，每单位 100 点 MP。"
+        },
+        {
+          "rva": 9294862,
+          "text": "",
+          "comment": "ActionParam 74（Value = 0，ValuePvP = 0）。不死鸟阶段的魔力消耗增量，每单位 100 点 MP。"
+        },
+        {
+          "rva": 9294857,
+          "text": "",
+          "comment": "ActionParam 74（Value = 0，ValuePvP = 0）。不死鸟阶段的魔力消耗增量，每单位 100 点 MP。"
+        }
+      ],
       "annotations": [
         {
           "rva": 9293496,
@@ -7553,6 +9312,24 @@
           "kind": "Status",
           "id": 3690,
           "evidence": "该值流入 Character::HasStatus 的状态编号参数。对应指令为 mov edx,0xE6A。"
+        },
+        {
+          "rva": 9294158,
+          "kind": "ActionParam",
+          "id": 53,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DD153 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9294819,
+          "kind": "ActionParam",
+          "id": 30,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DD3E8 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9294857,
+          "kind": "ActionParam",
+          "id": 74,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DD40E 的 GetActionParamValue 调用。"
         }
       ],
       "cppPseudocode": [
@@ -8187,7 +9964,11 @@
         },
         {
           "rva": 9294163,
-          "text": "        sVar2 = ActionManager::GetActionParamValue(0x35);"
+          "text": "        sVar2 = ActionManager::GetActionParamValue(0x35);",
+          "comment": "ActionParam 53（Value = 0）。光速状态对魔力消耗倍率的加数，单位为百分点。",
+          "gameIdRvas": [
+            9294158
+          ]
         },
         {
           "rva": 9294168,
@@ -8521,7 +10302,11 @@
         },
         {
           "rva": 9294824,
-          "text": "          sVar2 = ActionManager::GetActionParamValue(0x1e);"
+          "text": "          sVar2 = ActionManager::GetActionParamValue(0x1e);",
+          "comment": "ActionParam 30（Value = 0，ValuePvP = 0）。巴哈姆特阶段的魔力消耗增量，每单位 100 点 MP。",
+          "gameIdRvas": [
+            9294819
+          ]
         },
         {
           "rva": 9294829,
@@ -8553,7 +10338,11 @@
         },
         {
           "rva": 9294862,
-          "text": "          sVar2 = ActionManager::GetActionParamValue(0x4a);"
+          "text": "          sVar2 = ActionManager::GetActionParamValue(0x4a);",
+          "comment": "ActionParam 74（Value = 0，ValuePvP = 0）。不死鸟阶段的魔力消耗增量，每单位 100 点 MP。",
+          "gameIdRvas": [
+            9294857
+          ]
         },
         {
           "rva": 9294867,
@@ -8860,20 +10649,29 @@
       "category": "ActionManager",
       "rva": 9295456,
       "endRva": 9295732,
-      "evidence": "FFCS ActionManager 固定提交的唯一签名命中 RVA 0x8DD660。实读调用入口和子分支后整理原型、可核实的数据与控制流。 FFCS 源文件第 119 行。类型 1 直接返回传入 Action ID。其它类型按跳表读取 Item、GeneralAction 或职业专用列表，失败时返回 0。尾调用共享块中的 R8／R9 活入值独立标注。",
-      "cppLocalNames": {
-        "param_1": "actionType",
-        "param_2": "actionId",
-        "param_3": "incomingRegister1",
-        "param_4": "incomingRegister2"
-      },
+      "evidence": "对照两个构建的实际指令和 20 项跳表。类型 5 命中槽位后恢复栈帧并尾调用具名的 DutyActionManager::GetDutyActionId。ItemAction、GeneralAction 读取入口用两版 root.exl 的表号 16、104 验证。",
       "pseudocode": [],
-      "annotations": [],
-      "cppPseudocode": [
+      "annotations": [
         {
-          "rva": 0,
-          "text": "// 类型 1 直接返回传入 Action ID。其它类型按跳表读取 Item、GeneralAction 或职业专用列表，失败时返回 0。尾调用共享块中的 R8／R9 活入值独立标注。"
+          "rva": 9295565,
+          "kind": "Action",
+          "id": 2,
+          "evidence": "ActionType 分支把这个立即数装入 EAX 并返回。"
         },
+        {
+          "rva": 9295576,
+          "kind": "Action",
+          "id": 4,
+          "evidence": "ActionType 分支把这个立即数装入 EAX 并返回。"
+        },
+        {
+          "rva": 9295633,
+          "kind": "Action",
+          "id": 20061,
+          "evidence": "ActionType 分支把这个立即数装入 EAX 并返回。"
+        }
+      ],
+      "cppPseudocode": [
         {
           "rva": 9295456,
           "text": "uint32_t ActionManager::GetSpellIdForAction(ActionType actionType, uint32_t actionId)"
@@ -8883,730 +10681,136 @@
           "text": "{"
         },
         {
-          "rva": 0,
-          "text": "  // 共享跳表体中发现的未定寄存器保留为 ABI 输入，不在公开原型中增参。"
-        },
-        {
-          "rva": 0,
-          "text": "  const auto incomingRegister1 = incoming_r8;"
-        },
-        {
-          "rva": 0,
-          "text": "  const auto incomingRegister2 = incoming_r9;"
-        },
-        {
-          "rva": 0,
-          "text": "  uint uVar1;"
-        },
-        {
-          "rva": 0,
-          "text": "  longlong lVar2;"
-        },
-        {
-          "rva": 0,
-          "text": "  char cVar3;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined1 uVar4;"
-        },
-        {
-          "rva": 0,
-          "text": "  uint uVar5;"
-        },
-        {
-          "rva": 0,
-          "text": "  ushort *puVar6;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined8 uVar7;"
-        },
-        {
-          "rva": 0,
-          "text": "  longlong lVar8;"
-        },
-        {
-          "rva": 0,
-          "text": "  longlong lVar9;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined8 unaff_RDI;"
-        },
-        {
-          "rva": 0,
-          "text": ""
-        },
-        {
           "rva": 9295495,
-          "text": "  switch(actionType) {"
+          "text": "    switch (actionType) {"
         },
         {
           "rva": 9295497,
-          "text": "  case 1:"
+          "text": "    case 1:"
         },
         {
           "rva": 9295497,
-          "text": "    return actionId;"
+          "text": "        return actionId;"
+        },
+        {
+          "rva": 9295505,
+          "text": "    case 2: {"
         },
         {
           "rva": 9295507,
-          "text": "  case 2:"
+          "text": "        const auto* item = ExdModule::GetItemRowById(actionId);"
         },
         {
-          "rva": 9295507,
-          "text": "    lVar8 = ExdModule::GetItemRowById(actionId);"
+          "rva": 9295515,
+          "text": "        if (!item) return 0;"
         },
         {
-          "rva": 9295512,
-          "text": "    if ((lVar8 != 0) &&"
-        },
-        {
-          "rva": 9295517,
-          "text": "       (puVar6 = (ushort *)sub_834A10(*(undefined2 *)(lVar8 + 0x8e)), puVar6 != (ushort *)0x0)) {"
+          "rva": 9295524,
+          "text": "        const auto* itemAction = ExdModule::GetItemActionRow(item->ItemAction);"
         },
         {
           "rva": 9295534,
-          "text": "      return (uint)*puVar6;"
+          "text": "        return itemAction ? itemAction->Column4 : 0;",
+          "comment": "ItemAction 第 4 列，读取技能编号。"
         },
         {
           "rva": 0,
           "text": "    }"
         },
         {
-          "rva": 0,
-          "text": "    break;"
+          "rva": 9295543,
+          "text": "    case 3: {"
         },
         {
           "rva": 9295545,
-          "text": "  case 3:"
-        },
-        {
-          "rva": 9295545,
-          "text": "    lVar8 = ReadEventItemByActionId(actionId);",
-          "comment": "按动作编号读取任务道具表行。"
-        },
-        {
-          "rva": 9295550,
-          "text": "    if (lVar8 != 0) {"
+          "text": "        const auto* eventItem = ReadEventItemByActionId(actionId);"
         },
         {
           "rva": 9295555,
-          "text": "      return (uint)*(ushort *)(lVar8 + 0x1a);"
+          "text": "        return eventItem ? eventItem->Column11 : 0;",
+          "comment": "EventItem 第 11 列，读取技能编号。"
         },
         {
           "rva": 0,
           "text": "    }"
         },
         {
-          "rva": 0,
-          "text": "    break;"
+          "rva": 9295565,
+          "text": "    case 4:"
         },
         {
           "rva": 9295565,
-          "text": "  case 4:"
-        },
-        {
-          "rva": 9295565,
-          "text": "    return 2;",
+          "text": "        return 2;",
+          "gameIdRvas": [
+            9295565
+          ],
           "comment": "技能 2「任务指令」"
         },
         {
-          "rva": 9295589,
-          "text": "  case 5:"
+          "rva": 9295587,
+          "text": "    case 5: {"
         },
         {
           "rva": 9295589,
-          "text": "    uVar5 = sub_902B60(actionId);"
+          "text": "        const int slot = FindDutyActionSlot(actionId);",
+          "comment": "按当前副本动作列表查找槽位。未命中时读取 GeneralAction。"
         },
         {
-          "rva": 9295594,
-          "text": "    if ((int)uVar5 < 0) {"
+          "rva": 9295596,
+          "text": "        if (slot >= 0)"
+        },
+        {
+          "rva": 9295606,
+          "text": "            return DutyActionManager::GetDutyActionId(static_cast<uint8_t>(slot));"
         },
         {
           "rva": 9295613,
-          "text": "      lVar8 = sub_832EE0(actionId);"
-        },
-        {
-          "rva": 9295618,
-          "text": "      if (lVar8 == 0) {"
-        },
-        {
-          "rva": 9295644,
-          "text": "        return 0;"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
+          "text": "        const auto* generalAction = ExdModule::GetGeneralActionRow(actionId);"
         },
         {
           "rva": 9295623,
-          "text": "      return (uint)*(ushort *)(lVar8 + 0xc);"
+          "text": "        return generalAction ? generalAction->Column3 : 0;",
+          "comment": "GeneralAction 第 3 列，读取技能编号。"
         },
         {
           "rva": 0,
           "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    uVar7 = EventFramework::GetInstance();"
-        },
-        {
-          "rva": 0,
-          "text": "    lVar8 = EventFramework::GetContentDirector(uVar7);"
-        },
-        {
-          "rva": 0,
-          "text": "    uVar7 = EventFramework::GetInstance();"
-        },
-        {
-          "rva": 0,
-          "text": "    lVar9 = EventFramework::GetMassivePcContentDirector(uVar7);"
-        },
-        {
-          "rva": 0,
-          "text": "    lVar2 = Control::LocalPlayer;"
-        },
-        {
-          "rva": 0,
-          "text": "    if (lVar8 == 0) {"
-        },
-        {
-          "rva": 0,
-          "text": "      if (lVar9 == 0) {"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0;"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "      lVar8 = lVar9 + 0x538;"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    else {"
-        },
-        {
-          "rva": 0,
-          "text": "      lVar8 = lVar8 + 0x528;"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    if ((*(char *)(lVar8 + 1) == '\\0') || (lVar8 == 0)) {"
-        },
-        {
-          "rva": 0,
-          "text": "      return 0;"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    if (*(byte *)(lVar8 + 0x18) <= (byte)uVar5) {"
-        },
-        {
-          "rva": 0,
-          "text": "      return 0;"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    uVar1 = *(uint *)(lVar8 + 0x20 + (ulonglong)(uVar5 & 0xff) * 4);"
-        },
-        {
-          "rva": 0,
-          "text": "    if (uVar1 < 0x84ce) {"
-        },
-        {
-          "rva": 0,
-          "text": "      if (uVar1 == 0x84cd) {"
-        },
-        {
-          "rva": 0,
-          "text": "        if ((Control::LocalPlayer != 0) &&"
-        },
-        {
-          "rva": 0,
-          "text": "           (cVar3 = Character::HasStatus(Control::LocalPlayer,0xe7e), cVar3 == '\\x01'))",
-          "comment": "状态 3710「精准闪躲」"
-        },
-        {
-          "rva": 0,
-          "text": "        {"
-        },
-        {
-          "rva": 0,
-          "text": "          return 0x86d3;",
-          "comment": "技能 34515「精准强击」"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "      else if (uVar1 == 0x28a1) {"
-        },
-        {
-          "rva": 0,
-          "text": "        if (Control::LocalPlayer != 0) {"
-        },
-        {
-          "rva": 0,
-          "text": "          cVar3 = Character::HasStatus(Control::LocalPlayer,0x5bb);",
-          "comment": "状态 1467「黄色的颜料」"
-        },
-        {
-          "rva": 0,
-          "text": "          if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "            return 0x2817;",
-          "comment": "技能 10263「黄色陆行鸟之笔」"
-        },
-        {
-          "rva": 0,
-          "text": "          }"
-        },
-        {
-          "rva": 0,
-          "text": "          cVar3 = Character::HasStatus(lVar2,0x5bc);",
-          "comment": "状态 1468「蓝色的颜料」"
-        },
-        {
-          "rva": 0,
-          "text": "          if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "            return 0x2819;",
-          "comment": "技能 10265「蓝色陆行鸟之笔」"
-        },
-        {
-          "rva": 0,
-          "text": "          }"
-        },
-        {
-          "rva": 0,
-          "text": "          cVar3 = Character::HasStatus(lVar2,0x5bd);",
-          "comment": "状态 1469「黑色的颜料」"
-        },
-        {
-          "rva": 0,
-          "text": "          if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "            return 0x2818;",
-          "comment": "技能 10264「黑色陆行鸟之笔」"
-        },
-        {
-          "rva": 0,
-          "text": "          }"
-        },
-        {
-          "rva": 0,
-          "text": "          cVar3 = Character::HasStatus(lVar2,0x5be);",
-          "comment": "状态 1470「红色的颜料」"
-        },
-        {
-          "rva": 0,
-          "text": "          if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "            return 0x2816;",
-          "comment": "技能 10262「红色陆行鸟之笔」"
-        },
-        {
-          "rva": 0,
-          "text": "          }"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "      else if (uVar1 == 0x3785) {"
-        },
-        {
-          "rva": 0,
-          "text": "        if (Control::LocalPlayer != 0) {"
-        },
-        {
-          "rva": 0,
-          "text": "          cVar3 = Character::HasStatus(Control::LocalPlayer,0x6c6);",
-          "comment": "状态 1734「持有圣剑」"
-        },
-        {
-          "rva": 0,
-          "text": "          if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "            return 0x384e;",
-          "comment": "技能 14414「圣剑攻击」"
-        },
-        {
-          "rva": 0,
-          "text": "          }"
-        },
-        {
-          "rva": 0,
-          "text": "          cVar3 = Character::HasStatus(lVar2,0x6c5);",
-          "comment": "状态 1733「持有圣盾」"
-        },
-        {
-          "rva": 0,
-          "text": "          if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "            return 0x384f;",
-          "comment": "技能 14415「圣盾防御」"
-        },
-        {
-          "rva": 0,
-          "text": "          }"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "      else if (((uVar1 == 0x4e32) && (Control::LocalPlayer != 0)) &&"
-        },
-        {
-          "rva": 0,
-          "text": "              (cVar3 = Character::HasStatus(Control::LocalPlayer,0x8d8),",
-          "comment": "状态 2264「抵御冲击准备」"
-        },
-        {
-          "rva": 0,
-          "text": "              cVar3 == '\\x01')) {"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0x4e1a;",
-          "comment": "技能 19994「抵御冲击」"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    else if (uVar1 == 0xa28c) {"
-        },
-        {
-          "rva": 0,
-          "text": "      uVar4 = sub_E11010(WeatherManager::Instance);"
-        },
-        {
-          "rva": 0,
-          "text": "      switch(uVar4) {"
-        },
-        {
-          "rva": 0,
-          "text": "      case 1:"
-        },
-        {
-          "rva": 0,
-          "text": "      case 2:"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xa28d;",
-          "comment": "技能 41613「日光浴」"
-        },
-        {
-          "rva": 0,
-          "text": "      case 3:"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xa28e;",
-          "comment": "技能 41614「晚风凉」"
-        },
-        {
-          "rva": 0,
-          "text": "      case 7:"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xa28f;",
-          "comment": "技能 41615「恩惠雨」"
-        },
-        {
-          "rva": 0,
-          "text": "      case 0xbe:"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xa290;",
-          "comment": "技能 41616「空蜃景」"
-        },
-        {
-          "rva": 0,
-          "text": "      case 0xbf:"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xa291;",
-          "comment": "技能 41617「水蜃景」"
-        },
-        {
-          "rva": 0,
-          "text": "      case 0xc0:"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xa292;",
-          "comment": "技能 41618「以太浴」"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    else if (uVar1 == 0xa2a4) {"
-        },
-        {
-          "rva": 0,
-          "text": "      if (Control::LocalPlayer != 0) {"
-        },
-        {
-          "rva": 0,
-          "text": "        cVar3 = Character::HasStatus(Control::LocalPlayer,0x10a9);",
-          "comment": "状态 4265「神圣审判预言」"
-        },
-        {
-          "rva": 0,
-          "text": "        if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "          return 0xa2a5;",
-          "comment": "技能 41637「神圣审判」"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 0,
-          "text": "        cVar3 = Character::HasStatus(lVar2,0x10aa);",
-          "comment": "状态 4266「天崩地裂预言」"
-        },
-        {
-          "rva": 0,
-          "text": "        if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "          return 0xa2a6;",
-          "comment": "技能 41638「天崩地裂」"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 0,
-          "text": "        cVar3 = Character::HasStatus(lVar2,0x10ab);",
-          "comment": "状态 4267「天之恩典预言」"
-        },
-        {
-          "rva": 0,
-          "text": "        if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "          return 0xa2a7;",
-          "comment": "技能 41639「天之恩典」"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 0,
-          "text": "        cVar3 = Character::HasStatus(lVar2,0x10ac);",
-          "comment": "状态 4268「陨石预言」"
-        },
-        {
-          "rva": 0,
-          "text": "        if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "          return 0xa2a8;",
-          "comment": "技能 41640「陨石」"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    else if ((uVar1 == 0xb606) && (Control::LocalPlayer != 0)) {"
-        },
-        {
-          "rva": 0,
-          "text": "      cVar3 = Character::HasStatus(Control::LocalPlayer,0x12ba);",
-          "comment": "状态 4794「舞蹈：剑舞」"
-        },
-        {
-          "rva": 0,
-          "text": "      if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xb607;",
-          "comment": "技能 46599「剑舞」"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "      cVar3 = Character::HasStatus(lVar2,0x12bb);",
-          "comment": "状态 4795「舞蹈：魅惑探戈」"
-        },
-        {
-          "rva": 0,
-          "text": "      if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xb608;",
-          "comment": "技能 46600「魅惑探戈」"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "      cVar3 = Character::HasStatus(lVar2,0x12bc);",
-          "comment": "状态 4796「舞蹈：双人吉特巴」"
-        },
-        {
-          "rva": 0,
-          "text": "      if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xb609;",
-          "comment": "技能 46601「双人吉特巴」"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "      cVar3 = Character::HasStatus(lVar2,0x12bd);",
-          "comment": "状态 4797「舞蹈：神秘华尔兹」"
-        },
-        {
-          "rva": 0,
-          "text": "      if (cVar3 == '\\x01') {"
-        },
-        {
-          "rva": 0,
-          "text": "        return 0xb60a;",
-          "comment": "技能 46602「神秘华尔兹」"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "    return *(uint *)(lVar8 + (ulonglong)(uVar5 & 0xff) * 4 + 0x20);"
         },
         {
           "rva": 9295576,
-          "text": "  case 0xd:"
+          "text": "    case 13:"
         },
         {
           "rva": 9295576,
-          "text": "    return 4;",
+          "text": "        return 4;",
+          "gameIdRvas": [
+            9295576
+          ],
           "comment": "技能 4「坐骑」"
         },
         {
           "rva": 9295633,
-          "text": "  case 0x14:"
+          "text": "    case 20:"
         },
         {
           "rva": 9295633,
-          "text": "    return 0x4e5d;",
+          "text": "        return 20061;",
+          "gameIdRvas": [
+            9295633
+          ],
           "comment": "技能 20061「时尚配饰」"
         },
         {
-          "rva": 0,
-          "text": "  }"
+          "rva": 9295644,
+          "text": "    default:"
         },
         {
           "rva": 9295644,
-          "text": "  return 0;"
+          "text": "        return 0;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
         },
         {
           "rva": 0,
@@ -9614,22 +10818,8 @@
         }
       ],
       "entrySignature": "40 53 48 83 EC 20 FF C9 8B DA 83 F9 13 0F 87 ?? ?? ?? ?? 48 63 C1 48 8D 15 ?? ?? ?? ??",
-      "recoveredBranchRvas": [
-        9295497,
-        9295505,
-        9295517,
-        9295534,
-        9295543,
-        9295555,
-        9295565,
-        9295576,
-        9295587,
-        9295611,
-        9295623,
-        9295633
-      ],
       "functionDocumentation": {
-        "summary": "类型 1 直接返回传入 Action ID。其它类型按跳表读取 Item、GeneralAction 或职业专用列表，失败时返回 0。尾调用共享块中的 R8／R9 活入值独立标注。",
+        "summary": "按动作类型读取技能编号。副本动作通过槽位交给 DutyActionManager 解析。",
         "parameters": [
           {
             "name": "actionType",
@@ -9641,7 +10831,8 @@
           }
         ],
         "returns": "返回可用于读取 Action 行的编号。解析失败时返回 0。"
-      }
+      },
+      "fileOffset": 9292384
     },
     {
       "name": "ActionManager.UsesRecastGroup77To80",
@@ -9673,7 +10864,8 @@
         },
         {
           "rva": 9295925,
-          "text": "    uint8_t group = action->RecastGroup;"
+          "text": "    uint8_t group = action->RecastGroup;",
+          "comment": "主复唱组在 Action +0x2E。"
         },
         {
           "rva": 9295929,
@@ -9703,7 +10895,7 @@
       "rva": 9302720,
       "endRva": 9303428,
       "annotations": [],
-      "evidence": "FFXIVClientStructs ActionManager.cs 第 143 行签名（E8 ?? ?? ?? ?? 8B D0 48 8B CD 8B F0）在本构建解析后与 .pdata 入口一致。按动作类别分派，物品沿 Item→ItemAction→Action 读取，特殊复唱组再按副本动作槽调整。",
+      "evidence": "逐条比对三个连续展开信息覆盖的函数体和 14 项跳表。核对相对跳转、被调函数、两版 EXH 列和位。Action 复唱组、职业与标志字节及 ClassJob 第 29 列的物理偏移随行布局改变，分支结果相同。",
       "cppPseudocode": [
         {
           "rva": 9302720,
@@ -9714,374 +10906,141 @@
           "text": "{"
         },
         {
-          "rva": 0,
-          "text": "  byte mainGroup;"
-        },
-        {
-          "rva": 0,
-          "text": "  char cVar2;"
-        },
-        {
-          "rva": 0,
-          "text": "  byte bVar3;"
-        },
-        {
-          "rva": 0,
-          "text": "  byte bVar4;"
-        },
-        {
-          "rva": 0,
-          "text": "  uint uVar5;"
-        },
-        {
-          "rva": 0,
-          "text": "  ushort *puVar6;"
-        },
-        {
-          "rva": 0,
-          "text": "  longlong lVar7;"
-        },
-        {
-          "rva": 0,
-          "text": "  longlong lVar8;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined8 uVar9;"
-        },
-        {
-          "rva": 0,
-          "text": "  longlong massiveDirector;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined2 *puVar11;"
-        },
-        {
           "rva": 9302768,
-          "text": "  switch(actionType) {"
+          "text": "    switch (actionType) {"
         },
         {
           "rva": 9302858,
-          "text": "  case 1:"
+          "text": "    case 1:"
         },
         {
           "rva": 0,
-          "text": "    break;"
+          "text": "        break;"
+        },
+        {
+          "rva": 9303229,
+          "text": "    case 2: {"
         },
         {
           "rva": 9303231,
-          "text": "  case 2: {"
+          "text": "        const auto* item = GetItemRowById(actionId);"
         },
         {
-          "rva": 9303231,
-          "text": "    const Component::Exd::Sheets::Item* item = GetItemRowById(actionId);"
+          "rva": 9303239,
+          "text": "        if (!item) return -1;"
         },
         {
-          "rva": 9303236,
-          "text": "    if (!item) {"
+          "rva": 9303248,
+          "text": "        const auto* itemAction = ExdModule::GetItemActionRow(item->ItemAction);"
         },
         {
-          "rva": 9303353,
-          "text": "      return -1;"
+          "rva": 9303256,
+          "text": "        if (!itemAction) return -1;"
         },
         {
-          "rva": 0,
-          "text": "    }"
+          "rva": 9303261,
+          "text": "        const auto* action = ReadAction(itemAction->Column4);",
+          "comment": "ItemAction 第 4 列，读取技能编号。"
         },
         {
-          "rva": 9303241,
-          "text": "    puVar11 = (undefined2 *)sub_834A10(item->ItemAction);"
+          "rva": 9303269,
+          "text": "        if (!action || !action->CooldownGroup) return -1;"
         },
         {
-          "rva": 9303253,
-          "text": "    if (puVar11 == (undefined2 *)0x0) {"
-        },
-        {
-          "rva": 9303353,
-          "text": "      return -1;"
+          "rva": 9303279,
+          "text": "        return action->CooldownGroup - 1;"
         },
         {
           "rva": 0,
           "text": "    }"
-        },
-        {
-          "rva": 9303258,
-          "text": "    const Component::Exd::Sheets::Action* itemAction = ReadAction(*puVar11);",
-          "comment": "读取技能表行。"
-        },
-        {
-          "rva": 9303266,
-          "text": "    if (!itemAction) {"
-        },
-        {
-          "rva": 9303353,
-          "text": "      return -1;"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 9303271,
-          "text": "    if (itemAction->CooldownGroup == 0) {"
-        },
-        {
-          "rva": 9303353,
-          "text": "      return -1;"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 9303271,
-          "text": "    return itemAction->CooldownGroup - 1;"
         },
         {
           "rva": 9303297,
-          "text": "  } case 3:"
+          "text": "    case 3:"
         },
         {
           "rva": 9303297,
-          "text": "    return 0x3f;"
+          "text": "        return 63;"
         },
         {
-          "rva": 9303348,
-          "text": "  default:"
-        },
-        {
-          "rva": 9303348,
-          "text": "    goto LAB_1408df534;"
+          "rva": 9302770,
+          "text": "    case 5: {"
         },
         {
           "rva": 9302772,
-          "text": "  case 5:"
+          "text": "        const int slot = FindDutyActionSlot(actionId);",
+          "comment": "按当前副本动作列表查找槽位。未命中时读取 GeneralAction。"
         },
         {
-          "rva": 9302772,
-          "text": "    uVar5 = sub_902B60(actionId);"
-        },
-        {
-          "rva": 9302777,
-          "text": "    if ((int)uVar5 < 0) {"
+          "rva": 9302779,
+          "text": "        if (slot < 0) {"
         },
         {
           "rva": 9302795,
-          "text": "      lVar7 = sub_832EE0(actionId);"
+          "text": "            const auto* generalAction = ExdModule::GetGeneralActionRow(actionId);"
         },
         {
-          "rva": 9302800,
-          "text": "      if (lVar7 == 0) {"
+          "rva": 9302803,
+          "text": "            if (!generalAction || !generalAction->Column5) return -1;"
         },
         {
-          "rva": 9303353,
-          "text": "        return -1;"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 9302809,
-          "text": "      if (*(byte *)(lVar7 + 0x11) == 0) {"
-        },
-        {
-          "rva": 9303353,
-          "text": "        return -1;"
+          "rva": 9302821,
+          "text": "            return generalAction->Column5 - 1;",
+          "comment": "GeneralAction 第 5 列，组号从 1 起算。"
         },
         {
           "rva": 0,
-          "text": "      }"
+          "text": "        }"
         },
         {
-          "rva": 9302809,
-          "text": "      return *(byte *)(lVar7 + 0x11) - 1;"
+          "rva": 9302784,
+          "text": "        actionId = DutyActionManager::GetDutyActionId(static_cast<uint8_t>(slot));"
+        },
+        {
+          "rva": 0,
+          "text": "        break;"
         },
         {
           "rva": 0,
           "text": "    }"
-        },
-        {
-          "rva": 9302781,
-          "text": "    actionId = GetDutyActionId(uVar5 & 0xff);"
-        },
-        {
-          "rva": 0,
-          "text": "    break;"
         },
         {
           "rva": 9303318,
-          "text": "  case 8:"
+          "text": "    case 8:"
         },
         {
           "rva": 9303318,
-          "text": "    if (cRam0000000142aa0a0c == '\\x19') {"
+          "text": "        return *reinterpret_cast<const uint8_t*>(0x142AA0A0C) == 25 ? 65 : -1;",
+          "comment": "此处比较全局字节，字段身份尚待复核。"
         },
         {
-          "rva": 9303327,
-          "text": "      return 0x41;"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 9303353,
-          "text": "    return -1;"
+          "rva": 9302839,
+          "text": "    case 14: {"
         },
         {
           "rva": 9302841,
-          "text": "  case 0xe:"
+          "text": "        const auto* pvpAction = ExdModule::GetPvPActionRow(actionId);"
         },
         {
-          "rva": 9302841,
-          "text": "    puVar6 = (ushort *)sub_8337E0(actionId);"
-        },
-        {
-          "rva": 9302846,
-          "text": "    if (puVar6 == (ushort *)0x0) {"
-        },
-        {
-          "rva": 9303353,
-          "text": "      return -1;"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
+          "rva": 9302849,
+          "text": "        if (!pvpAction) return -1;"
         },
         {
           "rva": 9302855,
-          "text": "    actionId = (uint)*puVar6;"
+          "text": "        actionId = pvpAction->Column0;",
+          "comment": "PvPAction 行起始的 16 位技能编号。"
         },
         {
           "rva": 0,
-          "text": "  }"
+          "text": "        break;"
         },
         {
-          "rva": 9302867,
-          "text": "  bVar4 = PlayerState::GetClassJobId(playerState,0);"
-        },
-        {
-          "rva": 9302877,
-          "text": "  const Component::Exd::Sheets::Action* action = ReadAction(actionId);",
-          "comment": "读取技能表行。"
-        },
-        {
-          "rva": 9302894,
-          "text": "  lVar8 = sub_BDF710(playerState,0);"
-        },
-        {
-          "rva": 9302902,
-          "text": "  if ((!action) || (lVar8 == 0)) {"
+          "rva": 0,
+          "text": "    }"
         },
         {
           "rva": 9303348,
-          "text": "LAB_1408df534:"
-        },
-        {
-          "rva": 9303353,
-          "text": "    return -1;"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 9302920,
-          "text": "  mainGroup = action->CooldownGroup;"
-        },
-        {
-          "rva": 9302924,
-          "text": "  if (1 < (byte)(mainGroup + 0xaf)) {"
-        },
-        {
-          "rva": 9303102,
-          "text": "    if (4 < (byte)(mainGroup + 0xad)) {"
-        },
-        {
-          "rva": 9303109,
-          "text": "      if (mainGroup == 0x3a) {"
-        },
-        {
-          "rva": 9303114,
-          "text": "        return 0x39;"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 9303135,
-          "text": "      if (mainGroup == 0x42) {"
-        },
-        {
-          "rva": 9303327,
-          "text": "        return 0x41;"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 9303144,
-          "text": "      cVar2 = action->ClassJob;"
-        },
-        {
-          "rva": 9303150,
-          "text": "      bVar3 = mainGroup;"
-        },
-        {
-          "rva": 9303144,
-          "text": "      if ((((cVar2 != '\\0') && ((int)cVar2 != (uint)bVar4)) &&"
-        },
-        {
-          "rva": 9303144,
-          "text": "          ((int)cVar2 != (uint)*(byte *)(lVar8 + 0x60))) &&"
-        },
-        {
-          "rva": 9303165,
-          "text": "         ((bVar4 = action->Flags3B & 2, bVar4 == 0 || ((action->Flags3D & 4) != 0)))"
-        },
-        {
-          "rva": 0,
-          "text": "         ) {"
-        },
-        {
-          "rva": 9303179,
-          "text": "        if (cVar2 != -1) {"
-        },
-        {
-          "rva": 9303353,
-          "text": "          return -1;"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 9303188,
-          "text": "        if (bVar4 == 0) {"
-        },
-        {
-          "rva": 9303353,
-          "text": "          return -1;"
-        },
-        {
-          "rva": 0,
-          "text": "        }"
-        },
-        {
-          "rva": 9303196,
-          "text": "        bVar3 = action->Flags3D & 4;"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 9303196,
-          "text": "      if (bVar3 == 0) {"
+          "text": "    default:"
         },
         {
           "rva": 9303353,
@@ -10089,183 +11048,141 @@
         },
         {
           "rva": 0,
-          "text": "      }"
+          "text": "    }"
+        },
+        {
+          "rva": 0,
+          "text": ""
+        },
+        {
+          "rva": 9302867,
+          "text": "    const uint8_t classJobId = GetPlayerClassJob(playerState, 0);"
+        },
+        {
+          "rva": 9302877,
+          "text": "    const auto* action = ReadAction(actionId);"
+        },
+        {
+          "rva": 9302894,
+          "text": "    const auto* job = GetPlayerClassJobRow(playerState, 0);"
+        },
+        {
+          "rva": 9302902,
+          "text": "    if (!action || !job) return -1;"
+        },
+        {
+          "rva": 9302920,
+          "text": "    const uint8_t group = action->CooldownGroup;",
+          "comment": "Action 第 41 列。国服 7.59 偏移 +0x2E。"
+        },
+        {
+          "rva": 9302924,
+          "text": "    if (group == 81 || group == 82) {"
+        },
+        {
+          "rva": 9302949,
+          "text": "        const auto* director = GetContentDirector(EventFramework::GetInstance());"
+        },
+        {
+          "rva": 9302965,
+          "text": "        const auto* massiveDirector = GetMassivePcContentDirector(EventFramework::GetInstance());"
+        },
+        {
+          "rva": 9302975,
+          "text": "        const DutyActionManager* duty = director ? &director->DutyActionManager"
+        },
+        {
+          "rva": 9302989,
+          "text": "            : massiveDirector ? &massiveDirector->DutyActionManager : nullptr;"
+        },
+        {
+          "rva": 9302996,
+          "text": "        if (duty && duty->CurrentContentExActionRowId) {"
+        },
+        {
+          "rva": 9303007,
+          "text": "            for (uint8_t slot = 0; slot < duty->NumValidSlots; ++slot) {"
+        },
+        {
+          "rva": 9303030,
+          "text": "                if (GetDutyActionIdForSlot(duty, slot) == actionId) {"
+        },
+        {
+          "rva": 9303057,
+          "text": "                    const int offset = static_cast<int8_t>(slot);"
+        },
+        {
+          "rva": 9303084,
+          "text": "                    return offset < 0 ? group - 1 : group - 1 + offset;"
+        },
+        {
+          "rva": 0,
+          "text": "                }"
+        },
+        {
+          "rva": 0,
+          "text": "            }"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 9303084,
+          "text": "        return group - 1;"
         },
         {
           "rva": 0,
           "text": "    }"
         },
         {
-          "rva": 9303210,
-          "text": "    return mainGroup - 1;"
+          "rva": 9303102,
+          "text": "    if (group >= 83 && group <= 87) return group - 1;"
+        },
+        {
+          "rva": 9303109,
+          "text": "    if (group == 58) return 57;"
+        },
+        {
+          "rva": 9303135,
+          "text": "    if (group == 66) return 65;"
+        },
+        {
+          "rva": 9303144,
+          "text": "    const int requiredJob = action->ClassJob;"
+        },
+        {
+          "rva": 9303156,
+          "text": "    if (requiredJob && requiredJob != classJobId && requiredJob != job->Column29) {",
+          "comment": "ClassJob 第 29 列。国服 7.59 偏移 +0x60。"
+        },
+        {
+          "rva": 9303165,
+          "text": "        const bool allowOtherJobs = (action->Flags3B & 2) != 0;"
+        },
+        {
+          "rva": 9303173,
+          "text": "        const bool isPvP = (action->Flags3D & 4) != 0;"
+        },
+        {
+          "rva": 9303179,
+          "text": "        if (!allowOtherJobs || (isPvP && requiredJob != -1)) return -1;"
         },
         {
           "rva": 0,
-          "text": "  }"
+          "text": "    }"
         },
         {
-          "rva": 9302941,
-          "text": "  uVar9 = EventFramework::GetInstance();"
-        },
-        {
-          "rva": 9302949,
-          "text": "  lVar8 = GetContentDirector(uVar9);"
-        },
-        {
-          "rva": 9302957,
-          "text": "  uVar9 = EventFramework::GetInstance();"
-        },
-        {
-          "rva": 9302965,
-          "text": "  massiveDirector = GetMassivePcContentDirector(uVar9);"
-        },
-        {
-          "rva": 9302970,
-          "text": "  if (lVar8 == 0) {"
-        },
-        {
-          "rva": 9302984,
-          "text": "    if (massiveDirector == 0) goto code_r0x0001408df406;"
-        },
-        {
-          "rva": 9302989,
-          "text": "    lVar8 = massiveDirector + 0x538;"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 0,
-          "text": "  else {"
-        },
-        {
-          "rva": 9302975,
-          "text": "    lVar8 = lVar8 + 0x528;"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 9302996,
-          "text": "  if (((*(char *)(lVar8 + 1) != '\\0') && (lVar8 != 0)) &&"
-        },
-        {
-          "rva": 9303007,
-          "text": "     (bVar4 = 0, *(char *)(lVar8 + 0x18) != '\\0')) {"
-        },
-        {
-          "rva": 0,
-          "text": "    do {"
-        },
-        {
-          "rva": 9303030,
-          "text": "      uVar5 = sub_9026A0(lVar8,bVar4);"
-        },
-        {
-          "rva": 9303035,
-          "text": "      if (uVar5 == actionId) goto code_r0x0001408df408;"
-        },
-        {
-          "rva": 9303039,
-          "text": "      bVar4 = bVar4 + 1;"
-        },
-        {
-          "rva": 9303041,
-          "text": "    } while (bVar4 < *(byte *)(lVar8 + 0x18));"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 0,
-          "text": "code_r0x0001408df406:"
-        },
-        {
-          "rva": 9303046,
-          "text": "  bVar4 = 0xff;"
-        },
-        {
-          "rva": 0,
-          "text": "code_r0x0001408df408:"
-        },
-        {
-          "rva": 9303060,
-          "text": "  if ((char)bVar4 < '\\0') {"
-        },
-        {
-          "rva": 9303048,
-          "text": "    return action->CooldownGroup - 1;"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 9303048,
-          "text": "  return (action->CooldownGroup - 1) + (int)(char)bVar4;"
+          "rva": 9303202,
+          "text": "    return group ? group - 1 : -1;"
         },
         {
           "rva": 0,
           "text": "}"
         }
       ],
-      "pseudocode": [
-        {
-          "rva": 9302720,
-          "text": "按动作类别分派，物品沿 Item→ItemAction→Action 读取，特殊复唱组再按副本动作槽调整。"
-        }
-      ],
+      "pseudocode": [],
       "entrySignature": "48 89 5C 24 10 48 89 6C 24 18 56 48 83 EC 20 FF CA 41 8B F0 83 FA 0D 0F 87 ?? ?? ?? ??",
-      "recoveredBranchRvas": [
-        9302770,
-        9302781,
-        9302793,
-        9302809,
-        9302821,
-        9302839,
-        9302855,
-        9302858,
-        9302911,
-        9302920,
-        9302936,
-        9302975,
-        9302984,
-        9302989,
-        9302996,
-        9303002,
-        9303007,
-        9303024,
-        9303039,
-        9303046,
-        9303048,
-        9303064,
-        9303084,
-        9303102,
-        9303109,
-        9303114,
-        9303135,
-        9303144,
-        9303152,
-        9303156,
-        9303165,
-        9303173,
-        9303179,
-        9303188,
-        9303196,
-        9303204,
-        9303210,
-        9303229,
-        9303241,
-        9303258,
-        9303271,
-        9303279,
-        9303297,
-        9303318,
-        9303327
-      ],
       "functionDocumentation": {
         "summary": "查找主复唱组。",
         "parameters": [
@@ -10279,7 +11196,8 @@
           }
         ],
         "returns": "返回主复唱组编号。无效时返回 -1。"
-      }
+      },
+      "fileOffset": 9299648
     },
     {
       "name": "FFXIV.Client.Game.ActionManager.UseActionLocation",
@@ -18601,11 +19519,11 @@
         },
         {
           "rva": 9330800,
-          "text": "  controlOrConfig = _DAT_1428fe910;"
+          "text": "  controlOrConfig = Framework::Instance;"
         },
         {
           "rva": 9330840,
-          "text": "  if ((Control::GetLocalPlayer != 0) && (_DAT_1428fe910 != 0)) {"
+          "text": "  if ((Control::GetLocalPlayer != 0) && (Framework::Instance != 0)) {"
         },
         {
           "rva": 9330875,
@@ -18654,7 +19572,7 @@
         },
         {
           "rva": 9330953,
-          "text": "          sub_18358C0(0x142aa7b30,&fStack_18,followTargetId);"
+          "text": "          Control::SetFacingFromDirection(&Control::Instance, &fStack_18, followTargetId);"
         },
         {
           "rva": 0,
@@ -18718,7 +19636,7 @@
         {
           "rva": 9331266,
           "text": "    if (group < 80) return &this->Cooldowns[group];",
-          "comment": "常规复唱组直接索引管理器自己的记录。"
+          "comment": "管理器 +0x188 处的常规复唱数组，每项 20 字节。"
         },
         {
           "rva": 9331300,
@@ -20488,7 +21406,7 @@
         },
         {
           "rva": 9336645,
-          "text": "    uint8_t classJobId = GetPlayerClassJob(playerState, 0);"
+          "text": "    uint8_t classJobId = GetPlayerClassJob(&PlayerState::Instance, 0);"
         },
         {
           "rva": 9336655,
@@ -20498,7 +21416,7 @@
         {
           "rva": 9336664,
           "text": "    const Component::Exd::Sheets::ClassJobCategory* category = ReadClassJobCategory(action->ClassJobCategory);",
-          "comment": "Action 行的第 51 字节保存职业分类行号；按该编号查找 ClassJobCategory。"
+          "comment": "Action.ClassJobCategory 位于 +0x33（EXH 列 50），保存职业分类行号。"
         },
         {
           "rva": 9336669,
@@ -20549,7 +21467,7 @@
         {
           "rva": 9336741,
           "text": "    const Component::Exd::Sheets::ClassJobCategory* category = ReadClassJobCategory(action->ClassJobCategory);",
-          "comment": "Action 行的第 51 字节保存职业分类行号；按该编号查找 ClassJobCategory。"
+          "comment": "Action.ClassJobCategory 位于 +0x33（EXH 列 50），保存职业分类行号。"
         },
         {
           "rva": 9336746,
@@ -27411,7 +28329,8 @@
         },
         {
           "rva": 9345433,
-          "text": "  switch(action->PrimaryCostType - 0x16) {"
+          "text": "  switch(action->PrimaryCostType - 0x16) {",
+          "comment": "7.59 按普通职业量谱判定。新版在职业特例中还区分量谱模式。"
         },
         {
           "rva": 9345781,
@@ -29952,7 +30871,8 @@
         },
         {
           "rva": 9348641,
-          "text": "    switch (actionId) {"
+          "text": "    switch (actionId) {",
+          "comment": "7.59 的采集特例从技能 272、273 开始；新版另有 215、232 和一组制作技能。"
         },
         {
           "rva": 9348680,
@@ -32774,20 +33694,29 @@
       "category": "ActionManager",
       "rva": 9355312,
       "endRva": 9356051,
-      "evidence": "FFCS ActionManager 固定提交的唯一签名命中 RVA 0x8EC030。实读调用入口和子分支后整理原型、可核实的数据与控制流。 FFCS 源文件第 295 行。从 ActionManager 的咏唱动作类型和 ID 找回复唱组，按槽数量修正主组，检查附加组，然后清理当前的咏唱与地面操作状态。",
-      "cppLocalNames": {
-        "param_1": "manager",
-        "uVar1": "castActionType",
-        "puVar7": "recastDetail",
-        "plVar10": "localCharacter"
-      },
+      "evidence": "逐段检查两套 EXE 的 8 段展开信息、每个调用及返回路径。充能等级上限 100→110。Benchmark 优先取 ActionSkin 子行的咏唱动画；复位角色及管理器时使用新布局。末尾直接尾调用 AgentHud 的咏唱条关闭函数。",
       "pseudocode": [],
-      "annotations": [],
-      "cppPseudocode": [
+      "annotations": [
         {
-          "rva": 0,
-          "text": "// 从 ActionManager 的咏唱动作类型和 ID 找回复唱组，按槽数量修正主组，检查附加组，然后清理当前的咏唱与地面操作状态。"
+          "rva": 9355856,
+          "kind": "Action",
+          "id": 2,
+          "evidence": "操作数与 ActionManager.CastSpellId 比较。"
         },
+        {
+          "rva": 9355939,
+          "kind": "Action",
+          "id": 5,
+          "evidence": "操作数与 ActionManager.CastSpellId 比较。"
+        },
+        {
+          "rva": 9355939,
+          "kind": "Action",
+          "id": 6,
+          "evidence": "操作数与 ActionManager.CastSpellId 比较。"
+        }
+      ],
+      "cppPseudocode": [
         {
           "rva": 9355312,
           "text": "void ActionManager::OnCastCancelled()"
@@ -32797,287 +33726,121 @@
           "text": "{"
         },
         {
-          "rva": 0,
-          "text": "  const auto manager = reinterpret_cast<uintptr_t>(this);"
-        },
-        {
-          "rva": 0,
-          "text": "  uint castActionType;"
-        },
-        {
-          "rva": 0,
-          "text": "  char cVar2;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined2 uVar3;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined4 uVar4;"
-        },
-        {
-          "rva": 0,
-          "text": "  int iVar5;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined4 uVar6;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined1 *recastDetail;"
-        },
-        {
-          "rva": 0,
-          "text": "  short *psVar8;"
-        },
-        {
-          "rva": 0,
-          "text": "  byte *pbVar9;"
-        },
-        {
-          "rva": 0,
-          "text": "  longlong *localCharacter;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined8 uVar11;"
-        },
-        {
-          "rva": 0,
-          "text": "  longlong lVar12;"
-        },
-        {
-          "rva": 0,
-          "text": "  undefined8 unaff_RBX;"
-        },
-        {
-          "rva": 0,
-          "text": "  float fVar13;"
-        },
-        {
-          "rva": 0,
-          "text": "  float fVar14;"
-        },
-        {
-          "rva": 0,
-          "text": ""
-        },
-        {
-          "rva": 9355312,
-          "text": "  localCharacter = Control::GetLocalPlayer;"
+          "rva": 9355352,
+          "text": "    auto* character = Control::GetLocalPlayer;"
         },
         {
           "rva": 9355327,
-          "text": "  uVar6 = this->CastActionId;"
+          "text": "    const uint32_t actionId = this->CastActionId;"
         },
         {
           "rva": 9355363,
-          "text": "  castActionType = this->CastActionType;"
+          "text": "    const auto actionType = this->CastActionType;"
         },
         {
-          "rva": 9355367,
-          "text": "  uVar4 = ActionManager::GetRecastGroup(manager,castActionType & 0xff,uVar6);",
-          "comment": "查找主复唱组。"
+          "rva": 9355371,
+          "text": "    const int group = GetRecastGroup(actionType, actionId);"
         },
         {
           "rva": 9355381,
-          "text": "  recastDetail = (undefined1 *)ActionManager::GetRecastGroupDetail(manager,uVar4);",
-          "comment": "读取复唱组记录。"
+          "text": "    auto* recast = GetRecastGroupDetail(group);"
         },
         {
-          "rva": 9355392,
-          "text": "  if (recastDetail == (undefined1 *)0x0) goto LAB_1408ec130;"
+          "rva": 9355395,
+          "text": "    if (recast) {"
         },
         {
           "rva": 9355414,
-          "text": "  iVar5 = ActionManager::GetAdjustedRecastTime(castActionType,uVar6,1);",
-          "comment": "计算实际复唱时间。"
+          "text": "        const int recastMs = GetAdjustedRecastTime(actionType, actionId, true);"
         },
         {
-          "rva": 9355428,
-          "text": "  fVar14 = (float)iVar5 / _DAT_14211afcc;"
+          "rva": 9355431,
+          "text": "        const float seconds = static_cast<float>(recastMs) / 1000.0f;"
         },
         {
           "rva": 9355439,
-          "text": "  uVar4 = ActionManager::GetSpellIdForAction(castActionType,uVar6);",
-          "comment": "把动作类型及编号解析为技能。"
+          "text": "        const auto spellId = GetSpellIdForAction(actionType, actionId);"
         },
         {
           "rva": 9355450,
-          "text": "  ActionManager::GetMaxCharges(uVar4,0);",
-          "comment": "计算最大充能层数。"
+          "text": "        GetMaxCharges(spellId, 0);"
         },
         {
           "rva": 9355462,
-          "text": "  iVar5 = ActionManager::GetMaxCharges(uVar4,100);",
-          "comment": "计算最大充能层数。"
+          "text": "        bool clear = GetMaxCharges(spellId, 100) <= 1;",
+          "comment": "国服 7.59 按 100 级判定充能上限。"
         },
         {
           "rva": 9355470,
-          "text": "  if (iVar5 < 2) {"
-        },
-        {
-          "rva": 9355500,
-          "text": "LAB_1408ec0ec:"
-        },
-        {
-          "rva": 9355500,
-          "text": "    recastDetail[0x10] = 0;"
-        },
-        {
-          "rva": 9355504,
-          "text": "    *(undefined4 *)(recastDetail + 0xc) = 0;",
-          "comment": "写入 recastDetail 起点后 12 字节处的 32 位字段。"
-        },
-        {
-          "rva": 9355508,
-          "text": "    *(undefined8 *)(recastDetail + 4) = 0;",
-          "comment": "写入 recastDetail 起点后 4 字节处的 64 位字段。"
-        },
-        {
-          "rva": 9355512,
-          "text": "    *recastDetail = 0;"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 0,
-          "text": "  else {"
-        },
-        {
-          "rva": 9355472,
-          "text": "    fVar13 = *(float *)(recastDetail + 8);"
+          "text": "        if (!clear) {"
         },
         {
           "rva": 9355483,
-          "text": "    if (0.0 < fVar13) {"
-        },
-        {
-          "rva": 9355485,
-          "text": "      fVar13 = fVar13 + fVar14;"
-        },
-        {
-          "rva": 9355489,
-          "text": "      *(float *)(recastDetail + 8) = fVar13;",
-          "comment": "写入 recastDetail 起点后 8 字节处的 32 位字段。"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
+          "text": "            if (recast->Elapsed > 0.0f) recast->Elapsed += seconds;"
         },
         {
           "rva": 9355494,
-          "text": "    if (*(float *)(recastDetail + 0xc) <= fVar13) goto LAB_1408ec0ec;"
+          "text": "            clear = recast->Elapsed >= recast->Total;"
         },
         {
           "rva": 0,
-          "text": "  }"
+          "text": "        }"
+        },
+        {
+          "rva": 9355498,
+          "text": "        if (clear) {"
+        },
+        {
+          "rva": 9355500,
+          "text": "            WriteU8(recast, 0x10, 0);"
+        },
+        {
+          "rva": 9355504,
+          "text": "            recast->Total = 0.0f;"
+        },
+        {
+          "rva": 9355508,
+          "text": "            recast->ActionId = 0; recast->Elapsed = 0.0f;"
+        },
+        {
+          "rva": 9355512,
+          "text": "            recast->IsActive = 0;"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
         },
         {
           "rva": 9355524,
-          "text": "  iVar5 = ActionManager::GetAdditionalRecastGroup(manager,castActionType,uVar6);",
-          "comment": "查找附加复唱组。"
+          "text": "        const int extra = GetAdditionalRecastGroup(actionType, actionId);"
         },
         {
-          "rva": 9355534,
-          "text": "  if (-1 < iVar5) {"
+          "rva": 9355536,
+          "text": "        if (extra >= 0) {"
         },
         {
           "rva": 9355543,
-          "text": "    recastDetail = (undefined1 *)ActionManager::GetRecastGroupDetail(manager,iVar5);",
-          "comment": "读取复唱组记录。"
-        },
-        {
-          "rva": 9355548,
-          "text": "    if (recastDetail != (undefined1 *)0x0) {"
+          "text": "            if (auto* additional = GetRecastGroupDetail(extra)) {"
         },
         {
           "rva": 9355553,
-          "text": "      *recastDetail = 0;"
+          "text": "                additional->IsActive = 0;"
         },
         {
           "rva": 9355556,
-          "text": "      *(undefined8 *)(recastDetail + 4) = 0;",
-          "comment": "写入 recastDetail 起点后 4 字节处的 64 位字段。"
+          "text": "                additional->ActionId = 0; additional->Elapsed = 0.0f;"
         },
         {
           "rva": 9355560,
-          "text": "      *(undefined4 *)(recastDetail + 0xc) = 0;",
-          "comment": "写入 recastDetail 起点后 12 字节处的 32 位字段。"
+          "text": "                additional->Total = 0.0f;"
         },
         {
           "rva": 9355564,
-          "text": "      recastDetail[0x10] = 0;"
+          "text": "                WriteU8(additional, 0x10, 0);"
         },
         {
           "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 9355568,
-          "text": "LAB_1408ec130:"
-        },
-        {
-          "rva": 9355568,
-          "text": "  iVar5 = this->CastActionType;"
-        },
-        {
-          "rva": 9355576,
-          "text": "  if ((iVar5 - 1U < 2) || (iVar5 == 0xd)) {"
-        },
-        {
-          "rva": 9355688,
-          "text": "    uVar6 = ActionManager::GetSpellIdForAction(iVar5,this->CastActionId);",
-          "comment": "把动作类型及编号解析为技能。"
-        },
-        {
-          "rva": 9355698,
-          "text": "    lVar12 = ReadAction(uVar6);",
-          "comment": "读取技能表行。"
-        },
-        {
-          "rva": 9355703,
-          "text": "    if ((lVar12 != 0) && (*(char *)(lVar12 + 0x24) != '\\0')) {"
-        },
-        {
-          "rva": 9355716,
-          "text": "      psVar8 = (short *)sub_832A80();"
-        },
-        {
-          "rva": 9355724,
-          "text": "      if ((psVar8 != (short *)0x0) && (*psVar8 != 0)) {"
-        },
-        {
-          "rva": 9355729,
-          "text": "        lVar12 = sub_835DA0(*psVar8);"
-        },
-        {
-          "rva": 9355747,
-          "text": "        if (lVar12 != 0) {"
-        },
-        {
-          "rva": 9355752,
-          "text": "          sub_8BD860(localCharacter + 0x146,*psVar8,0);"
-        },
-        {
-          "rva": 9355770,
-          "text": "          if (*(char *)(lVar12 + 8) == '\\x01') {"
-        },
-        {
-          "rva": 9355776,
-          "text": "            sub_8BD860(localCharacter + 0x146,*psVar8 + 1,0);"
-        },
-        {
-          "rva": 0,
-          "text": "          }"
+          "text": "            }"
         },
         {
           "rva": 0,
@@ -33085,299 +33848,212 @@
         },
         {
           "rva": 0,
-          "text": "      }"
+          "text": "    }"
+        },
+        {
+          "rva": 9355568,
+          "text": "    const auto type = this->CastActionType;"
+        },
+        {
+          "rva": 9355582,
+          "text": "    if (type == 1 || type == 2 || type == 13) {"
+        },
+        {
+          "rva": 9355691,
+          "text": "        const auto spellId = GetSpellIdForAction(type, this->CastActionId);"
+        },
+        {
+          "rva": 9355698,
+          "text": "        if (const auto* action = ReadAction(spellId)) {"
+        },
+        {
+          "rva": 9355708,
+          "text": "            const uint8_t timelineId = action->Animation_Start;"
+        },
+        {
+          "rva": 9355714,
+          "text": "            if (timelineId) {"
+        },
+        {
+          "rva": 9355716,
+          "text": "                const auto* cast = ExdModule::GetActionCastTimelineRow(timelineId);"
+        },
+        {
+          "rva": 9355732,
+          "text": "                if (cast && cast->ActionTimeline) {"
+        },
+        {
+          "rva": 9355739,
+          "text": "                    const auto* timeline = ExdModule::GetActionTimelineRowIndex(cast->ActionTimeline);"
+        },
+        {
+          "rva": 9355750,
+          "text": "                    if (timeline) {"
+        },
+        {
+          "rva": 9355765,
+          "text": "                        character->Timeline.sub_8BD860(cast->ActionTimeline, 0);"
+        },
+        {
+          "rva": 9355770,
+          "text": "                        if (timeline->Column0 == 1)"
+        },
+        {
+          "rva": 9355792,
+          "text": "                            character->Timeline.sub_8BD860(static_cast<uint16_t>(cast->ActionTimeline + 1), 0);"
+        },
+        {
+          "rva": 0,
+          "text": "                    }"
+        },
+        {
+          "rva": 0,
+          "text": "                }"
+        },
+        {
+          "rva": 0,
+          "text": "            }"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 0,
+          "text": "    } else {"
+        },
+        {
+          "rva": 9355601,
+          "text": "        const auto first = character->Timeline.sub_8BE510(0, 0);"
+        },
+        {
+          "rva": 9355616,
+          "text": "        if (!character->MoveController.sub_18204A0(first)) {"
+        },
+        {
+          "rva": 9355641,
+          "text": "            const auto second = character->Timeline.sub_8BE510(0, 0);"
+        },
+        {
+          "rva": 9355656,
+          "text": "            if (!character->MoveController.sub_1820440(second))"
+        },
+        {
+          "rva": 9355681,
+          "text": "                character->Timeline.sub_8BD790(0, 0);"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
         },
         {
           "rva": 0,
           "text": "    }"
         },
         {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 0,
-          "text": "  else {"
-        },
-        {
-          "rva": 9355592,
-          "text": "    uVar3 = sub_8BE510(localCharacter + 0x146,0,0);"
-        },
-        {
-          "rva": 9355609,
-          "text": "    cVar2 = sub_18204A0(localCharacter + 0x3e,uVar3);"
-        },
-        {
-          "rva": 9355621,
-          "text": "    if (cVar2 == '\\0') {"
-        },
-        {
-          "rva": 9355632,
-          "text": "      uVar3 = sub_8BE510(localCharacter + 0x146,0,0);"
-        },
-        {
-          "rva": 9355649,
-          "text": "      cVar2 = sub_1820440(localCharacter + 0x3e,uVar3);"
-        },
-        {
-          "rva": 9355661,
-          "text": "      if (cVar2 == '\\0') {"
-        },
-        {
-          "rva": 9355672,
-          "text": "        sub_8BD790(localCharacter + 0x146,0,0);"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 9355797,
-          "text": "  pbVar9 = (byte *)(**(code **)(*localCharacter + 0x288))(localCharacter);"
+          "rva": 9355803,
+          "text": "    auto* cast = character->GetCastInfo2();"
         },
         {
           "rva": 9355817,
-          "text": "  *pbVar9 = *pbVar9 & 0xf8;"
+          "text": "    cast->Flags &= 0xF8;"
         },
         {
           "rva": 9355820,
-          "text": "  pbVar9[0x10] = 0;"
-        },
-        {
-          "rva": 9355820,
-          "text": "  pbVar9[0x11] = 0;"
-        },
-        {
-          "rva": 9355820,
-          "text": "  pbVar9[0x12] = 0;"
-        },
-        {
-          "rva": 9355820,
-          "text": "  pbVar9[0x13] = 0xe0;"
-        },
-        {
-          "rva": 9355820,
-          "text": "  pbVar9[0x14] = 0;"
-        },
-        {
-          "rva": 9355820,
-          "text": "  pbVar9[0x15] = 0;"
-        },
-        {
-          "rva": 9355820,
-          "text": "  pbVar9[0x16] = 0;"
-        },
-        {
-          "rva": 9355820,
-          "text": "  pbVar9[0x17] = 0;"
+          "text": "    cast->TargetId = 0xE0000000;"
         },
         {
           "rva": 9355835,
-          "text": "  pbVar9[4] = 0;"
+          "text": "    cast->ActionId = 0;"
         },
         {
           "rva": 9355835,
-          "text": "  pbVar9[5] = 0;"
-        },
-        {
-          "rva": 9355835,
-          "text": "  pbVar9[6] = 0;"
-        },
-        {
-          "rva": 9355835,
-          "text": "  pbVar9[7] = 0;"
-        },
-        {
-          "rva": 9355835,
-          "text": "  pbVar9[8] = 0;"
-        },
-        {
-          "rva": 9355835,
-          "text": "  pbVar9[9] = 0;"
-        },
-        {
-          "rva": 9355835,
-          "text": "  pbVar9[10] = 0;"
-        },
-        {
-          "rva": 9355835,
-          "text": "  pbVar9[0xb] = 0;"
+          "text": "    cast->SourceSequence = 0;"
         },
         {
           "rva": 9355839,
-          "text": "  pbVar9[0x38] = 0;"
-        },
-        {
-          "rva": 9355839,
-          "text": "  pbVar9[0x39] = 0;"
-        },
-        {
-          "rva": 9355839,
-          "text": "  pbVar9[0x3a] = 0;"
-        },
-        {
-          "rva": 9355839,
-          "text": "  pbVar9[0x3b] = 0;"
-        },
-        {
-          "rva": 9355839,
-          "text": "  pbVar9[0x3c] = 0;"
-        },
-        {
-          "rva": 9355839,
-          "text": "  pbVar9[0x3d] = 0;"
-        },
-        {
-          "rva": 9355839,
-          "text": "  pbVar9[0x3e] = 0;"
-        },
-        {
-          "rva": 9355839,
-          "text": "  pbVar9[0x3f] = 0;"
+          "text": "    cast->BaseCastTime = 0.0f; cast->TotalCastTime = 0.0f;"
         },
         {
           "rva": 9355843,
-          "text": "  pbVar9[0x34] = 0;"
-        },
-        {
-          "rva": 9355843,
-          "text": "  pbVar9[0x35] = 0;"
-        },
-        {
-          "rva": 9355843,
-          "text": "  pbVar9[0x36] = 0;"
-        },
-        {
-          "rva": 9355843,
-          "text": "  pbVar9[0x37] = 0;"
+          "text": "    cast->CurrentCastTime = 0.0f;"
         },
         {
           "rva": 9355847,
-          "text": "  pbVar9[1] = 0;"
+          "text": "    cast->ActionType = 0;"
         },
         {
           "rva": 9355851,
-          "text": "  Conditions::SetCondition(Conditions::Instance,0x39);"
+          "text": "    Conditions::SetCondition(Conditions::Instance, 57, false);",
+          "comment": "解除条件 57「MountOrOrnamentTransition」。"
         },
         {
           "rva": 9355856,
-          "text": "  if (this->CastSpellId == 2) {"
+          "text": "    if (this->CastSpellId == 2)",
+          "comment": "技能 2「任务指令」",
+          "gameIdRvas": [
+            9355856
+          ]
         },
         {
           "rva": 9355896,
-          "text": "    Conditions::SetCondition(Conditions::Instance,0x1e);"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
+          "text": "        Conditions::SetCondition(Conditions::Instance, 30, false);",
+          "comment": "解除条件 30「Occupied30」。"
         },
         {
           "rva": 9355915,
-          "text": "  Conditions::SetCondition(Conditions::Instance,0x1b);"
+          "text": "    Conditions::SetCondition(Conditions::Instance, 27, false);",
+          "comment": "解除条件 27「Casting」。"
         },
         {
           "rva": 9355934,
-          "text": "  Conditions::SetCondition(Conditions::Instance,0x57);"
+          "text": "    Conditions::SetCondition(Conditions::Instance, 87, false);",
+          "comment": "解除条件 87「Casting87」。"
         },
         {
           "rva": 9355939,
-          "text": "  if ((this->CastSpellId == 5) || (this->CastSpellId == 6)) {"
+          "text": "    if (this->CastSpellId == 5 || this->CastSpellId == 6)",
+          "comment": "技能 5「传送」 · 技能 6「返回」",
+          "gameIdRvas": [
+            9355939
+          ]
         },
         {
           "rva": 9355964,
-          "text": "    sub_861DA0(WarpInfo::Instance,2);"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
+          "text": "        WarpInfo::Instance->sub_861DA0(2);"
         },
         {
           "rva": 9355969,
-          "text": "  this->CastSpellId = 0; this->CastActionType = ActionType::None;",
-          "comment": "写入 manager 起点后 36 字节处的 64 位字段。"
+          "text": "    this->CastSpellId = 0; this->CastActionType = ActionType::None;"
         },
         {
           "rva": 9355973,
-          "text": "  this->CastActionId = 0; this->CastTimeElapsed = 0.0f;",
-          "comment": "写入 manager 起点后 44 字节处的 64 位字段。"
+          "text": "    this->CastActionId = 0;"
+        },
+        {
+          "rva": 9355973,
+          "text": "    this->CastTimeElapsed = 0.0f;"
         },
         {
           "rva": 9355984,
-          "text": "  localCharacter = (longlong *)Framework::GetUIModule(_DAT_1428fe910);",
-          "comment": "取得界面模块，供后续访问客户端的显示数据。"
+          "text": "    if (auto* ui = Framework::GetUIModule(Framework::Instance)) {"
         },
         {
-          "rva": 9355999,
-          "text": "  if (localCharacter != (longlong *)0x0) {"
-        },
-        {
-          "rva": 9356004,
-          "text": "    uVar11 = (**(code **)(*localCharacter + 0x128))(localCharacter);"
+          "rva": 9356010,
+          "text": "        auto* agents = ui->GetAgentModule();"
         },
         {
           "rva": 9356024,
-          "text": "    lVar12 = AgentModule::GetAgentByInternalId(uVar11,4);",
-          "comment": "界面代理 4「Hud（主界面）」"
+          "text": "        if (auto* hud = agents->GetAgentByInternalId(4))",
+          "comment": "界面代理 4「Hud」；后续方法关闭咏唱条并清除 CastBarAddonId。"
         },
         {
-          "rva": 9356029,
-          "text": "    if (lVar12 != 0) {"
-        },
-        {
-          "rva": 0,
-          "text": "      if (0 < *(int *)(lVar12 + 0xbf0)) {"
-        },
-        {
-          "rva": 0,
-          "text": "        localCharacter = (longlong *)(**(code **)(**(longlong **)(lVar12 + 0x10) + 0x40))();"
-        },
-        {
-          "rva": 0,
-          "text": "        uVar11 = (**(code **)(*localCharacter + 0x48))(localCharacter,0x17);"
-        },
-        {
-          "rva": 0,
-          "text": "        NumberArrayData::SetValueIfDifferent(uVar11,5,1);"
-        },
-        {
-          "rva": 0,
-          "text": "        localCharacter = (longlong *)(**(code **)(**(longlong **)(lVar12 + 0x10) + 0x40))();"
-        },
-        {
-          "rva": 0,
-          "text": "        (**(code **)(*localCharacter + 0xb8))(localCharacter,*(undefined4 *)(lVar12 + 0xbf0),0,0,unaff_RBX);"
-        },
-        {
-          "rva": 0,
-          "text": "        *(undefined4 *)(lVar12 + 0xbf0) = 0;"
-        },
-        {
-          "rva": 0,
-          "text": "      }"
-        },
-        {
-          "rva": 0,
-          "text": "      return;"
+          "rva": 9356041,
+          "text": "            hud->CloseCastBar();"
         },
         {
           "rva": 0,
           "text": "    }"
-        },
-        {
-          "rva": 0,
-          "text": "  }"
-        },
-        {
-          "rva": 9356050,
-          "text": "  return;"
         },
         {
           "rva": 0,
@@ -33386,10 +34062,11 @@
       ],
       "entrySignature": "48 8B C4 48 83 EC 48 48 89 58 08 48 89 68 10 8B 69 2C 44 8B C5 48 89 70 18",
       "functionDocumentation": {
-        "summary": "从 ActionManager 的咏唱动作类型和 ID 找回复唱组，按槽数量修正主组，检查附加组，然后清理当前的咏唱与地面操作状态。",
+        "summary": "取消咏唱，退还主复唱组进度、清除附加组，复位咏唱状态并关闭咏唱条。",
         "parameters": [],
         "returns": "无返回值。"
-      }
+      },
+      "fileOffset": 9352240
     },
     {
       "name": "FFXIV.Client.Game.ActionManager.IsActionTargetInRange",
@@ -33473,7 +34150,7 @@
         },
         {
           "rva": 0,
-          "text": "  undefined8 inRange;"
+          "text": "  bool result;"
         },
         {
           "rva": 0,
@@ -33515,11 +34192,11 @@
         },
         {
           "rva": 9356820,
-          "text": "LAB_1408ec614:"
+          "text": "outOfRange:"
         },
         {
           "rva": 9356820,
-          "text": "    inRange = 0;"
+          "text": "    result = 0;"
         },
         {
           "rva": 0,
@@ -33531,7 +34208,7 @@
         },
         {
           "rva": 9356282,
-          "text": "    bVar1 = action->Flags3B;"
+          "text": "    bVar1 = action->TargetFlags;"
         },
         {
           "rva": 9356286,
@@ -33539,7 +34216,7 @@
         },
         {
           "rva": 9356300,
-          "text": "       (((action->Flags3C & 0xe) != 0 || (action->DeadTargetBehaviour != '\\0')))) {"
+          "text": "       (((action->AdditionalTargetFlags & 0xe) != 0 || (action->DeadTargetBehaviour != '\\0')))) {"
         },
         {
           "rva": 9356316,
@@ -33547,11 +34224,11 @@
         },
         {
           "rva": 9356325,
-          "text": "        bVar1 = action->Flags3C;"
+          "text": "        bVar1 = action->AdditionalTargetFlags;"
         },
         {
           "rva": 9356329,
-          "text": "        if ((bVar1 & 2) != 0) goto LAB_1408ec442;"
+          "text": "        if ((bVar1 & 2) != 0) goto checkTargetFlag;"
         },
         {
           "rva": 9356333,
@@ -33575,11 +34252,11 @@
         },
         {
           "rva": 9356354,
-          "text": "LAB_1408ec442:"
+          "text": "checkTargetFlag:"
         },
         {
           "rva": 9356354,
-          "text": "        if ((action->Flags3C & 2) != 0) goto LAB_1408ec610;"
+          "text": "        if ((action->AdditionalTargetFlags & 2) != 0) goto inRange;"
         },
         {
           "rva": 0,
@@ -33592,7 +34269,8 @@
         },
         {
           "rva": 9356371,
-          "text": "      if (extraout_XMM0_Da < this->DistanceToTargetHitbox) goto LAB_1408ec614;"
+          "text": "      if (extraout_XMM0_Da < this->DistanceToTargetHitbox) goto outOfRange;",
+          "comment": "当前目标距离位于 ActionManager +0x7EC。"
         },
         {
           "rva": 9356391,
@@ -33621,7 +34299,8 @@
         },
         {
           "rva": 9356465,
-          "text": "        if ((cVar4 != '\\0') && (cVar4 = sub_9089B0(plVar7), cVar4 == '\\0')) {"
+          "text": "        if ((cVar4 != '\\0') && (cVar4 = sub_9089B0(plVar7), cVar4 == '\\0')) {",
+          "comment": "相同的虚调用和对象辅助检查控制是否进一步计算平面距离。"
         },
         {
           "rva": 9356484,
@@ -33651,7 +34330,7 @@
         },
         {
           "rva": 9356557,
-          "text": "            fVar14 = (float)sub_1DE3A88();"
+          "text": "            fVar14 = std::sqrt(fVar14);"
         },
         {
           "rva": 0,
@@ -33676,7 +34355,7 @@
         },
         {
           "rva": 9356572,
-          "text": "          if (extraout_XMM0_Da < fVar14 - extraout_XMM0_Da_00) goto LAB_1408ec614;"
+          "text": "          if (extraout_XMM0_Da < fVar14 - extraout_XMM0_Da_00) goto outOfRange;"
         },
         {
           "rva": 0,
@@ -33704,7 +34383,7 @@
         },
         {
           "rva": 9356628,
-          "text": "          plVar7 = (longlong *)sub_C21780(&DAT_142ad7ed0);"
+          "text": "          plVar7 = (longlong *)GetLocalPlayerOwnedObject();"
         },
         {
           "rva": 9356639,
@@ -33747,7 +34426,7 @@
         },
         {
           "rva": 9356758,
-          "text": "              fVar14 = (float)sub_1DE3A88();"
+          "text": "              fVar14 = std::sqrt(fVar14);"
         },
         {
           "rva": 0,
@@ -33780,7 +34459,7 @@
         },
         {
           "rva": 9356820,
-          "text": "            goto LAB_1408ec614;"
+          "text": "            goto outOfRange;"
         },
         {
           "rva": 0,
@@ -33800,11 +34479,11 @@
         },
         {
           "rva": 9356816,
-          "text": "LAB_1408ec610:"
+          "text": "inRange:"
         },
         {
           "rva": 9356816,
-          "text": "    inRange = 1;"
+          "text": "    result = 1;"
         },
         {
           "rva": 0,
@@ -33812,7 +34491,7 @@
         },
         {
           "rva": 9356844,
-          "text": "  return inRange;"
+          "text": "  return result;"
         },
         {
           "rva": 0,
@@ -33894,13 +34573,21 @@
         },
         {
           "rva": 9357151,
-          "text": "    if (CanCurrentJobUseAction(primary->ActionId)) interval /= charges;",
+          "text": "    bool useChargeInterval = CanCurrentJobUseAction(primary->ActionId);",
           "comment": "将整组总复唱按层数折算为恢复一层所需的时间。"
         },
         {
           "rva": 9357170,
-          "text": "    return !(interval - primary->Elapsed > 0.5f);",
-          "comment": "距下一次可用不超过半秒时，允许提前输入。"
+          "text": "    if (useChargeInterval) interval /= charges;",
+          "comment": "整组总复唱按层数折算为恢复一层所需的时间。"
+        },
+        {
+          "rva": 9357170,
+          "text": "    if (interval - primary->Elapsed > 0.5f) return false;"
+        },
+        {
+          "rva": 9357183,
+          "text": "    return true;"
         },
         {
           "rva": 0,
@@ -33944,7 +34631,7 @@
         {
           "rva": 9357267,
           "text": "    int charges = GetMaxCharges(spellId, 100);",
-          "comment": "用 100 级技能的总层数换算完整充能周期。"
+          "comment": "国服 7.59 的满级充能按 100 级计算。"
         },
         {
           "rva": 9357282,
@@ -34095,7 +34782,7 @@
         {
           "rva": 9357568,
           "text": "    int fullLimit = GetMaxCharges(spellId, 100);",
-          "comment": "用 100 级技能的总层数换算完整充能周期。"
+          "comment": "国服 7.59 的满级充能按 100 级计算。"
         },
         {
           "rva": 9357583,
@@ -34172,7 +34859,7 @@
         {
           "rva": 9357766,
           "text": "    const Component::Exd::Sheets::ClassJobCategory* category = ReadClassJobCategory(action->ClassJobCategory);",
-          "comment": "Action 行的第 51 字节保存职业分类行号；按该编号查找 ClassJobCategory。"
+          "comment": "Action +0x33 的职业分类行号。"
         },
         {
           "rva": 9357776,
@@ -34327,7 +35014,7 @@
         {
           "rva": 9358371,
           "text": "    int fullLimit = GetMaxCharges(spellId, 100);",
-          "comment": "用 100 级技能的总层数换算完整充能周期。"
+          "comment": "国服 7.59 的满级充能按 100 级计算。"
         },
         {
           "rva": 9358383,
@@ -34457,7 +35144,7 @@
         },
         {
           "rva": 9359093,
-          "text": "        const int key = sub_902B60(id);"
+          "text": "        const int key = FindDutyActionSlot(id);"
         },
         {
           "rva": 9359098,
@@ -34506,7 +35193,8 @@
         },
         {
           "rva": 9359138,
-          "text": "    const uint8_t group = action->AdditionalRecastGroup;"
+          "text": "    const uint8_t group = action->AdditionalRecastGroup;",
+          "comment": "附加复唱组位于 Action +0x2F。"
         },
         {
           "rva": 9359142,
@@ -34700,16 +35388,16 @@
         },
         {
           "rva": 9359557,
-          "text": "        const int maxAt100 = GetMaxCharges(storedAction, 100);",
-          "comment": "计算最大充能层数。"
+          "text": "        const int maxAtLevelCap = GetMaxCharges(storedAction, 100);",
+          "comment": "国服 7.59 的满级充能按 100 级计算。"
         },
         {
           "rva": 9359562,
-          "text": "        if (maxAt100 > 1)"
+          "text": "        if (maxAtLevelCap > 1)"
         },
         {
           "rva": 9359592,
-          "text": "            return recast->Total / maxAt100;"
+          "text": "            return recast->Total / maxAtLevelCap;"
         },
         {
           "rva": 0,
@@ -34773,12 +35461,12 @@
         {
           "rva": 9359669,
           "text": "    if (actionId && GetMaxCharges(actionId, 0) == 1 && GetMaxCharges(actionId, 100) > 1)",
-          "comment": "先计算最大充能层数，再计算最大充能层数。"
+          "comment": "国服 7.59 的满级充能按 100 级计算。"
         },
         {
           "rva": 9359708,
           "text": "        return recast->Total / GetMaxCharges(actionId, 100);",
-          "comment": "计算最大充能层数。"
+          "comment": "国服 7.59 的满级充能按 100 级计算。"
         },
         {
           "rva": 9359730,
@@ -34861,11 +35549,11 @@
         },
         {
           "rva": 9360011,
-          "text": "  if (slot < 0x18) {"
+          "text": "  if (static_cast<uint32_t>(slot) < 24) {"
         },
         {
           "rva": 9360030,
-          "text": "    if (DAT_142aa0a0c != '-') {"
+          "text": "    if (BlueMageActionSetModeByte != 0x2D) {"
         },
         {
           "rva": 9360039,
@@ -34910,7 +35598,7 @@
         {
           "rva": 9359999,
           "text": "        cVar2 = CanRemoveActiveBlueMageAction(manager,this->BlueMageActions[slot])",
-          "comment": "检查能否移除已装备的青魔法。"
+          "comment": "数组起点位于 ActionManager +0x124。"
         },
         {
           "rva": 0,
@@ -34950,7 +35638,7 @@
         },
         {
           "rva": 9360206,
-          "text": "    BattleLog::AddActionLogMessage(0x245b,0,0,0,0,0,0,0,0,_DAT_14211af98);",
+          "text": "    BattleLog::AddActionLogMessage(0x245b,0,0,0,0,0,0,0,0,DefaultBattleLogParameters);",
           "comment": "LogMessage 9307「当前状态下无法进行该操作。」"
         },
         {
@@ -34997,10 +35685,6 @@
       "annotations": [],
       "cppPseudocode": [
         {
-          "rva": 0,
-          "text": "// 机器码以无符号形式检查槽位小于 24。ActionManager +0x124 为首个四字节技能槽，非法槽返回零。"
-        },
-        {
           "rva": 9360432,
           "text": "uint32_t ActionManager::GetActiveBlueMageActionInSlot(int slot)"
         },
@@ -35009,16 +35693,13 @@
           "text": "{"
         },
         {
-          "rva": 0,
-          "text": "  const auto manager = reinterpret_cast<uintptr_t>(this);"
-        },
-        {
           "rva": 9360435,
-          "text": "  if (slot < 0x18) {"
+          "text": "  if (static_cast<uint32_t>(slot) < 24) {"
         },
         {
           "rva": 9360437,
-          "text": "    return this->BlueMageActions[slot];"
+          "text": "    return this->BlueMageActions[slot];",
+          "comment": "首槽位于 ActionManager +0x124。"
         },
         {
           "rva": 0,
@@ -35062,7 +35743,7 @@
       "cppPseudocode": [
         {
           "rva": 0,
-          "text": "// 两个槽均须在 0..23 范围。受限条件通过后交换 +0x124 表中的两个值并上报，失败时保留原队列。"
+          "text": "// 两个槽均须在 0..23 范围。受限条件通过后交换 青魔法术槽表中的两个值并上报，失败时保留原队列。"
         },
         {
           "rva": 9360464,
@@ -35098,11 +35779,11 @@
         },
         {
           "rva": 9360491,
-          "text": "  if ((slotA < 0x18) && (slotB < 0x18)) {"
+          "text": "  if ((static_cast<uint32_t>(slotA) < 24) && (static_cast<uint32_t>(slotB) < 24)) {"
         },
         {
           "rva": 9360514,
-          "text": "    if (DAT_142aa0a0c != '-') {"
+          "text": "    if (BlueMageActionSetModeByte != 0x2D) {"
         },
         {
           "rva": 9360532,
@@ -35146,7 +35827,8 @@
         },
         {
           "rva": 9360479,
-          "text": "        uVar4 = this->BlueMageActions[slotA];"
+          "text": "        uVar4 = this->BlueMageActions[slotA];",
+          "comment": "数组起点位于 ActionManager +0x124。"
         },
         {
           "rva": 9360479,
@@ -35178,7 +35860,7 @@
         },
         {
           "rva": 9360709,
-          "text": "    BattleLog::AddActionLogMessage(0x245b,0,0,0,0,0,0,0,0,_DAT_14211af98);",
+          "text": "    BattleLog::AddActionLogMessage(0x245b,0,0,0,0,0,0,0,0,DefaultBattleLogParameters);",
           "comment": "LogMessage 9307「当前状态下无法进行该操作。」"
         },
         {
@@ -35385,7 +36067,7 @@
         },
         {
           "rva": 9360761,
-          "text": "  uStack_28 = _DAT_1428db658 ^ (ulonglong)auStack_fc8;"
+          "text": "  uStack_28 = __security_cookie ^ (ulonglong)auStack_fc8;"
         },
         {
           "rva": 9360786,
@@ -35393,7 +36075,7 @@
         },
         {
           "rva": 9360791,
-          "text": "  if (DAT_142aa0a0c != '-') {"
+          "text": "  if (BlueMageActionSetModeByte != 0x2D) {"
         },
         {
           "rva": 9360814,
@@ -35609,7 +36291,8 @@
         },
         {
           "rva": 9361179,
-          "text": "      auStack_f78[0] = 0x303;"
+          "text": "      auStack_f78[0] = 0x303;",
+          "comment": "设置整套槽位的提交操作码。"
         },
         {
           "rva": 9361192,
@@ -35665,7 +36348,7 @@
         },
         {
           "rva": 9361261,
-          "text": "      uVar4 = Framework::GetNetworkModuleProxy(_DAT_1428fe910);"
+          "text": "      uVar4 = Framework::GetNetworkModuleProxy(Framework::Instance);"
         },
         {
           "rva": 9361269,
@@ -35689,7 +36372,7 @@
         },
         {
           "rva": 9361346,
-          "text": "  uStack_f80 = _DAT_14211af98;"
+          "text": "  uStack_f80 = DefaultBattleLogParameters;"
         },
         {
           "rva": 9361355,
@@ -36231,8 +36914,8 @@
         },
         {
           "rva": 9376545,
-          "text": "    const int maxAt100 = GetMaxCharges(actionId, 100);",
-          "comment": "计算最大充能层数。"
+          "text": "    const int maxAtLevelCap = GetMaxCharges(actionId, 100);",
+          "comment": "国服 7.59 的满级充能按 100 级计算。"
         },
         {
           "rva": 9376565,
@@ -36241,7 +36924,7 @@
         },
         {
           "rva": 9376581,
-          "text": "    if (!IsChargePoolRecharging(manager, group, maxAtCurrentLevel, maxAt100))",
+          "text": "    if (!IsChargePoolRecharging(manager, group, maxAtCurrentLevel, maxAtLevelCap))",
           "comment": "判断充能池是否仍在回复。"
         },
         {
@@ -36279,7 +36962,7 @@
         {
           "rva": 9376734,
           "text": "    const int limit = std::max(1, GetMaxCharges(actionId, 100));",
-          "comment": "计算最大充能层数。"
+          "comment": "国服 7.59 的满级充能按 100 级计算。"
         },
         {
           "rva": 9376779,
@@ -36385,7 +37068,7 @@
         },
         {
           "rva": 9377252,
-          "text": "        out->DisplayType = currentLimit < 2 ? CooldownDisplayType::GcdSingleCharge : CooldownDisplayType::GcdMultiCharge;"
+          "text": "        out->DisplayType = static_cast<CooldownDisplayType>(currentLimit <= 1 ? 2 : 1);"
         },
         {
           "rva": 0,
@@ -36401,7 +37084,7 @@
         },
         {
           "rva": 9377290,
-          "text": "    if (out->DisplayType == CooldownDisplayType::SpecialCharge || out->DisplayType == CooldownDisplayType::GcdMultiCharge)"
+          "text": "    if (out->DisplayType == CooldownDisplayType::SpecialCharge || (extraGroup == 57 && currentLimit > 1))"
         },
         {
           "rva": 9377290,
@@ -37017,7 +37700,7 @@
         {
           "rva": 9379555,
           "text": "    if (action->MaxCharges == 0) return 1;",
-          "comment": "表内填 0 的普通技能按一层计算，调用方可统一按层数处理。"
+          "comment": "Action +0x30。填 0 的技能按一层计算。"
         },
         {
           "rva": 9379568,
@@ -37936,7 +38619,7 @@
         },
         {
           "rva": 9382721,
-          "text": "  if (((DAT_142a9dbe3 & 4) != 0) && (DAT_142a9dbd4 < 0x40)) {"
+          "text": "  if (((CastBarContextFlags & 4) != 0) && (CastBarContextValue < 0x40)) {"
         },
         {
           "rva": 9383309,
@@ -37948,7 +38631,7 @@
         },
         {
           "rva": 9382750,
-          "text": "  plVar4 = (longlong *)Framework::GetUIModule(_DAT_1428fe910);",
+          "text": "  plVar4 = (longlong *)Framework::GetUIModule(Framework::InstancePointer2);",
           "comment": "取得界面模块，供后续访问客户端的显示数据。"
         },
         {
@@ -38015,7 +38698,7 @@
         },
         {
           "rva": 9382860,
-          "text": "    if (((DAT_142a9dbe3 & 4) != 0) && (iVar3 = (**(code **)(*character + 0x10))(character), iVar3 == 2))"
+          "text": "    if (((CastBarContextFlags & 4) != 0) && (iVar3 = (**(code **)(*character + 0x10))(character), iVar3 == 2))"
         },
         {
           "rva": 0,
@@ -38043,7 +38726,7 @@
         },
         {
           "rva": 0,
-          "text": "    goto code_r0x0001408f2d44;"
+          "text": "    goto FormatActionName;"
         },
         {
           "rva": 9382924,
@@ -38099,7 +38782,7 @@
         },
         {
           "rva": 0,
-          "text": "    goto code_r0x0001408f2d73;"
+          "text": "    goto ShowCastBar;"
         },
         {
           "rva": 9383020,
@@ -38144,7 +38827,7 @@
         },
         {
           "rva": 9383057,
-          "text": "    lVar8 = sub_833BA0(actionId);"
+          "text": "    lVar8 = ReadEventAction(actionId);"
         },
         {
           "rva": 9383062,
@@ -38172,7 +38855,7 @@
         },
         {
           "rva": 0,
-          "text": "    goto code_r0x0001408f2d73;"
+          "text": "    goto ShowCastBar;"
         },
         {
           "rva": 9383288,
@@ -38180,7 +38863,7 @@
         },
         {
           "rva": 9383288,
-          "text": "    goto LAB_1408f2d78;"
+          "text": "    goto Finish;"
         },
         {
           "rva": 9383113,
@@ -38192,7 +38875,7 @@
         },
         {
           "rva": 9383119,
-          "text": "      lVar8 = sub_835510(actionId);"
+          "text": "      lVar8 = ReadMount(actionId);"
         },
         {
           "rva": 9383124,
@@ -38216,7 +38899,7 @@
         },
         {
           "rva": 0,
-          "text": "      goto code_r0x0001408f2d3e;"
+          "text": "      goto PrepareNameIcon;"
         },
         {
           "rva": 0,
@@ -38228,7 +38911,7 @@
         },
         {
           "rva": 9383153,
-          "text": "      lVar8 = sub_832EE0(9);"
+          "text": "      lVar8 = ReadGeneralAction(9);"
         },
         {
           "rva": 9383158,
@@ -38256,7 +38939,7 @@
         },
         {
           "rva": 9383191,
-          "text": "      lVar8 = sub_832EE0(0x18);"
+          "text": "      lVar8 = ReadGeneralAction(0x18);"
         },
         {
           "rva": 9383196,
@@ -38300,7 +38983,7 @@
         },
         {
           "rva": 9383210,
-          "text": "    lVar8 = sub_835670(actionId);"
+          "text": "    lVar8 = ReadCastBarActionType20(actionId);"
         },
         {
           "rva": 9383215,
@@ -38324,7 +39007,7 @@
         },
         {
           "rva": 0,
-          "text": "code_r0x0001408f2d3e:"
+          "text": "PrepareNameIcon:"
         },
         {
           "rva": 9383220,
@@ -38332,7 +39015,7 @@
         },
         {
           "rva": 0,
-          "text": "code_r0x0001408f2d44:"
+          "text": "FormatActionName:"
         },
         {
           "rva": 9383236,
@@ -38352,15 +39035,15 @@
         },
         {
           "rva": 0,
-          "text": "code_r0x0001408f2d73:"
+          "text": "ShowCastBar:"
         },
         {
           "rva": 9383283,
-          "text": "  sub_FD8B20(lVar6,lVar8,uVar10,castTimeTotal,castTimeElapsed,uVar11);"
+          "text": "  ShowCastBarOnHud(lVar6,lVar8,uVar10,castTimeTotal,castTimeElapsed,uVar11);"
         },
         {
           "rva": 9383288,
-          "text": "LAB_1408f2d78:"
+          "text": "Finish:"
         },
         {
           "rva": 9383309,
@@ -39982,7 +40665,11 @@
         },
         {
           "rva": 9388453,
-          "text": "    uint32_t cap = uint16_t(ActionManager::GetActionParamValue(69)) * 100;  // 得到累计时间上限。"
+          "text": "    uint32_t cap = uint16_t(ActionManager::GetActionParamValue(69)) * 100;  // 得到累计时间上限。",
+          "comment": "ActionParam 69（Value = 200，ValuePvP = 100）。白魔法师百合计时器的累加上限，每单位 100 毫秒。",
+          "gameIdRvas": [
+            9388448
+          ]
         },
         {
           "rva": 9388458,
@@ -40011,10 +40698,27 @@
           "kind": "Trait",
           "id": 196,
           "evidence": "来自已核实的查表实参或按类型登记的 ID 数组。"
+        },
+        {
+          "rva": 9388448,
+          "kind": "ActionParam",
+          "id": 69,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8F41A5 的 GetActionParamValue 调用。"
         }
       ],
       "verifiedCallerRvas": [],
-      "pseudocode": [],
+      "pseudocode": [
+        {
+          "rva": 9388453,
+          "text": "",
+          "comment": "ActionParam 69（Value = 200，ValuePvP = 100）。白魔法师百合计时器的累加上限，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9388448,
+          "text": "",
+          "comment": "ActionParam 69（Value = 200，ValuePvP = 100）。白魔法师百合计时器的累加上限，每单位 100 毫秒。"
+        }
+      ],
       "functionDocumentation": {
         "summary": "按角色状态与职业条件累计量谱进度。",
         "parameters": [
@@ -46002,7 +46706,8 @@
         },
         {
           "rva": 9401888,
-          "text": "    int value = action ? action->Range : 0;  // 此字段以带符号字节读取，缺行取零。"
+          "text": "    int value = action ? action->Range : 0;",
+          "comment": "有符号射程位于 Action +0x38；缺行取零。"
         },
         {
           "rva": 9401892,
@@ -49480,7 +50185,8 @@
         },
         {
           "rva": 9410054,
-          "text": "    int value = action ? action->Range : 0;  // 此字段以带符号字节读取，缺行取零。"
+          "text": "    int value = action ? action->Range : 0;  // 此字段以带符号字节读取，缺行取零。",
+          "comment": "7.59 从 Action 行 +0x38 读取有符号射程。"
         },
         {
           "rva": 9410058,
@@ -51267,11 +51973,11 @@
         {
           "rva": 0,
           "text": "          if ((activeGauge != 0) && (classJobId == 41)) {",
-          "comment": "职业 41「蝰蛇剑士」"
+          "comment": "职业 41「蝰蛇剑士」且存在活动量谱时，读取原量谱。"
         },
         {
           "rva": 0,
-          "text": "            if (0.0 < (float)*(uint16_t *)(activeGauge + 14)) {"
+          "text": "            if (activeGauge->ReawakenedTimer != 0) {"
         },
         {
           "rva": 0,
@@ -51387,11 +52093,11 @@
         {
           "rva": 0,
           "text": "          if ((activeGauge != 0) && (classJobId == 41)) {",
-          "comment": "职业 41「蝰蛇剑士」"
+          "comment": "职业 41「蝰蛇剑士」且存在活动量谱时，读取原量谱。"
         },
         {
           "rva": 0,
-          "text": "            if (0.0 < (float)*(uint16_t *)(activeGauge + 14)) {"
+          "text": "            if (activeGauge->ReawakenedTimer != 0) {"
         },
         {
           "rva": 0,
@@ -51502,7 +52208,7 @@
         },
         {
           "rva": 9416114,
-          "text": "          goto LAB_1408fadb2;"
+          "text": "          goto KeepOriginalAction;"
         },
         {
           "rva": 0,
@@ -51515,11 +52221,11 @@
         {
           "rva": 0,
           "text": "          if ((activeGauge != 0) && (classJobId == 41)) {",
-          "comment": "职业 41「蝰蛇剑士」"
+          "comment": "职业 41「蝰蛇剑士」且存在活动量谱时，读取原量谱。"
         },
         {
           "rva": 0,
-          "text": "            if (0.0 < (float)*(uint16_t *)(activeGauge + 14)) {"
+          "text": "            if (activeGauge->ReawakenedTimer != 0) {"
         },
         {
           "rva": 0,
@@ -51606,11 +52312,11 @@
         {
           "rva": 0,
           "text": "          if ((activeGauge != 0) && (classJobId == 41)) {",
-          "comment": "职业 41「蝰蛇剑士」"
+          "comment": "职业 41「蝰蛇剑士」且存在活动量谱时，读取原量谱。"
         },
         {
           "rva": 0,
-          "text": "            if (0.0 < (float)*(uint16_t *)(activeGauge + 14)) {"
+          "text": "            if (activeGauge->ReawakenedTimer != 0) {"
         },
         {
           "rva": 0,
@@ -51737,11 +52443,11 @@
         {
           "rva": 9415154,
           "text": "        if ((activeGauge != 0) && (classJobId == 41)) {",
-          "comment": "职业 41「蝰蛇剑士」"
+          "comment": "职业 41「蝰蛇剑士」且存在活动量谱时，读取原量谱。"
         },
         {
           "rva": 9415176,
-          "text": "          switch(*(uint8_t *)(activeGauge + 16) >> 2) {"
+          "text": "          switch(activeGauge->SerpentComboState >> 2) {"
         },
         {
           "rva": 9415215,
@@ -52456,7 +53162,7 @@
         },
         {
           "rva": 9416114,
-          "text": "LAB_1408fadb2:"
+          "text": "KeepOriginalAction:"
         },
         {
           "rva": 9416116,
@@ -55285,7 +55991,8 @@
         },
         {
           "rva": 9421963,
-          "text": "    return InvokeVirtual<0x68>(this->CurrentGauge);  // 转发到当前职业量谱的判断槽。"
+          "text": "    return InvokeVirtual<0x68>(this->CurrentGauge);  // 转发到当前职业量谱的判断槽。",
+          "comment": "7.59 的调用约定读取布尔结果。"
         },
         {
           "rva": 9421969,
@@ -55559,7 +56266,8 @@
         },
         {
           "rva": 9422106,
-          "text": "    switch (this->ClassJobId) {"
+          "text": "    switch (this->ClassJobId) {",
+          "comment": "7.59 按职业进入单张跳表。"
         },
         {
           "rva": 9422108,
@@ -56490,7 +57198,7 @@
         },
         {
           "rva": 11712584,
-          "text": "      gaugeCode = ActionManager.sub_8EE230(ActionManager::Instance,summonIndex);"
+          "text": "      gaugeCode = ActionManager::GetBeastSlotCode(ActionManager::Instance,summonIndex);"
         },
         {
           "rva": 11712592,
@@ -56498,7 +57206,7 @@
         },
         {
           "rva": 11712603,
-          "text": "         (localCharacter = (longlong *)Framework::GetUIModule(_DAT_1428fe910), localCharacter == (longlong *)0x0)) {",
+          "text": "         (localCharacter = (longlong *)Framework::GetUIModule(Framework::Instance), localCharacter == (longlong *)0x0)) {",
           "comment": "取得界面模块，供后续访问客户端的显示数据。"
         },
         {
@@ -56599,11 +57307,12 @@
         },
         {
           "rva": 11712676,
-          "text": "  iVar3 = sub_C21680(summonIndex);"
+          "text": "  iVar3 = GetSummonSizeConfigKey(summonIndex);"
         },
         {
           "rva": 11712681,
-          "text": "  if (iVar3 == 0x3ff) {"
+          "text": "  if (iVar3 == 0x3ff) {",
+          "comment": "配置映射器的未匹配编号。"
         },
         {
           "rva": 11712727,
@@ -56615,7 +57324,7 @@
         },
         {
           "rva": 11712697,
-          "text": "  lVar6 = ConfigBase::GetConfigOption(_DAT_1428fe910 + 0x10,iVar3);"
+          "text": "  lVar6 = ConfigBase::GetConfigOption(Framework::Instance + 0x10,iVar3);"
         },
         {
           "rva": 11712706,
@@ -56745,7 +57454,8 @@
         },
         {
           "rva": 12466736,
-          "text": "    const auto& statuses = player->replacementStatusTree;  // +0x8E0"
+          "text": "    const auto& statuses = player->replacementStatusTree;",
+          "comment": "状态缓存位于 PlayerState +0x8E0。"
         },
         {
           "rva": 12466746,
@@ -56957,7 +57667,7 @@
         {
           "rva": 12474484,
           "text": "    if (!level) level = player->GetClassJobLevel(classJobId, true);",
-          "comment": "仍未得到等级时，查询玩家该职业的等级。"
+          "comment": "7.59 通过职业分类后直接检验等级。"
         },
         {
           "rva": 12474496,
@@ -57113,7 +57823,8 @@
         },
         {
           "rva": 12475933,
-          "text": "    if (rule.delayMs != 0) {"
+          "text": "    if (rule.delayMs != 0) {",
+          "comment": "7.59 直接采用规则配置的延迟。"
         },
         {
           "rva": 12475939,
@@ -57492,7 +58203,8 @@
         },
         {
           "rva": 12477669,
-          "text": "    const int groupId = pvp ? job->ReplaceActionPvP : job->ReplaceAction;"
+          "text": "    const int groupId = pvp ? job->ReplaceActionPvP : job->ReplaceAction;",
+          "comment": "7.59 的规则组仅按 PvE 和 PvP 区分。"
         },
         {
           "rva": 12477679,
@@ -58168,7 +58880,7 @@
           "gameIdRvas": [
             16948100
           ],
-          "comment": "比较 JobGaugeManager.Instance + 0x58 的 ClassJobId。 职业 25「黑魔法师」"
+          "comment": "7.59 按黑魔或咒术师职业判断是否更新。"
         },
         {
           "rva": 16948141,
@@ -59742,6 +60454,166 @@
         ],
         "returns": "返回当前制作职业对应的替换技能编号；没有必要状态或特性时沿用输入编号。"
       }
+    },
+    {
+      "name": "GetPlayerClassJob",
+      "title": "取得玩家职业编号",
+      "category": "职业",
+      "rva": 12449488,
+      "endRva": 12449533,
+      "pseudocode": [],
+      "annotations": [],
+      "verifiedCallerRvas": [
+        9336645
+      ],
+      "evidence": "调用方传入 PlayerState 实例和 0，读取实例 +0x7E 的职业编号。第二个参数为真、RVA 0x2A9DBE3 的位 2 已置位且本地角色指针（RVA 0x2AA8120）存在时，转由角色数据取得编号。",
+      "cppPseudocode": [
+        {
+          "rva": 12449488,
+          "text": "uint8_t GetPlayerClassJob(PlayerState* playerState, bool useCharacterData) {"
+        },
+        {
+          "rva": 12449495,
+          "text": "    if (useCharacterData && (PlayerClassJobFlags & 0b100) != 0) {",
+          "comment": "该标志位允许从本地角色数据读取。"
+        },
+        {
+          "rva": 12449504,
+          "text": "        if (auto* localPlayer = Control::LocalPlayer) {"
+        },
+        {
+          "rva": 12449523,
+          "text": "            return CharacterData::GetClassJobForbidRP(static_cast<CharacterData*>(localPlayer));"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 12449528,
+          "text": "    return playerState->CurrentClassJobId;"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ]
+    },
+    {
+      "name": "FFXIV.Client.Game.ActionManager.GetAdjustedAdditionalRecastTime",
+      "title": "FFXIV.Client.Game.ActionManager.GetAdjustedAdditionalRecastTime",
+      "category": "技能参数",
+      "rva": 9292752,
+      "endRva": 9293259,
+      "evidence": "在当前构建中按展开区间和已解码的指令复核下方引用。",
+      "pseudocode": [
+        {
+          "rva": 9292992,
+          "text": "",
+          "comment": "ActionParam 38（Value = 5，ValuePvP = 5）、ActionParam 64（Value = 15，ValuePvP = 15）、ActionParam 88（Value = 15）、ActionParam 102（Value = 10）、ActionParam 117（Value = 15）、ActionParam 118（Value = 15）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292912,
+          "text": "",
+          "comment": "ActionParam 38（Value = 5，ValuePvP = 5）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292919,
+          "text": "",
+          "comment": "ActionParam 64（Value = 15，ValuePvP = 15）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292934,
+          "text": "",
+          "comment": "ActionParam 88（Value = 15）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292949,
+          "text": "",
+          "comment": "ActionParam 117（Value = 15）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292964,
+          "text": "",
+          "comment": "ActionParam 102（Value = 10）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9292987,
+          "text": "",
+          "comment": "ActionParam 118（Value = 15）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9293158,
+          "text": "",
+          "comment": "ActionParam 124（Value = 30，ValuePvP = 25）、ActionParam 135（Value = 35，ValuePvP = 35）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9293133,
+          "text": "",
+          "comment": "ActionParam 135（Value = 35，ValuePvP = 35）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        },
+        {
+          "rva": 9293153,
+          "text": "",
+          "comment": "ActionParam 124（Value = 30，ValuePvP = 25）。按技能选择附加复唱时间，每单位 100 毫秒。"
+        }
+      ],
+      "annotations": [
+        {
+          "rva": 9292912,
+          "kind": "ActionParam",
+          "id": 38,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCCC0 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292919,
+          "kind": "ActionParam",
+          "id": 64,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCCC0 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292934,
+          "kind": "ActionParam",
+          "id": 88,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCCC0 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292949,
+          "kind": "ActionParam",
+          "id": 117,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCCC0 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292964,
+          "kind": "ActionParam",
+          "id": 102,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCCC0 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9292987,
+          "kind": "ActionParam",
+          "id": 118,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCCC0 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9293133,
+          "kind": "ActionParam",
+          "id": 135,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCD66 的 GetActionParamValue 调用。"
+        },
+        {
+          "rva": 9293153,
+          "kind": "ActionParam",
+          "id": 124,
+          "evidence": "将此 ActionParam 行号写入 ECX，并传给 RVA 0x8DCD66 的 GetActionParamValue 调用。"
+        }
+      ],
+      "cppPseudocode": [],
+      "fileOffset": 9289680
     }
   ],
   "classJobFieldRva": 44684416

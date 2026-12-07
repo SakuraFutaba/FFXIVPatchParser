@@ -206,7 +206,7 @@ public static class PatchFileSystemScanner
         return false;
     }
 
-    private static bool SameBytes(LocalGameSource target, SqPackFileSystemEntry entry, LocalGameSource origin,
+    internal static bool SameBytes(LocalGameSource target, SqPackFileSystemEntry entry, LocalGameSource origin,
         SqPackFileSystemEntry previous, CancellationToken token)
     {
         long offset = 0;

@@ -33,6 +33,7 @@ public sealed partial class LocalGameSource
     }
     private sealed class LocalTableSource(LocalGameSource owner) : ITableSource, IRelationSchemaSource, IRelationRowSource, IModelRelationNames
     {
+        public LocalGameSource Game => owner;
         private DataminingSource? semantic;
         private ILookup<uint, NamedModelEntry>? modelNames;
         public string Label => "Local · " + owner.GameVersion + " · " + owner.SqPackPath;

@@ -36,6 +36,7 @@
     <Grid x:Name="DirectoryPane">
       <TextBox x:Name="SearchBox" Tag="筛选函数名或 RVA…" Visibility="Collapsed" TextChanged="FilterChanged"/>
       <ListBox x:Name="FunctionList" Style="{StaticResource WorkspaceDirectoryList}" SelectionChanged="FunctionSelected"
+               MouseRightButtonUp="FunctionDirectoryMenu" PreviewKeyDown="FunctionDirectoryKeyDown"
                VirtualizingPanel.IsVirtualizing="True" ScrollViewer.CanContentScroll="True" AutomationProperties.Name="待对比函数">
         <ListBox.ItemTemplate>
           <DataTemplate>
@@ -46,39 +47,22 @@
       </ListBox>
     </Grid>
     <GridSplitter x:Name="DirectoryDivider" Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整函数目录宽度"/>
-    <Grid Grid.Column="2" Background="#FAFAFD">
+    <Grid Grid.Column="2" Background="{StaticResource WorkspaceSurface}">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <StackPanel x:Name="LocalTools" Orientation="Horizontal" Visibility="Collapsed">
         <StackPanel x:Name="Actions" Orientation="Horizontal">
-          <Button Content="7.59 目录…" Click="PickBaselineGame" Style="{StaticResource PreviewToolbarButton}"/>
-          <Button Content="Benchmark 目录…" Click="PickBenchmarkGame" Style="{StaticResource PreviewToolbarButton}"/>
-          <Button Content="旧版 EXE…" Click="PickOld" Style="{StaticResource PreviewToolbarButton}"/>
-          <Button Content="国服归档…" Click="PickArchive" Style="{StaticResource PreviewToolbarButton}"/>
-          <Button Content="新版 EXE…" Click="PickNew" Style="{StaticResource PreviewToolbarButton}"/>
-          <Button Content="全量 EXE…" Click="PickOfficial" Style="{StaticResource PreviewToolbarButton}"/>
+          <Button x:Name="OfficialExeButton" Content="全量 EXE…" Click="PickOfficial" Style="{StaticResource PreviewToolbarButton}"/>
           <Button x:Name="ManualPairButton" Content="指定 RVA…" Click="ManualPairClicked" IsEnabled="False" Style="{StaticResource PreviewToolbarButton}"/>
           <Button x:Name="CompareButton" Content="对比" Click="CompareClicked" Style="{StaticResource PreviewToolbarButton}"/>
-          <CheckBox x:Name="ReviewedOnly" Margin="8,0,2,0" VerticalAlignment="Center"
+          <CheckBox x:Name="ReviewedOnly" Content="人工核验" Margin="2,0,8,0" VerticalAlignment="Center"
                     IsChecked="True" Click="ReviewFilterChanged" AutomationProperties.Name="仅显示人工核验函数"/>
-          <TextBlock Margin="0,0,4,0" VerticalAlignment="Center" Text="人工核验"/>
-          <ToggleButton x:Name="AssemblyMode" Margin="4,0" Click="ComparisonModeChanged" Content="汇编" ToolTip="切换 C++ 与汇编对照"/>
+          <Button x:Name="AssemblyMode" Style="{StaticResource PreviewToolbarButton}" Click="ComparisonModeChanged" Content="汇编" ToolTip="切换到汇编对照"/>
         </StackPanel>
         <Button x:Name="CancelButton" Content="取消" Click="CancelClicked" IsEnabled="False" Style="{StaticResource PreviewToolbarButton}"/>
       </StackPanel>
-      <StackPanel Grid.Row="1" Margin="8,2,8,4">
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-          <TextBlock x:Name="BeforeTitle" TextTrimming="CharacterEllipsis"/>
-          <TextBlock x:Name="AfterTitle" Grid.Column="1" TextTrimming="CharacterEllipsis"/>
-        </Grid>
-        <TextBlock x:Name="PairTitle" FontWeight="SemiBold" Margin="0,3,0,0" Visibility="Collapsed"
-                   TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
-        <TextBlock x:Name="PairSource" Foreground="{StaticResource Muted}" Visibility="Collapsed"
-                   TextTrimming="CharacterEllipsis"/>
-        <TextBlock x:Name="Status" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Visibility="Collapsed"
-                   AutomationProperties.LiveSetting="Polite"/>
-      </StackPanel>
-      <Grid x:Name="CppDiff" Grid.Row="2" Background="White" ClipToBounds="True">
+      <TextBlock Grid.Row="1" x:Name="Status" Margin="8,4" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                 Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+      <Grid x:Name="CppDiff" Grid.Row="2" Background="{StaticResource WorkspaceSurface}" ClipToBounds="True">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="100"/><ColumnDefinition Width="5"/>
           <ColumnDefinition Width="*" MinWidth="100"/><ColumnDefinition Width="10"/></Grid.ColumnDefinitions>
         <local:CppCodeEditor x:Name="BeforeCpp" Padding="0" ShowLineNumbers="False" AutomationProperties.Name="旧版 C++"/>
@@ -97,7 +81,8 @@
               <DataTemplate>
                 <Border Style="{StaticResource BeforeDiffSurface}">
                   <DockPanel><TextBlock DockPanel.Dock="Left" Text="{Binding Before.Rva, StringFormat=0x{0:X}}" Style="{StaticResource DiffAddress}"/>
-                    <TextBlock Text="{Binding Before.Text}" Style="{StaticResource PatchFunctionCodeCell}"/></DockPanel>
+                    <local:AssemblySyntaxText Segments="{Binding BeforeSegments}" Comment="{Binding BeforeComment}" RowReference="{Binding BeforeReference}"
+                                              Style="{StaticResource PatchFunctionCodeCell}"/></DockPanel>
                 </Border>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
@@ -107,7 +92,8 @@
               <DataTemplate>
                 <Border Style="{StaticResource AfterDiffSurface}">
                   <DockPanel><TextBlock DockPanel.Dock="Left" Text="{Binding After.Rva, StringFormat=0x{0:X}}" Style="{StaticResource DiffAddress}"/>
-                    <TextBlock Text="{Binding After.Text}" Style="{StaticResource PatchFunctionCodeCell}"/></DockPanel>
+                    <local:AssemblySyntaxText Segments="{Binding AfterSegments}" Comment="{Binding AfterComment}" RowReference="{Binding AfterReference}"
+                                              Style="{StaticResource PatchFunctionCodeCell}"/></DockPanel>
                 </Border>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>

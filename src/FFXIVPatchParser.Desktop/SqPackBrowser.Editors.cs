@@ -63,6 +63,7 @@ public partial class SqPackBrowser
             };
             tabs.Opened += document => EditorDocumentOpened?.Invoke(document);
             tabs.Closed += closed => EditorClosed?.Invoke(group, closed);
+            if (group == EditorGroup.Code) tabs.ExistingTabActivating += GameFunctionsView.RememberActiveCodeTab;
             if (tree != null) tabs.BindPin(tree, element =>
                 FindAncestor<TreeViewItem>(element)?.DataContext is IPathTreeRow { IsDirectory: false });
             return editors[group] = tabs;
@@ -92,8 +93,6 @@ public partial class SqPackBrowser
         Group(EditorGroup.Code, () =>
         {
             physicalFile = null;
-            showExecutableDiff = false;
-            LocalExecutableDiff.CancelWork();
             ClearGameFilePreview();
             GameFilePath.Text = "选择代码条目查看详情。";
         });
@@ -101,8 +100,6 @@ public partial class SqPackBrowser
         {
             PathTreeView.ClearSelection(GameFileResults);
             physicalFile = null;
-            showExecutableDiff = false;
-            LocalExecutableDiff.CancelWork();
             ClearGameFilePreview();
             GameFilePath.Text = "选择文件查看字节。";
             GameFileBytes.Clear(); GameFileOffset.Clear();

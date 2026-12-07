@@ -56,9 +56,10 @@ public partial class ExeFunctionResearchView
         string prefix = name[..underscore];
         // Ghidra 的标签可以包含原名，例如 s_SolBahamutSize_14211c3f8 或 PTR_DAT_142xxxxxx。
         int valueStart = (prefix is "PTR" or "DAT" or "s" ? name.LastIndexOf('_') : underscore) + 1;
+        if (prefix == "func" && name.AsSpan(valueStart).StartsWith("0x", StringComparison.OrdinalIgnoreCase)) valueStart += 2;
         if (!ulong.TryParse(name.AsSpan(valueStart), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value))
             return false;
-        if (prefix is "FUN" or "DAT" or "LAB" or "PTR" or "UNK" or "EXT" or "s")
+        if (prefix is "func" or "FUN" or "DAT" or "LAB" or "PTR" or "UNK" or "EXT" or "s")
         {
             if (value < current.ImageBase || value - current.ImageBase > uint.MaxValue) return false;
             value -= current.ImageBase;
@@ -72,6 +73,10 @@ public partial class ExeFunctionResearchView
     private bool TryCppSymbol(CodeToken token, out uint rva) =>
         TryCppSymbol(token.Name, out rva) || TryCppSymbol(token.Leaf, out rva) || TryCppSymbol(token.Leaf.TrimStart('_'), out rva);
 
+    internal static string ApplyVerifiedCppLocals(string text, IReadOnlyDictionary<string, string>? locals) =>
+        locals is not { Count: > 0 } ? text : CppSymbols.Replace(text, match =>
+            match.Groups["name"] is { Success: true } name && locals.TryGetValue(name.Value, out var local) ? local : match.Value);
+
     private string[] CppDisplayLines(IReadOnlyList<ClientDecompiledLine> lines, bool generated)
     {
         if (index is not { } current)
@@ -82,8 +87,9 @@ public partial class ExeFunctionResearchView
             ambiguousCppNames.Clear();
         }
         var locals = generated ? analysis?.Entry.CppLocalNames : null;
+        var userLocals = analysis is { } shownFunction ? GetFunctionComments()?.GetCppLocalNames(shownFunction.Entry.Rva) : null;
         string original = string.Join('\n', lines.Select(line => generated ? line.AddressText ?? line.Text : line.Text));
-        return CppSymbols.Replace(original, match =>
+        var displayed = CppSymbols.Replace(original, match =>
         {
             var name = match.Groups["name"];
             uint address;
@@ -110,7 +116,8 @@ public partial class ExeFunctionResearchView
             RememberSymbol(shown, address);
             if (shown != pieces[^1]) RememberSymbol(pieces[^1], address);
             return shown;
-        }).Split('\n');
+        });
+        return CppRenameScope.ApplyAliases(displayed, userLocals).Split('\n');
 
         void RememberSymbol(string name, uint address)
         {
@@ -212,8 +219,8 @@ public partial class ExeFunctionResearchView
         if (CppDocumentRequested != null && index is { } current)
         {
             var function = current.FindFunction(address);
-            CppDocumentRequested.Invoke(function?.Rva ?? address, address,
-                LocalSymbolName(address) ?? function?.Name ?? $"sub_{address:X}");
+            CppDocumentRequested.Invoke(function?.Rva ?? address, null,
+                LocalSymbolName(address) ?? function?.Name ?? $"sub_{address:X}", true);
             return;
         }
         FollowCppCaret(editor, document);
@@ -272,30 +279,68 @@ public partial class ExeFunctionResearchView
             (index.FindFunction(rva) is { } entry && entry.Rva == rva ? entry.Name : Hex(rva));
         if (!EditFunctionComment(FunctionCommentAnchor.Symbol(rva), $"RVA {Hex(rva)} · {priorName}", rename: true, defaultText: priorName)) return;
         LoadLocalSymbolNames();
-        UpdateAuxiliarySymbolNames(rva);
-        var known = FindDirectoryEntry(rva);
-        if (known != null && known.Rva == rva)
+        RefreshRenamedAddresses([rva]);
+        RefreshStoredCodeText();
+    }
+
+    private void RefreshStoredNotes()
+    {
+        try
         {
-            var updated = DescribeChoice(known.Directory, known.Entry);
-            var entries = (FunctionChoice[])functions.Clone();
-            int position = Array.BinarySearch(entries, known, FunctionAddressComparer);
-            if (position >= 0) entries[position] = updated;
-            functions = entries;
-            if (ReferenceEquals(selection, known)) selection = updated;
+            if (GetFunctionComments()?.Reload() != true) return;
+            var previous = localNames;
+            LoadLocalSymbolNames();
+            uint[] changed = previous.Keys.Union(localNames.Keys)
+                .Where(rva => previous.GetValueOrDefault(rva) != LocalSymbolName(rva)).ToArray();
+            if (changed.Length != 0) RefreshRenamedAddresses(changed);
+            RefreshStoredCodeText();
         }
-        if (manualChoice is { } manual && manual.Rva == rva)
+        catch (Exception error) when (IsCommentFileError(error))
         {
-            manualChoice = DescribeChoice(manual.Directory, manual.Entry);
-            if (ReferenceEquals(selection, manual)) selection = manualChoice;
+            MainWindow.Notify(this, "读取函数注释失败：" + error.Message);
         }
+    }
+
+    private void RefreshRenamedAddresses(IEnumerable<uint> addresses)
+    {
+        FunctionChoice[]? entries = null;
+        foreach (uint rva in addresses)
+        {
+            UpdateAuxiliarySymbolNames(rva);
+            if (FindDirectoryEntry(rva) is { } known && known.Rva == rva)
+            {
+                var updated = DescribeChoice(known.Directory, known.Entry);
+                entries ??= (FunctionChoice[])functions.Clone();
+                int position = Array.BinarySearch(entries, known, FunctionAddressComparer);
+                if (position >= 0) entries[position] = updated;
+                if (ReferenceEquals(selection, known)) selection = updated;
+            }
+            if (manualChoice is { } manual && manual.Rva == rva)
+            {
+                manualChoice = DescribeChoice(manual.Directory, manual.Entry);
+                if (ReferenceEquals(selection, manual)) selection = manualChoice;
+            }
+        }
+        if (entries != null) functions = entries;
         UpdateFunctionList();
+    }
+
+    private void RefreshStoredCodeText()
+    {
         if (AssemblyRows.ItemsSource is AssemblyRow[] rows)
-            foreach (var row in rows) row.RefreshSymbols();
-        else imageRows?.RefreshSymbols();
+            foreach (var row in rows) RefreshRow(row);
+        else imageRows?.RefreshSymbols(RefreshRow);
         QueueImageHeaderUpdate();
         if (analysis is not { } active) return;
         RefreshCppSymbols(CppEditor, cppDocument);
         if (currentPage == "calls") PopulateCallRows(active);
+
+        void RefreshRow(AssemblyRow row)
+        {
+            row.RefreshSymbols();
+            row.Comment = row.IsInstruction ? GetAssemblyComment(row.Instruction.Rva) :
+                row.ImageRow is { } image ? GetImageDataComment(image) : null;
+        }
     }
 
     private static readonly IComparer<FunctionChoice> FunctionAddressComparer =

@@ -14,8 +14,12 @@ internal sealed class ClientComparisonSources(LocalGameSource? beforeGame, Local
         string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (string.Equals(Path.GetFileName(path), "sqpack", StringComparison.OrdinalIgnoreCase))
             path = Path.GetDirectoryName(path)!;
-        return new[] { Path.Combine(path, "ffxiv_dx11.exe"), Path.Combine(path, "game", "ffxiv_dx11.exe") }
-            .FirstOrDefault(File.Exists);
+        return new[]
+        {
+            Path.Combine(path, "ffxiv_dx11.exe"),
+            Path.Combine(path, "game", "ffxiv_dx11.exe"),
+            Path.Combine(path, "ffxiv-evercold-bench", "game", "ffxiv_dx11.exe")
+        }.FirstOrDefault(File.Exists);
     }
 
     internal static ClientComparisonSources Open(string beforeExe, string afterExe, CancellationToken token,

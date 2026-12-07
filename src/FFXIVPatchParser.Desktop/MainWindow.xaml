@@ -80,6 +80,7 @@
             <StackPanel>
               <local:WorkspaceNavigationButton x:Name="PatchNav" GroupName="Nav" Style="{StaticResource NavChild}" Tag="{StaticResource FolderNavGlyph}" Content="文件系统" IsChecked="True" Checked="Navigate"/>
               <local:WorkspaceNavigationButton x:Name="DiffNav" GroupName="Nav" Style="{StaticResource NavChild}" Tag="{StaticResource TableNavGlyph}" Content="表格" Checked="Navigate"/>
+              <local:WorkspaceNavigationButton x:Name="PatchCodeNav" GroupName="Nav" Style="{StaticResource NavChild}" Tag="{StaticResource CodeNavGlyph}" Content="代码" Checked="Navigate"/>
               <local:WorkspaceNavigationButton x:Name="PatchImagesNav" GroupName="Nav" Style="{StaticResource NavChild}" Tag="{StaticResource ImageNavGlyph}" Content="图片" Checked="Navigate"/>
               <local:WorkspaceNavigationButton x:Name="PatchModelsNav" GroupName="Nav" Style="{StaticResource NavChild}" Tag="{StaticResource ModelNavGlyph}" Content="模型" Checked="Navigate"/>
               <local:WorkspaceNavigationButton x:Name="PatchAudioNav" GroupName="Nav" Style="{StaticResource NavChild}" Tag="{StaticResource AudioNavGlyph}" Content="音频" Checked="Navigate"/>
@@ -171,8 +172,6 @@
                        Content="game 目录" IsChecked="True" Checked="PatchFileSystemTabChanged"/>
           <RadioButton x:Name="PatchAssetsTab" Style="{StaticResource WorkspacePageTab}" GroupName="PatchFileSystem"
                        Content="SqPack 游戏素材" Checked="PatchFileSystemTabChanged"/>
-          <RadioButton x:Name="PatchFunctionsTab" Style="{StaticResource WorkspacePageTab}" GroupName="PatchFileSystem"
-                       Content="函数列表" Checked="PatchFileSystemTabChanged"/>
         </StackPanel>
         <StackPanel x:Name="SqPackFileSystemTabs" Orientation="Horizontal" Visibility="Collapsed">
           <RadioButton x:Name="LocalGameFilesTab" Style="{StaticResource WorkspacePageTab}" GroupName="LocalFileSystem"
@@ -260,6 +259,7 @@
     </Grid>
     <local:PatchAssetView Grid.Row="1" Grid.ColumnSpan="2" x:Name="PatchAssets" Visibility="Collapsed"/>
     <local:PatchFunctionDiffView Grid.Row="1" Grid.ColumnSpan="2" x:Name="PatchFunctions" Visibility="Collapsed"/>
+    <local:BenchmarkResourceDiffView Grid.Row="1" Grid.ColumnSpan="2" x:Name="BenchmarkResources" Visibility="Collapsed"/>
     <Grid Grid.RowSpan="4" Grid.ColumnSpan="2" x:Name="CatalogView" Visibility="Collapsed">
       <Grid.ColumnDefinitions><ColumnDefinition Width="288"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition Height="{Binding Height, ElementName=DirectoryBar}"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -511,6 +511,17 @@
         </DockPanel>
         <TextBlock Text="用于查找已有补丁和选择 ZIP。新下载的补丁仍放在工作区的 tmp/patches。" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
         <Button x:Name="LoadLatestPatchButton" Content="打开目录中最新补丁" Click="LoadLatestPatchFromSettings" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+        <TextBlock Text="Benchmark 目录" FontWeight="SemiBold" Margin="0,18,0,0"/>
+        <DockPanel Margin="0,8,0,4">
+          <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,0,0">
+            <Button x:Name="ChooseBenchmarkButton" Content="浏览…" Click="ChooseBenchmarkDirectory"/>
+            <Button x:Name="SaveBenchmarkButton" Content="保存" Click="SaveBenchmarkDirectory" Margin="0"/>
+          </StackPanel>
+          <TextBox x:Name="BenchmarkDirectorySetting" Tag="Benchmark 安装目录、game 或 sqpack" AutomationProperties.Name="Benchmark 目录"/>
+        </DockPanel>
+        <Button x:Name="BenchmarkModeButton" Content="开启 Benchmark 模式" Click="ToggleBenchmarkMode"
+                HorizontalAlignment="Left" Margin="0,4,0,0"/>
+        <TextBlock x:Name="BenchmarkSettingStatus" Margin="0,4,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock Text="Godbert 动作解码库" FontWeight="SemiBold" Margin="0,18,0,0"/>
         <DockPanel Margin="0,8,0,4">
           <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,0,0">

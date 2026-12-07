@@ -42,7 +42,10 @@ public sealed partial class LocalGameSource
                 _ => throw new ArgumentOutOfRangeException(nameof(kind))
             };
             if (GetVerifiedRawSheet(sheet, signature) is not { } rows || !rows.TryGetRow(id, out var row))
-                return kind == GameActionDetailKind.Action ? ReadCraftActionDetail(id, theme, previewJob) : null;
+            {
+                var craft = kind == GameActionDetailKind.Action ? ReadCraftActionDetail(id, theme, previewJob) : null;
+                return craft ?? (includeUnnamed ? ReadBenchmarkActionDetail(kind, sheet, id) : null);
+            }
 
             string name = ReadAnimationText(row, 0) ?? "";
             if (name.Length == 0)
@@ -111,6 +114,27 @@ public sealed partial class LocalGameSource
                         GetVerifiedRawSheet("Status", "d66a51d6")),
             };
         }
+    }
+
+    private GameActionDetail? ReadBenchmarkActionDetail(GameActionDetailKind kind, string sheet, uint id)
+    {
+        var signature = kind switch
+        {
+            GameActionDetailKind.Action => "c1d64bf5",
+            GameActionDetailKind.Status => "40da5869",
+            GameActionDetailKind.ClassJob => "797fa8bf",
+            _ => null
+        };
+        if (signature == null || GetVerifiedRawSheet(sheet, signature) is not { } rows || !rows.TryGetRow(id, out var row))
+            return null;
+        string name = ReadAnimationText(row, 0) ?? "";
+        var (icon, category) = kind switch
+        {
+            GameActionDetailKind.Action => (ReadActionBarIcon(row, 2), "技能"),
+            GameActionDetailKind.Status => (ReadActionBarIcon(row, 2), "状态"),
+            _ => (name.Length != 0 && id is > 0 and < 100 ? 62000 + id : 0, "职业")
+        };
+        return new(kind, id, name, icon, category, 0, null, null, null, null, null, [], false);
     }
 
     private GameActionDetail? ReadCraftActionDetail(uint id, int theme, uint previewJob)

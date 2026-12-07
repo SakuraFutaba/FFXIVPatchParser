@@ -70,11 +70,10 @@ public partial class ExeFunctionResearchView
         {
             e.Handled = true;
             if (key == Key.F12) JumpToFunctionOrFindReferences(editor, useDirectory);
-            else
-            {
-                uint? address = AddressForCodeOperation(editor, useDirectory, rename: key == Key.N);
-                if (key == Key.N) RenameAddress(address); else ShowAddressReferences(address);
-            }
+            else if (key == Key.X) ShowAddressReferences(AddressForCodeOperation(editor, useDirectory));
+            else if (editor != null && !useDirectory)
+                RenameCppTarget(editor, CppRenameAt(editor, editor.CaretLine, editor.TextArea.Caret.Column - 1, includeEnd: true));
+            else RenameAddress(AddressForCodeOperation(useDirectory: useDirectory, rename: true));
         }
         else if (key is Key.OemQuestion or Key.Divide && modifiers == ModifierKeys.None && !useDirectory)
         {

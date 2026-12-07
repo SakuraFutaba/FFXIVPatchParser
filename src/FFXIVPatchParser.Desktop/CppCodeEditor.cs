@@ -251,6 +251,11 @@ public sealed partial class CppCodeEditor : TextEditor
         if (LinkedLine == line) return;
         LinkedLine = line;
         TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+        RevealCodeLine(line);
+    }
+
+    internal void RevealCodeLine(int line)
+    {
         if (line < 0 || line >= code.Length) return;
         var text = code[line].AsSpan();
         int firstCharacter = text.Length - text.TrimStart().Length;

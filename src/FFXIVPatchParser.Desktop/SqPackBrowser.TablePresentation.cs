@@ -14,17 +14,17 @@ public partial class SqPackBrowser
     private const int TableIconCacheSize = 384;
     private static readonly Brush LinkForeground = (Brush)new SolidColorBrush(Color.FromRgb(23, 92, 211)).GetAsFrozen();
 
-    private readonly Dictionary<string, BitmapSource?> tableIconCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Path, bool Baseline), BitmapSource?> tableIconCache = new();
     private CancellationTokenSource? tableIconCancellation;
     private Task tableIconTask = Task.CompletedTask;
 
-    internal async Task<BitmapSource?> ReadRelationIconAsync(string path, CancellationToken token)
+    internal async Task<BitmapSource?> ReadRelationIconAsync(string path, CancellationToken token, bool useBenchmarkLabels = false)
     {
         try
         {
             await AutoConnect().WaitAsync(token);
             if (closing || game is not { } source) return null;
-            var bitmap = await Task.Run(() => CreateBitmap(source.ReadTexture(path)), token);
+            var bitmap = await Task.Run(() => CreateBitmap((useBenchmarkLabels ? benchmarkTableLabels ?? source : source).ReadTexture(path)), token);
             return ReferenceEquals(game, source) ? bitmap : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -138,7 +138,7 @@ public partial class SqPackBrowser
         if (!showRelations || !TableGrid.IsVisible || closing || tablePage is not { } page || game is not { } source) return;
         var groups = TableColumnSizing.ViewportRows(TableGrid, page.Rows).SelectMany(row => row.Related ?? [])
             .OfType<TableRelatedCell>().Where(cell => cell.PreviewIconPath != null)
-            .GroupBy(cell => cell.PreviewIconPath!, StringComparer.Ordinal).ToArray();
+            .GroupBy(cell => (Path: cell.PreviewIconPath!, Baseline: cell.Relation.UsesBenchmarkBaselineIcon)).ToArray();
         if (groups.Length == 0) return;
         var cancellation = new CancellationTokenSource();
         tableIconCancellation = cancellation;
@@ -146,7 +146,7 @@ public partial class SqPackBrowser
     }
 
     private async Task LoadTableIconPreviews(Task previous, LocalGameSource source,
-        IGrouping<string, TableRelatedCell>[] groups, CancellationTokenSource cancellation)
+        IGrouping<(string Path, bool Baseline), TableRelatedCell>[] groups, CancellationTokenSource cancellation)
     {
         var token = cancellation.Token;
         try
@@ -159,7 +159,7 @@ public partial class SqPackBrowser
                 {
                     try
                     {
-                        thumbnail = await Task.Run(() => CreateThumbnail(source.ReadTexture(group.Key), TableIconSize), token);
+                        thumbnail = await Task.Run(() => CreateThumbnail((group.Key.Baseline ? benchmarkTableLabels ?? source : source).ReadTexture(group.Key.Path), TableIconSize), token);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {

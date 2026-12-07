@@ -38,6 +38,12 @@
 
 Diff 用红色展示旧值、绿色展示新值。列类型为 `String` 或 `str` 时，值内高亮按 Unicode 文本元素切分，保留组合字符。算法先去掉公共前后缀，再对中间做最长公共子序列。中间两段的长度乘积超过 `250,000` 时，将中间区整体高亮。数值和布尔变化使用整格底色。若 SeString 字节有变化而显示文本相同，整格仍标记变化。列筛选以原始展示值为准，同列匹配任一侧，多列条件同时满足。 [字符比较](../src/FFXIVPatchParser/TextDiff.cs) · [单元格展示与筛选](../src/FFXIVPatchParser/CellPresentation.cs) · [Diff 界面](../src/FFXIVPatchParser.Desktop/MainWindow.xaml.cs)
 
+## 国服 7.59 与 8.0 Benchmark 的本地表格对照
+
+目录按两侧表名取并集，先比 EXH，表头相同时逐页比较简中或无语言 EXD 的原始字节。Benchmark 未收录的表归入旧侧。打开单表后按行号和子行号对齐，字符串比较包含 SeString 的控制载荷。列序号会随插入字段而移动，按字段顺序、EXH 类型、偏移及最多 64 个共同键的取值样本匹配。重复的同类型常量列可能缺少能区分字段身份的证据，此时列配对仅供核对。 [文件目录](../src/FFXIVPatchParser/LocalGameSource.BenchmarkTables.cs) · [列对齐与统计](../src/FFXIVPatchParser/BenchmarkTableDiff.cs)
+
+整列新增或删除单独着色。共同记录中曾有文字、且新侧整列均为空的字符串字段，展开为相邻的旧、新两列；部分行清空仍计为行修改。有结构变化时保留普通行作为查看列值的上下文，每行只显示一次，真正修改的行显示旧、新两行。实测国服 7.59 与 2026 年 12 月的 8.0 Benchmark，Action 从 71 列增至 74 列，3,200 行新增、73 行修改、51,428 行未变。这是整张 Action 表的行统计，包含玩家技能之外的记录。
+
 ## 关联字段怎样验证
 
 1. 本地 SqPack 用 `ffxivgame.ver`，Raw 快照用清单中的 `gameVersion`。找到同一构建的 CHS CSV 后，只解析前三条记录来取得语义表头。对照列数、编号和可核对的原始类型，例如 `str` 对应 `String`，`bit&01` 对应 `PackedBool0`。CSV 的 `Image` 或表名属于逻辑类型，引用解析时还要检查当前单元格能否读成 `UInt32`。 [本地数据源](../src/FFXIVPatchParser/LocalGameSource.Tables.cs) · [关联解析器](../src/FFXIVPatchParser/RelationResolver.cs)
@@ -52,6 +58,8 @@ CHS 7.58 的本地抽查验证了 `Action` 对 `ActionCategory` 的行号引用�
 本地表格的关联模式也在引用名称前显示目标图标，例如 `AozAction` 中「千针刺」的 `Action` 引用。`Action` 的 Icon 列只显示图标，单击后可看原始编号。本地表格和 Diff 都一次提供全部行，向右滚动可查看全部列。列宽按表头和当前视口的单元格计算。手动调整后可点「重置列宽」恢复。 [本地表格展示](../src/FFXIVPatchParser.Desktop/SqPackBrowser.TablePresentation.cs)
 
 `ReplaceAction` 的 `Action` 直接连到 `Action` 表。四组参数均依各自的类型选择目标，类型 2 连到 `Status`，类型 3 连到 `Trait`。国服 7.58 的 `1.0`、`1.5`、`1.7` 子行分别可查到 `Action#28`「钢铁信念」、`Status#3827`「祈告剑预备」和 `Trait#565`「安魂祈祷精通」。三个目标各有自己的 Icon 字段。 [ReplaceAction 定义](../src/FFXIVPatchParser/Definitions/ReplaceAction.json) · [职业替换规则核对](action-runtime.md#replaceaction-表和职业回调)
+
+Benchmark 模式下，SqPack 的 `Action`、`Status`、`Trait` 表和指向它们的关联可用 7.59 的名称与图标。行号、关联目标、条件和其他字段按 Benchmark 读取。实测 `ReplaceAction` 的 `1.0`、`1.5`、`1.7` 可分别加载「钢铁信念」图标 2505、「祈告剑预备」图标 212523 和「安魂祈祷精通」图标 5223，三张纹理都来自国服 7.59。旧包无对应行时继续采用 Benchmark 的显示值。Patch 表格对照始终读取两版原始数据。
 
 `ModelChara` 行描述模型，没有自己的名称列。同一模型可被战斗 NPC、宠物或坐骑等多条记录引用。本地悬浮窗优先用当前来源行对应的名称，也可列出本地模型目录中找到的多个名称。历史 Diff 按各自版本解析 `ModelChara#行号`。 [名称到模型的来源链](model-catalog.md)
 

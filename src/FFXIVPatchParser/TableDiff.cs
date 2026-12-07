@@ -18,6 +18,7 @@ public readonly record struct RowKey(uint RowId, ushort? SubrowId) : IComparable
 public sealed record SheetData(IReadOnlyList<SheetColumn> Columns, IReadOnlyDictionary<RowKey, SheetCell[]> Rows);
 public sealed record ComparedColumn(string Id, SheetColumn? Before, SheetColumn? After)
 {
+    public string? ClearedFromId { get; init; }
     public bool SchemaChanged => Before != After;
     public string Header => Before?.Name == After?.Name ? (After?.Name ?? Before?.Name ?? Id) : $"{Before?.Name ?? "∅"} → {After?.Name ?? "∅"}";
     public string Detail => $"列 {Id} · {Before?.Type ?? "无"} → {After?.Type ?? "无"}" + (Before?.Offset != null || After?.Offset != null ? $" · 偏移 {Before?.Offset} → {After?.Offset}" : "");
@@ -25,6 +26,8 @@ public sealed record ComparedColumn(string Id, SheetColumn? Before, SheetColumn?
 public sealed record ChangedRow(RowKey Key, string Kind, SheetCell?[]? Before, SheetCell?[]? After, bool[] Changed);
 public sealed record DiffResult(IReadOnlyList<ComparedColumn> Columns, IReadOnlyList<ChangedRow> Rows, int UnchangedRows)
 {
+    public IReadOnlyList<ChangedRow>? ContextRows { get; init; }
+    public IReadOnlyList<ChangedRow> DisplayRows => ContextRows ?? Rows;
     public int Added => Rows.Count(r => r.Kind == "added");
     public int Removed => Rows.Count(r => r.Kind == "removed");
     public int Modified => Rows.Count(r => r.Kind == "modified");

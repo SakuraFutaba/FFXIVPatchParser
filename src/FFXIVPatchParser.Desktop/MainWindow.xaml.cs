@@ -15,7 +15,9 @@ public partial class MainWindow : Window
     private bool ready;
     private CancellationTokenSource? operation;
     private LoadedPatch? patch;
-    private ITableSource? before, after;
+    private ITableSource? patchBefore, patchAfter;
+    private ITableSource? before => IsBenchmarkMode ? benchmarkBefore : patchBefore;
+    private ITableSource? after => IsBenchmarkMode ? benchmarkAfter : patchAfter;
     private IReadOnlyList<SheetChange> sheets = [];
     private DiffResult? diff;
     private ChangedRow[] filteredRows = [];
@@ -32,11 +34,14 @@ public partial class MainWindow : Window
         SqPackView.GameFunctionsView.DirectoryOptionsChanged += UpdateFilterButton;
         SqPackView.NavigationStarting += RememberNavigation;
         SqPackView.GameDirectoryRequested += () => LocalGameFilesTab.IsChecked = true;
-        PatchFunctions.OpenAddressRequested += async (path, address) =>
+        SqPackView.BuildComparisonRequested += OpenPatchCodeComparisonAsync;
+        PatchFunctions.OpenCodeRequested += async (path, address, action) =>
         {
-            LocalGameFilesTab.IsChecked = true;
-            LocalFilesNav.IsChecked = true;
-            await SqPackView.ShowExecutableAddressAsync(path, address);
+            try { await SqPackView.OpenPatchCodeLocationAsync(path, address, action); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                SetStatus(error.Message, true);
+            }
         };
         SqPackView.UldDetailsRequested += () =>
         {
@@ -79,7 +84,7 @@ public partial class MainWindow : Window
             ClearWorkspaceRecent(patchSource: false);
             SqPackVersion.Text = SqPackView.GameVersionLabel;
             ResourceHexView.RefreshLocalFiles();
-            UpdatePatchAssets();
+            if (!benchmarkSwitching) UpdatePatchAssets();
             MusicPlayer.SetSource(SqPackView.ConnectedGame);
             UpdateModelImportToolbar();
         };
@@ -98,8 +103,9 @@ public partial class MainWindow : Window
             UpdateCatalog();
             await OpenLatestPatch(token);
         });
-        Closed += (_, _) =>
+        Closed += async (_, _) =>
         {
+            benchmarkClosing = true;
             MusicPlayer.Dispose();
             ResourceHexView.Dispose();
             PatchAssets.Dispose();
@@ -108,6 +114,7 @@ public partial class MainWindow : Window
             relationOperation?.Cancel();
             relationNavigation?.Cancel();
             diffCellRelationRequest?.Cancel();
+            await ReleaseBenchmarkSourcesAsync();
         };
     }
 
@@ -130,16 +137,22 @@ public partial class MainWindow : Window
         relationNavigation?.Cancel();
         UpdatePatchFileSystemTab();
         CatalogView.Visibility = Visible(CatalogNav);
-        if (sender == PatchNav || sender == DiffNav || sender == PatchImagesNav ||
+        if (sender == PatchNav || sender == DiffNav || sender == PatchCodeNav || sender == PatchImagesNav ||
             sender == PatchModelsNav || sender == PatchAudioNav) PatchNavigation.IsExpanded = true;
         DiffView.Visibility = Visible(DiffNav);
         SettingsView.Visibility = Visible(SettingsNav);
         if (sender == SettingsNav) RefreshPathSettings();
 
+        bool benchmarkResources = IsBenchmarkResourcePage(sender);
+        BenchmarkResources.Visibility = benchmarkResources ? Visibility.Visible : Visibility.Collapsed;
+        if (benchmarkResources) BenchmarkResources.ShowPage(sender == PatchImagesNav ? SqPackPage.PatchImages :
+            sender == PatchModelsNav ? SqPackPage.PatchModels : sender == PatchAudioNav ? SqPackPage.PatchAudio : SqPackPage.Files);
+
         (SqPackPage? page, string title) = sender switch
         {
             _ when sender == PatchNav => (null, "Patch · 文件系统"),
             _ when sender == DiffNav => (null, "Patch · 表格"),
+            _ when sender == PatchCodeNav => (null, "Patch · 代码"),
             _ when sender == LocalFilesNav => (SqPackPage.Files, "SqPack · 文件系统"),
             _ when sender == LocalCodeNav => (SqPackPage.Code, "SqPack · 代码"),
             _ when sender == SqPackNav => (SqPackPage.Tables, "SqPack · 表格"),
@@ -152,6 +165,7 @@ public partial class MainWindow : Window
             _ when sender == PatchAudioNav => (SqPackPage.PatchAudio, "Patch · 音频"),
             _ => ((SqPackPage?)null, ((RadioButton)sender).Content?.ToString() ?? "")
         };
+        if (benchmarkResources) page = null;
         if (page is { } selected)
         {
             if (selected is not (SqPackPage.PatchImages or SqPackPage.PatchModels or SqPackPage.PatchAudio))
@@ -176,6 +190,7 @@ public partial class MainWindow : Window
         UpdateMediaControls();
         UpdateMainStatusVisibility();
         RefreshWorkspaceLayout();
+        if (sender == PatchCodeNav) _ = PreparePatchCodeAsync();
 
         static Visibility Visible(RadioButton item) => item.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -285,7 +300,7 @@ public partial class MainWindow : Window
         patch = loaded;
         ClearWorkspaceRecent(patchSource: true);
         patchGameEditors.Reset();
-        before = after = null;
+        patchBefore = patchAfter = null;
         UpdateDiffVersion();
         SqPackView.SetPatch(loaded, files);
         ResourceHexView.SetPatch(files);
@@ -296,8 +311,11 @@ public partial class MainWindow : Window
         UpdatePatchFileTree();
         PatchNav.IsChecked = true;
         ApplyCatalogFilter();
-        ResetComparison();
-        await MatchPatch(token);
+        if (!IsBenchmarkMode)
+        {
+            ResetComparison();
+            await MatchPatch(token);
+        }
     }
 
     private void FilterPatchFiles(object sender, TextChangedEventArgs e)
@@ -307,8 +325,11 @@ public partial class MainWindow : Window
 
     private string[] patchAssetArchives = [];
 
-    private void UpdatePatchAssets() => PatchAssets.SetSource(
-        SqPackView.ConnectedGame, patch, patchAssetArchives, ResourceHexView.OriginDirectory);
+    private void UpdatePatchAssets()
+    {
+        if (!IsBenchmarkMode)
+            PatchAssets.SetSource(SqPackView.ConnectedGame, patch, patchAssetArchives, ResourceHexView.OriginDirectory);
+    }
 
     private void PatchFileSystemTabChanged(object sender, RoutedEventArgs e)
     {
@@ -348,14 +369,12 @@ public partial class MainWindow : Window
 
     private void UpdatePatchFileSystemTab()
     {
-        var open = PatchNav.IsChecked == true;
+        var open = PatchNav.IsChecked == true && !IsBenchmarkMode;
         var assets = open && PatchAssetsTab.IsChecked == true;
-        var functions = open && PatchFunctionsTab.IsChecked == true;
         PatchFileSystemTabs.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         PatchAssets.Visibility = assets ? Visibility.Visible : Visibility.Collapsed;
-        PatchFunctions.Visibility = functions ? Visibility.Visible : Visibility.Collapsed;
-        PatchWorkspace.Visibility = open && !assets && !functions ? Visibility.Visible : Visibility.Collapsed;
-        if (functions) PatchFunctions.SuggestInputs(ResourceHexView.OriginDirectory, SqPackView.ConnectedGamePath);
+        PatchFunctions.Visibility = PatchCodeNav.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PatchWorkspace.Visibility = open && !assets ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdatePatchFileTree()
@@ -371,7 +390,20 @@ public partial class MainWindow : Window
             !PathTreeView.IsRestoringSelection(ResourcesTree)) await OpenPatchFileTab(file);
     }
 
-    private async void RetryMatch(object sender, RoutedEventArgs e) => await Work("正在匹配历史表格…", MatchPatch);
+    private async void RetryMatch(object sender, RoutedEventArgs e)
+    {
+        if (!IsBenchmarkMode)
+        {
+            await Work("正在匹配历史表格…", MatchPatch);
+            return;
+        }
+        await Work("正在重新对照本地表格目录…", async token =>
+        {
+            try { await BindBenchmarkDiffAsync(token); }
+            catch (OperationCanceledException) { SetMatchError("Benchmark 表格目录读取已取消。"); throw; }
+            catch (Exception error) { SetMatchError("Benchmark 表格目录读取失败：" + error.Message); throw; }
+        });
+    }
 
     private async Task MatchPatch(CancellationToken token)
     {
@@ -384,7 +416,7 @@ public partial class MainWindow : Window
                 throw new InvalidDataException("补丁 ZIP 文件名缺少数据版本，请打开带有原始文件名的 ZIP。");
             var result = await DataminingSource.ForPatch(patch.From, patch.To, Reporter(), token);
             token.ThrowIfCancellationRequested();
-            before = result.Before; after = result.After;
+            patchBefore = result.Before; patchAfter = result.After;
             BindSources();
             UpdateDiffVersion();
         }
@@ -401,13 +433,21 @@ public partial class MainWindow : Window
     }
     private void SetMatchError(string message)
     {
-        DiffSummary.Text = "等待 CHS 历史版本";
+        DiffSummary.Text = IsBenchmarkMode ? "等待重新读取本地表格目录" : "等待 CHS 历史版本";
+        DiffEmptyMessage.Visibility = Visibility.Collapsed;
         DiffMatchError.Text = message;
         DiffMatchError.Visibility = Visibility.Visible;
-        RetryMatchButton.Visibility = patch is { From: not null, To: not null } ? Visibility.Visible : Visibility.Collapsed;
+        RetryMatchButton.Visibility = IsBenchmarkMode || patch is { From: not null, To: not null } ? Visibility.Visible : Visibility.Collapsed;
     }
     private void UpdateDiffVersion()
     {
+        if (IsBenchmarkMode)
+        {
+            DiffVersion.Text = "7.59 → 8.0 Benchmark";
+            DiffVersion.ToolTip = null;
+            DiffGameVersions.Visibility = Visibility.Collapsed;
+            return;
+        }
         DiffVersion.Text = patch is { From: not null, To: not null } ? $"{patch.From} → {patch.To}" : patch?.Name ?? "未选择";
         DiffVersion.ToolTip = patch?.Name;
         DiffGameVersions.Visibility = Visibility.Collapsed;
@@ -446,6 +486,23 @@ public partial class MainWindow : Window
         SetDiffLineMode(false);
         columnFilters.Clear(); ColumnFilterPopup.IsOpen = false; ClearFiltersButton.Visibility = Visibility.Collapsed;
     }
+    private async Task BindBenchmarkDiffAsync(CancellationToken token)
+    {
+        ResetComparison();
+        var version = diffTableSourceVersion;
+        if (before is not { } left || after is not { } right) return;
+        DiffMatchError.Visibility = RetryMatchButton.Visibility = Visibility.Collapsed;
+        DiffEmptyMessage.Text = "正在对照国服 7.59 与 Benchmark 的表格目录…";
+        DiffEmptyMessage.Visibility = Visibility.Visible;
+        var changes = await Task.Run(() => LocalGameSource.CompareSheetFiles(left, right, token), token);
+        token.ThrowIfCancellationRequested();
+        if (!IsBenchmarkMode || version != diffTableSourceVersion) return;
+        sheets = changes;
+        DiffEmptyMessage.Text = "两个客户端的本地表格文件相同。";
+        DiffEmptyMessage.Visibility = sheets.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        DiffSummary.Text = $"{sheets.Count:N0} 张表文件发生变化 · 旧 {left.Sheets.Count:N0} / 新 {right.Sheets.Count:N0}";
+        ApplySheetFilter();
+    }
     private void BindSources()
     {
         ResetComparison();
@@ -466,7 +523,7 @@ public partial class MainWindow : Window
     private void ApplyRowFilter()
     {
         var restoreCell = TableTabs.CaptureFilteredCell(DiffGrid, (DiffLine line) => line.Label);
-        filteredRows = diff?.Rows.Where(r => CellPresentation.Matches(r, columnFilters)).ToArray() ?? [];
+        filteredRows = diff?.DisplayRows.Where(r => CellPresentation.Matches(r, columnFilters)).ToArray() ?? [];
         ClearFiltersButton.Content = $"清除筛选 ({columnFilters.Count})";
         ClearFiltersButton.Visibility = columnFilters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RenderDiff();
@@ -588,18 +645,28 @@ public partial class MainWindow : Window
         foreach (var (index, local) in visibleColumns.Select((n, i) => (n, i)))
         {
             var column = PresentedColumn(diff.Columns[index]);
-            var header = FilterHeader(index, $"[{column.Id}] {column.Header}", column.Detail, column.SchemaChanged);
-            DiffGrid.Columns.Add(new DataGridTemplateColumn
+            var schemaColumn = IsBenchmarkMode && (column.Before == null || column.After == null);
+            var title = schemaColumn ? (column.Before ?? column.After)!.Name : column.Header;
+            var header = FilterHeader(index, $"[{column.Id}] {title}", column.Detail, column.SchemaChanged);
+            var tableColumn = new DataGridTemplateColumn
             {
                 Header = header, Width = DataGridLength.SizeToHeader, SortMemberPath = index.ToString(),
                 CellTemplate = CellTemplate($"Cells[{local}].Text", "Color", $"Cells[{local}].Background", showAllLines, $"Cells[{local}]"), CellStyle = DiffCellStyle()
-            });
+            };
+            if (schemaColumn)
+            {
+                var style = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), DiffGrid.ColumnHeaderStyle ?? (Style)DiffGrid.FindResource("WorkspaceTableHeader"));
+                style.Setters.Add(new Setter(Control.BackgroundProperty, Brush(column.Before == null ? "#DAFBE1" : "#FFEBE9")));
+                tableColumn.HeaderStyle = style;
+            }
+            DiffGrid.Columns.Add(tableColumn);
         }
-        var lines = new List<DiffLine>();
+        var lines = new List<DiffLine>(filteredRows.Length);
+        var columnDefinitions = diff.Columns;
         foreach (var row in filteredRows)
         {
-            if (row.Before != null) lines.Add(MakeLine(row, false, visibleColumns));
-            if (row.After != null) lines.Add(MakeLine(row, true, visibleColumns));
+            if (row.Before != null && row.Kind != "unchanged") lines.Add(MakeLine(row, false, visibleColumns, columnDefinitions));
+            if (row.After != null) lines.Add(MakeLine(row, true, visibleColumns, columnDefinitions));
         }
         DiffGrid.ItemsSource = lines;
         FitDiffColumnsButton.IsEnabled = true;
@@ -610,17 +677,20 @@ public partial class MainWindow : Window
         if (lines.Count == 0)
         {
             DiffEmptyMessage.Text = diff.Rows.Count == 0
-                ? $"没有行值差异。{diff.Columns.Count(c => c.SchemaChanged)} 列结构变化，以黄色表头标记。"
+                ? $"没有行值差异。{diff.Columns.Count(c => c.SchemaChanged)} 列结构变化。"
                 : "没有符合筛选条件的行。";
         }
         if (updateRelations && (DiffLinked.IsChecked == true || relationColumns.Count == 0))
             diffRelationPresentationTask = LoadDiffRelationPresentation();
     }
-    private DiffLine MakeLine(ChangedRow row, bool added, int[] columns)
+    private DiffLine MakeLine(ChangedRow row, bool added, int[] columns, IReadOnlyList<ComparedColumn> definitions)
     {
+        if (row.Kind == "unchanged")
+            return new DiffLine(row, row.Key.ToString(), Brush("#344054"), Brushes.Transparent,
+                new Lazy<DisplayCell[]>(() => columns.Select(i => PreviewDiffCell(PresentCell(row, definitions[i], i, definitions[i].After != null))).ToArray()));
         var background = added ? "#F0FFF4" : "#FFF5F5";
         return new DiffLine(row, (added ? "+  " : "−  ") + row.Key, Brush(added ? "#116329" : "#82071E"), Brush(background),
-            new Lazy<DisplayCell[]>(() => columns.Select(i => PreviewDiffCell(PresentCell(row, diff!.Columns[i], i, added))).ToArray()));
+            new Lazy<DisplayCell[]>(() => columns.Select(i => PreviewDiffCell(PresentCell(row, definitions[i], i, added))).ToArray()));
     }
 
     private DisplayCell PreviewDiffCell(DisplayCell cell)
@@ -643,6 +713,12 @@ public partial class MainWindow : Window
         var oldCell = PresentedValue(row, column, index, false, detailed);
         var newCell = PresentedValue(row, column, index, true, detailed);
         var cell = added ? newCell : oldCell;
+        if (IsBenchmarkMode && (column.Before == null || column.After == null))
+        {
+            var value = cell?.Display ?? string.Empty;
+            var tint = column.Before == null ? "#DAFBE1" : "#FFEBE9";
+            return new DisplayCell(value, Brush(tint), Brushes.Transparent, [new TextSpan(value, false)], false);
+        }
         var text = cell?.Display ?? "∅";
         var difference = CellPresentation.Compare(column, oldCell, newCell);
         var spans = cell == null ? new[] { new TextSpan(text, false) } : added ? difference.After : difference.Before;
@@ -652,7 +728,7 @@ public partial class MainWindow : Window
         var original = added ? row.After?[index] : row.Before?[index];
         var isReference = !isString && original != null
             && PresentedValue(row, column, index, added, detailed: true)?.Display != original.Display;
-        return new DisplayCell(text, Brush(background), Brush(added ? "#7EE29A" : "#FF9B95"), spans, isReference);
+        return new DisplayCell(text, row.Kind == "unchanged" ? Brushes.Transparent : Brush(background), Brush(added ? "#7EE29A" : "#FF9B95"), spans, isReference);
     }
     private Style DiffCellStyle()
     {
@@ -699,7 +775,8 @@ public partial class MainWindow : Window
             CloseCellDetails();
             return false;
         }
-        var value = line.Label.StartsWith('+') ? NewCell : OldCell;
+        var onNewSide = line.Label.StartsWith('+') || line.Row.Kind == "unchanged" && diff.Columns[column].After != null;
+        var value = onNewSide ? NewCell : OldCell;
         if (CellDetailsPopup.IsOpen && ReferenceEquals(CellDetailsPopup.PlacementTarget, cell))
         {
             if (focusValue) value.Focus();

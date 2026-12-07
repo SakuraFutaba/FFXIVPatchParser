@@ -70,13 +70,17 @@ public partial class SqPackBrowser : UserControl
             _ = OpenFunctionExecutableAsync();
         };
         GameFunctionsView.NavigateRequested += (_, e) => ShowGameExecutableBytes(e.FileOffset);
-        GameFunctionsView.CppDocumentRequested += async (function, anchor, name) => await OpenExecutableCppAsync(function, anchor, name);
+        GameFunctionsView.CppDocumentRequested += async (function, anchor, name, focus) => await OpenExecutableCppAsync(function, anchor, name, focus);
         GameFunctionsView.ImageDocumentRequested += async (address, offset) =>
         {
             if (physicalFile is { } path) await ShowExecutableAddressAsync(path, address, offset);
         };
+        GameFunctionsView.AssemblyDeclarationRequested += async function =>
+        {
+            if (physicalFile is { } path) await ShowExecutableAddressAsync(path, function, functionDeclaration: true);
+        };
         GameFunctionsView.CompareDocumentRequested += async (function, name) => await OpenExecutableDiffAsync(function, name);
-        LocalExecutableDiff.OpenAddressRequested += async (path, address) => await ShowExecutableAddressAsync(path, address);
+        GameFunctionsView.RestoreCodeHistoryRequested += RestoreCodeHistoryAsync;
         GameFunctionsView.GameDataNavigateRequested += async (_, e) => await OpenFunctionGameDataAsync(e.Sheet, e.RowId);
         GameFunctionsView.TableNavigateRequested += async (_, reference) => await OpenFunctionTableAsync(reference);
         FileMapPreview.ShowMapBrowser(false);
@@ -250,7 +254,9 @@ public partial class SqPackBrowser : UserControl
         source?.Dispose();
     }
 
-    public async Task ConnectGame(string path, bool remember = true)
+    private LocalGameSource? benchmarkTableLabels;
+
+    public async Task ConnectGame(string path, bool remember = true, bool benchmark = false, LocalGameSource? benchmarkLabels = null)
     {
         if (runningWork is { } pending) await pending;
         await Work("正在读取 SqPack 目录…", async token =>
@@ -276,6 +282,8 @@ public partial class SqPackBrowser : UserControl
             }
             DisposeGame();
             game = source;
+            benchmarkResourceMode = benchmark;
+            benchmarkTableLabels = benchmark ? benchmarkLabels : null;
             ResetGameTree();
             localCatalogueStop = null;
             unfilteredTableTree = tables;
@@ -285,7 +293,7 @@ public partial class SqPackBrowser : UserControl
             SetMediaSource(source);
             tableIconCache.Clear();
             ResetTableRelations();
-            GameVersionLabel = GetGameVersionLabel(source);
+            GameVersionLabel = benchmark ? "8.0 Benchmark" : GetGameVersionLabel(source);
             GameVersionChanged?.Invoke();
             ClearTableSessions();
             PathTreeView.Reset(TablesList);
@@ -537,7 +545,31 @@ public partial class SqPackBrowser : UserControl
         var previousColumns = tableColumns.GetValueOrDefault(name);
         return await Task.Run(() =>
         {
-            full ??= source.ReadWholeSheet(name, token);
+            if (full == null)
+            {
+                full = source.ReadWholeSheet(name, token);
+                if (benchmarkTableLabels is { } labels && name is "Action" or "Status" or "Trait")
+                {
+                    int icon = name == "Trait" ? 1 : 2;
+                    if (full.Columns.Count > icon && CellPresentation.IsString(full.Columns[0]) && full.Columns[icon].Type is "UInt16" or "UInt32" or "Int32")
+                    {
+                        var displayRows = new Dictionary<RowKey, SheetCell[]>(full.Rows.Count);
+                        foreach (var (key, rawCells) in full.Rows)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            var cells = rawCells;
+                            if (labels.ReadBenchmarkPresentation(name, key.RowId) is { } presentation)
+                            {
+                                cells = (SheetCell[])rawCells.Clone();
+                                if (presentation.Name.Length != 0) cells[0] = cells[0] with { Display = presentation.Name };
+                                if (presentation.Icon != 0) cells[icon] = cells[icon] with { Display = presentation.Icon.ToString() };
+                            }
+                            displayRows.Add(key, cells);
+                        }
+                        full = full with { Rows = displayRows };
+                    }
+                }
+            }
             var raw = new SheetData(full.Columns, full.Rows);
             if (filters.Length > 0)
             {

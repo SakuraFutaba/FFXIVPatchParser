@@ -9,11 +9,12 @@ public partial class SqPackBrowser
     private CancellationTokenSource? patchCatalogueCancellation;
     private Task patchCatalogueTask = Task.CompletedTask;
     private bool patchCatalogueNeeded;
+    private bool benchmarkResourceMode;
     private IReadOnlyList<PatchMediaEntry> patchModels = [], patchAudio = [];
     private IReadOnlyDictionary<string, MusicTrackText> patchSongTitles = new Dictionary<string, MusicTrackText>();
 
     public bool IsPatchMediaPage => currentPage is SqPackPage.PatchImages or SqPackPage.PatchModels or SqPackPage.PatchAudio;
-    public bool CanScanMedia => operation == null && game != null &&
+    public bool CanScanMedia => !benchmarkResourceMode && operation == null && game != null &&
         IsPatchMediaPage && patch != null && patchArchives.Length > 0;
 
     public async Task ScanCurrentMediaAsync()
@@ -72,7 +73,7 @@ public partial class SqPackBrowser
 
     private void StartPatchCatalogue()
     {
-        if (!patchCatalogueNeeded || closing || operation != null || game is not { } source || patch is not { } loaded) return;
+        if (benchmarkResourceMode || !patchCatalogueNeeded || closing || operation != null || game is not { } source || patch is not { } loaded) return;
         patchCatalogueNeeded = false;
         var request = new CancellationTokenSource();
         patchCatalogueCancellation = request;

@@ -22,7 +22,20 @@ public partial class MainWindow
     private void SetDiffRelationSources(string sheet, SheetData? oldData, SheetData? newData)
     {
         relationSheet = sheet; rawBefore = oldData; rawAfter = newData;
+        if (IsBenchmarkMode)
+        {
+            AddVerifiedNames(false, oldData);
+            AddVerifiedNames(true, newData);
+        }
         CreateDiffResolvers();
+
+        void AddVerifiedNames(bool added, SheetData? data)
+        {
+            if (data == null || SqPackView.Definitions.GetVerifiedBuiltIn(sheet, data.Columns) is not { } definition) return;
+            foreach (var column in data.Columns)
+                if (int.TryParse(column.Id, out int id) && definition.Fields.TryGetValue(id, out var field) && field.Name.Length > 0)
+                    relationColumns[(added, column.Id)] = column with { Name = field.Name };
+        }
     }
 
     private void CreateDiffResolvers()
@@ -58,15 +71,21 @@ public partial class MainWindow
         RenderDiff(resetWidths: true);
     }
 
-    private ComparedColumn PresentedColumn(ComparedColumn column) => new(column.Id,
-        relationColumns.TryGetValue((false, column.Id), out var oldColumn) ? oldColumn : column.Before,
-        relationColumns.TryGetValue((true, column.Id), out var newColumn) ? newColumn : column.After);
+    private ComparedColumn PresentedColumn(ComparedColumn column)
+    {
+        var oldColumn = column.Before is { } left ? relationColumns.GetValueOrDefault((false, left.Id), left) : null;
+        var newColumn = column.After is { } right ? relationColumns.GetValueOrDefault((true, right.Id), right) : null;
+        if (column.ClearedFromId is { } oldId && newColumn != null && newColumn.Name == "Column" + newColumn.Id &&
+            relationColumns.TryGetValue((false, oldId), out var previous))
+            newColumn = newColumn with { Name = previous.Name };
+        return column with { Before = oldColumn, After = newColumn };
+    }
 
     private SheetCell? PresentedValue(ChangedRow row, ComparedColumn column, int index, bool added, bool detailed = false)
     {
         var original = added ? row.After?[index] : row.Before?[index];
         if (original == null || DiffLinked.IsChecked != true ||
-            !relationValues.TryGetValue((added, row.Key, column.Id), out var relation)) return original;
+            !relationValues.TryGetValue((added, row.Key, (added ? column.After : column.Before)?.Id ?? string.Empty), out var relation)) return original;
         var text = detailed || relation.Reference == null ? relation.Display : relation.Label ?? relation.Reference;
         return original with { Display = text };
     }
@@ -79,7 +98,7 @@ public partial class MainWindow
         var capturedDiff = diff;
         var sheet = relationSheet;
         var related = DiffLinked.IsChecked == true;
-        var keys = filteredRows.Select(row => row.Key).ToArray();
+        var keys = filteredRows.Where(row => row.Kind != "unchanged").Select(row => row.Key).ToArray();
         var oldResolver = beforeRelations; var newResolver = afterRelations;
         SheetData? Page(SheetData? source)
         {
@@ -140,7 +159,7 @@ public partial class MainWindow
         {
             if (original == null) return "";
             var target = DiffLinked.IsChecked == true
-                ? relationValues.GetValueOrDefault((added, row.Key, column.Id))?.TargetKey : null;
+                ? relationValues.GetValueOrDefault((added, row.Key, (added ? column.After : column.Before)?.Id ?? string.Empty))?.TargetKey : null;
             return rawDifference || (target is { } key && original.Display != key.ToString())
                 ? "原始值：" + original.Canonical : "";
         }
@@ -156,9 +175,9 @@ public partial class MainWindow
         using var request = new CancellationTokenSource();
         diffCellRelationRequest = request;
         var token = request.Token;
-        var oldKey = (false, row.Key, column.Id);
-        var newKey = (true, row.Key, column.Id);
-        var initialOld = relationValues.GetValueOrDefault(oldKey);
+        var oldKey = (false, row.Key, column.Before?.Id ?? string.Empty);
+        var newKey = (true, row.Key, column.After?.Id ?? string.Empty);
+        var initialOld = column.Before == null ? null : relationValues.GetValueOrDefault(oldKey);
         var initialNew = relationValues.GetValueOrDefault(newKey);
         var oldResolver = beforeRelations;
         var newResolver = afterRelations;
@@ -167,9 +186,9 @@ public partial class MainWindow
 
         async Task<RelatedCell?> Read(bool added, SheetData? raw, RelationResolver? resolver)
         {
-            if (relationValues.TryGetValue((added, row.Key, column.Id), out var existing)) return existing;
+            if (relationValues.TryGetValue((added, row.Key, (added ? column.After : column.Before)?.Id ?? string.Empty), out var existing)) return existing;
             if (raw == null || resolver == null || !raw.Rows.ContainsKey(row.Key)) return null;
-            var position = Enumerable.Range(0, raw.Columns.Count).FirstOrDefault(i => raw.Columns[i].Id == column.Id, -1);
+            var position = Enumerable.Range(0, raw.Columns.Count).FirstOrDefault(i => raw.Columns[i].Id == (added ? column.After : column.Before)?.Id, -1);
             if (position < 0) return null;
             try
             {
@@ -245,11 +264,11 @@ public partial class MainWindow
         for (var element = hit; element != null && element != DiffGrid; element = VisualTreeHelper.GetParent(element))
         {
             if (element is not DataGridCell cell) continue;
-            if (cell.DataContext is not DiffLine line || !line.Label.StartsWith('+') || relationSheet == null || rawAfter == null) return;
+            if (cell.DataContext is not DiffLine line || (line.Row.Kind != "unchanged" && !line.Label.StartsWith('+')) || relationSheet == null || rawAfter == null) return;
             var position = -1;
             if (int.TryParse(cell.Column.SortMemberPath, out var aligned) && diff != null)
             {
-                position = Enumerable.Range(0, rawAfter.Columns.Count).FirstOrDefault(i => rawAfter.Columns[i].Id == diff.Columns[aligned].Id, -1);
+                position = Enumerable.Range(0, rawAfter.Columns.Count).FirstOrDefault(i => rawAfter.Columns[i].Id == diff.Columns[aligned].After?.Id, -1);
                 if (position < 0) return;
             }
             var sheet = relationSheet; var key = line.Row.Key; var raw = rawAfter; var resolver = afterRelations;

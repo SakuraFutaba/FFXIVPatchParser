@@ -23,15 +23,15 @@ public partial class ExeFunctionResearchView
     private string? executablePath;
     private ImageLocation? deferredImageLocation;
     private bool deferredImageSelect = true;
-    private readonly Stack<ImageLocation> imageBack = new(), imageForward = new();
     private int imageTopRow;
     private bool changingImageLocation;
     private DispatcherOperation? imageSelectionUpdate;
-    private uint? pendingCppAnchor;
+    private (uint Function, uint? Instruction)? cppLocation;
     private Popup? imageDetails;
 
-    internal event Action<uint, uint, string>? CppDocumentRequested;
+    internal event Action<uint, uint?, string, bool>? CppDocumentRequested;
     internal event Action<uint?, long?>? ImageDocumentRequested;
+    internal event Action<uint>? AssemblyDeclarationRequested;
     internal event Action<uint, string>? CompareDocumentRequested;
     internal FrameworkElement ImageActions => ExeActions;
     internal bool TryOpenCppFind() => CppEditor.TryOpenDocumentFind();
@@ -74,10 +74,14 @@ public partial class ExeFunctionResearchView
         public int VisibleIndexOf(int sourceRow) => projection.VisibleIndexOf(sourceRow);
         public int VisibleAnchorOf(int sourceRow) => projection.VisibleAnchorOf(sourceRow);
         public int IndexOf(object? value) => value is AssemblyRow row && row.ImageOwner == this ? VisibleIndexOf(row.SourceImageIndex) : -1;
-        public void RefreshSymbols()
+        public void RefreshSymbols(Action<AssemblyRow>? refresh = null)
         {
             foreach (var row in window)
-                row?.RefreshSymbols();
+                if (row != null)
+                {
+                    if (refresh == null) row.RefreshSymbols();
+                    else refresh(row);
+                }
         }
         public bool Contains(object? value) => IndexOf(value) >= 0;
         public void CopyTo(Array array, int index) { for (int i = 0; i < Count; i++) array.SetValue(RowAt(i), index + i); }
@@ -120,7 +124,11 @@ public partial class ExeFunctionResearchView
 
     internal void SetExecutablePath(string path)
     {
-        if (string.Equals(executablePath, path, StringComparison.OrdinalIgnoreCase)) return;
+        if (string.Equals(executablePath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            RefreshStoredNotes();
+            return;
+        }
         executablePath = path;
         ResetExecutable();
     }
@@ -136,7 +144,8 @@ public partial class ExeFunctionResearchView
 
     internal void FocusExecutableListing()
     {
-        pendingCppAnchor = null;
+        focusCppAfterLoad = false;
+        cppLocation = null;
         pendingCppView = null;
         deferredAddress = null;
         SelectPage("assembly");
@@ -150,15 +159,9 @@ public partial class ExeFunctionResearchView
         string? hash = index?.Sha256;
         int? top = imageRows is { Count: > 0 } source ? source.SourceIndexAt(Math.Clamp(imageTopRow, 0, source.Count - 1)) : null;
         double horizontal = ImageScroller()?.HorizontalOffset ?? 0;
-        var back = imageBack.Reverse().ToArray();
-        var forward = imageForward.Reverse().ToArray();
         return () =>
         {
             if (address is not { } location) return;
-            imageBack.Clear();
-            imageForward.Clear();
-            foreach (var value in back) imageBack.Push(value);
-            foreach (var value in forward) imageForward.Push(value);
             OpenImageLocation(location, remember: false, select: selected);
             if (top is int sourceTop && index?.Sha256 == hash && imageRows is { } rows && ImageScroller() is { } scroll)
             {
@@ -203,7 +206,7 @@ public partial class ExeFunctionResearchView
             MainWindow.Notify(this, "地址超出当前 EXE 的映像或文件范围。");
             return;
         }
-        var previousLocation = remember ? SelectedImageLocation() : null;
+        var historyOrigin = remember ? CurrentCodeHistoryLocation() : null;
         if (location.SectionHeader is bool sectionHeader)
         {
             var region = sectionHeader ? imageListing.FindSectionRegion(sourceRow) : imageListing.FindFunctionRegion(sourceRow);
@@ -211,11 +214,8 @@ public partial class ExeFunctionResearchView
         }
         var row = RevealImageRow(sourceRow);
         if (selectedAuxiliarySymbol?.NeedsReview == true) selectedAuxiliarySymbol = null;
-        if (previousLocation is { } previous && previous != RowLocation(row))
-        {
-            imageBack.Push(previous);
-            imageForward.Clear();
-        }
+        if (remember && executablePath is { } path)
+            RememberCodeNavigation(historyOrigin, ImageHistoryLocation(path, RowLocation(row)));
         CloseImageDetails();
         SelectPage("assembly");
         changingImageLocation = true;
@@ -317,21 +317,10 @@ public partial class ExeFunctionResearchView
         }
     }
 
-    private void NavigateImageBack(object sender, RoutedEventArgs e) => MoveImageHistory(imageBack, imageForward);
-    private void NavigateImageForward(object sender, RoutedEventArgs e) => MoveImageHistory(imageForward, imageBack);
-
-    private void MoveImageHistory(Stack<ImageLocation> from, Stack<ImageLocation> to)
-    {
-        if (!from.TryPop(out var location)) return;
-        if (SelectedImageLocation() is { } previous) to.Push(previous);
-        OpenImageLocation(location with { Alignment = ImageAlignment.UpperViewport }, remember: false);
-    }
-
     private void UpdateImageActions()
     {
-        ImageBackButton.IsEnabled = imageBack.Count > 0;
-        ImageForwardButton.IsEnabled = imageForward.Count > 0;
-        ImageResetWidthsButton.Visibility = ImageSearchButton.Visibility = ImageBackButton.Visibility = ImageForwardButton.Visibility = currentPage == "cpp"
+        UpdateCodeHistoryButtons();
+        ImageResetWidthsButton.Visibility = ImageSearchButton.Visibility = currentPage == "cpp"
             ? Visibility.Collapsed : Visibility.Visible;
         ImageEvidenceButton.IsEnabled = index != null;
         ImageFlowButton.IsEnabled = ImageCompareButton.IsEnabled = analysis != null;
@@ -498,14 +487,13 @@ public partial class ExeFunctionResearchView
         if (analysis is { } active) CompareDocumentRequested?.Invoke(active.Entry.Rva, LocalSymbolName(active.Entry.Rva) ?? active.Entry.Name);
     }
 
-    internal void OpenCppDocument(uint function, uint anchor)
+    internal void OpenCppDocument(uint function, uint? anchor)
     {
-        pendingCppAnchor = anchor;
+        cppLocation = (function, anchor);
         if (analysis?.Entry.Rva == function)
         {
             SelectPage("cpp");
-            pendingCppAnchor = null;
-            ShowCppForInstruction(anchor);
+            ApplyCppLocation();
             return;
         }
         if (index == null || imageRows == null)
@@ -519,5 +507,14 @@ public partial class ExeFunctionResearchView
         StartAnalysis(choice, function, manual: choice?.Entry == null);
         SelectPage("cpp");
         ShowCppStatus("正在读取函数…");
+    }
+
+    internal void RevealCppLocation(uint function, uint? anchor, bool focus = false)
+    {
+        if (currentPage != "cpp" || cppLocation?.Function != function) return;
+        pendingCppView = null;
+        cppLocation = (function, anchor);
+        ApplyCppLocation();
+        if (focus) FocusCppCode();
     }
 }

@@ -316,6 +316,8 @@ public partial class ExeFunctionResearchView : UserControl
     public void SetSource(LocalGameSource? next)
     {
         if (ReferenceEquals(source, next)) return;
+        ResetCodeHistory();
+        SetReferenceCardSource(null);
         source = next;
         executablePath = next == null ? null : Path.Combine(Path.GetDirectoryName(next.SqPackPath)!, "ffxiv_dx11.exe");
         ResetExecutable();
@@ -323,8 +325,11 @@ public partial class ExeFunctionResearchView : UserControl
 
     private void ResetExecutable()
     {
+        instructionCardCache.Clear();
         indexRequest?.Cancel();
         indexRequest = null;
+        indexLoad = null;
+        analysisLoad = null;
         functionFilterRequest?.Cancel();
         functionFilterRequest = null;
         SignaturePanel.SetIndex(null);
@@ -340,10 +345,8 @@ public partial class ExeFunctionResearchView : UserControl
         AssemblyBranches.SetImageSource(null);
         ResetImageBranches();
         imageTopRow = 0;
-        imageBack.Clear();
-        imageForward.Clear();
         deferredImageLocation = null;
-        pendingCppAnchor = null;
+        cppLocation = null;
         index = null;
         assemblyRadices.Clear();
         localNames = [];
@@ -405,21 +408,19 @@ public partial class ExeFunctionResearchView : UserControl
             index != null || indexRequest != null) return;
         ReadStatus.Text = "正在读取客户端 EXE 和构建指纹…";
         indexRequest = new CancellationTokenSource();
-        Track(ReadIndexAsync(path, indexRequest));
+        indexLoad = ReadIndexAsync(path, indexRequest);
+        Track(indexLoad);
     }
 
     private async Task ReadIndexAsync(string path, CancellationTokenSource request)
     {
         var token = request.Token;
-        var game = source;
+        var game = GameForExecutable(path);
         try
         {
             var (result, listing, entries, symbols) = await Task.Run(() =>
             {
-                string? build = game != null && string.Equals(path,
-                    Path.Combine(Path.GetDirectoryName(game.SqPackPath)!, "ffxiv_dx11.exe"), StringComparison.OrdinalIgnoreCase)
-                    ? game.GameVersion : null;
-                var loadedIndex = ClientFunctionIndex.Open(path, token, connectedBuild: build, game: build != null ? game : null);
+                var loadedIndex = ClientFunctionIndex.Open(path, token, connectedBuild: game?.GameVersion, game: game);
                 var named = loadedIndex.Functions.ToDictionary(entry => entry.Rva);
                 var choices = loadedIndex.DirectoryFunctions.Select(entry => new FunctionChoice(entry, named.GetValueOrDefault(entry.Rva))).ToArray();
                 return (loadedIndex, loadedIndex.BuildImageListing(token), choices, BuildAuxiliarySymbols(loadedIndex, token));
@@ -435,10 +436,10 @@ public partial class ExeFunctionResearchView : UserControl
             ReadStatus.Text = "";
             UpdateFunctionList();
             BindImage(result, listing);
-            if (pendingCppAnchor is { } anchor && deferredAddress is { } pendingFunction)
+            if (currentPage == "cpp" && cppLocation is { } target)
             {
                 deferredAddress = null;
-                OpenCppDocument(pendingFunction, anchor);
+                OpenCppDocument(target.Function, target.Instruction);
             }
             else if (deferredImageLocation is { } location)
             {
@@ -598,7 +599,7 @@ public partial class ExeFunctionResearchView : UserControl
     {
         if (!IsCppDocumentVisible || choice.NeedsReview || choice.SymbolKind != 1 ||
             CppDocumentRequested is not { } openCpp) return false;
-        openCpp(choice.Rva, choice.Rva, choice.Name);
+        openCpp(choice.Rva, null, choice.Name, false);
         return true;
     }
 
@@ -652,7 +653,8 @@ public partial class ExeFunctionResearchView : UserControl
         if (imageRows == null) ReadStatus.Text = $"正在读取 {Hex(rva)} 的指令…";
         else if (currentPage == "cpp") ShowCppStatus("正在读取函数…");
         analysisRequest = new CancellationTokenSource();
-        Track(ReadAnalysisAsync(current, choice, rva, manual, coalesce, analysisRequest));
+        analysisLoad = ReadAnalysisAsync(current, choice, rva, manual, coalesce, analysisRequest);
+        Track(analysisLoad);
     }
 
     private async Task ReadAnalysisAsync(ClientFunctionIndex current, FunctionChoice? choice, uint rva,
@@ -728,11 +730,8 @@ public partial class ExeFunctionResearchView : UserControl
             BuildSignatureEvidence(current, result.Entry.Rva)
         ]);
         ShowPage();
-        if (imageRows != null)
-        {
-            if (pendingCppAnchor is { } anchor) { pendingCppAnchor = null; ShowCppForInstruction(anchor); }
-        }
-        else if (!SelectAssemblyInstruction(rva))
+        if (currentPage == "cpp") FocusRequestedCppEditor();
+        if (imageRows == null && !SelectAssemblyInstruction(rva))
         {
             var containing = AssemblyRows.Items.OfType<AssemblyRow>().LastOrDefault(row => row.Instruction.Rva <= rva);
             if (containing != null) SelectAssemblyInstruction(containing.Instruction.Rva);
@@ -799,7 +798,7 @@ public partial class ExeFunctionResearchView : UserControl
         foreach (var (name, page) in pages)
             if (page.Parent != null && (ReferenceEquals(page.Parent, AssemblyPage.Parent) || imageDetails == null))
                 page.Visibility = name == currentPage && (analysis != null || name == "assembly" && imageRows != null ||
-                    name == "cpp" && pendingCppAnchor != null || name == "signatures" && index != null) ? Visibility.Visible : Visibility.Collapsed;
+                    name == "cpp" && cppLocation != null || name == "signatures" && index != null) ? Visibility.Visible : Visibility.Collapsed;
         UpdateImageActions();
         UpdateSignaturePage();
         if (analysis == null) return;
@@ -847,7 +846,7 @@ public partial class ExeFunctionResearchView : UserControl
     private void InstructionSelected(object sender, SelectionChangedEventArgs e)
     {
         var row = AssemblyRows.SelectedItem as AssemblyRow;
-        ShowCppForInstruction(AssemblyCodeAddress(row));
+        if (currentPage != "cpp") ShowCppForInstruction(AssemblyCodeAddress(row));
         QueueImageSelectionUpdate();
     }
 
@@ -886,10 +885,23 @@ public partial class ExeFunctionResearchView : UserControl
 
     private void AssemblyDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (AssemblyBranches.ContainsGutter(e.GetPosition(AssemblyBranches))) return;
-        if (e.OriginalSource is DependencyObject element &&
-            ItemsControl.ContainerFromElement(AssemblyRows, element) is DataGridRow { DataContext: AssemblyRow row })
-            e.Handled = NavigateAssemblyOperand(row, ResolveAssemblyOperand(row, element));
+        if (e.ChangedButton != MouseButton.Left || AssemblySyntaxText.IsLocationLink(e.OriginalSource) ||
+            AssemblyBranches.ContainsGutter(e.GetPosition(AssemblyBranches)) ||
+            e.OriginalSource is not DependencyObject element || SqPackBrowser.FindAncestor<Button>(element) != null ||
+            ItemsControl.ContainerFromElement(AssemblyRows, element) is not DataGridRow { DataContext: AssemblyRow row }) return;
+        e.Handled = ActivateAssemblyRow(row, element);
+    }
+
+    private bool ActivateAssemblyRow(AssemblyRow row, DependencyObject hit)
+    {
+        bool instructionBody = row.IsInstruction && !IsJump(row.Instruction);
+        if (NavigateAssemblyOperand(row, ResolveAssemblyOperand(row, hit, explicitOperand: instructionBody))) return true;
+        if (!instructionBody || FindDirectoryEntry(row.Instruction.Rva) is not { } function) return false;
+        if (!ReferenceEquals(AssemblyRows.SelectedItem, row)) AssemblyRows.SelectedItem = row;
+        UpdateImageFunction(row, analyze: true);
+        if (FunctionList.IsVisible && ReferenceEquals(FunctionList.SelectedItem, function))
+            DirectoryScroll.Reveal(FunctionList, function);
+        return true;
     }
 
     private void CallDoubleClick(object sender, MouseButtonEventArgs e)

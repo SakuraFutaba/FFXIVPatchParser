@@ -9,10 +9,11 @@ public sealed partial class CppCodeEditor
 {
     internal const int GeneratedIndentSize = 4;
 
-    internal static void FormatGeneratedIndentation(string[] lines)
+    internal static void FormatFunctionIndentation(string[] lines)
     {
         const int sourceIndentSize = 2;
-        // 保留 Ghidra 原始行供注释定位，只调整编辑器文本的块缩进。
+        if (DetectIndentSize(lines) != sourceIndentSize) return;
+        // 仅扩展已识别为两空格的块缩进，保留跨行表达式对齐及原稿的行号。
         var source = new TextDocument(string.Join('\n', lines));
         var syntax = new CppBracketIndex();
         syntax.Ensure(source);

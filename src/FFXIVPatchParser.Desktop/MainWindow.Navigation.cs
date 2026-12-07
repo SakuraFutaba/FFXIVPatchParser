@@ -83,6 +83,7 @@ public partial class MainWindow
     private async void NavigationKeys(object sender, KeyEventArgs e)
     {
         if (TryWorkspaceQuickInput(e)) return;
+        if (activeNavigation == LocalCodeNav && SqPackView.TryHandleCodeTab(e)) return;
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.T)
         {
             e.Handled = true;

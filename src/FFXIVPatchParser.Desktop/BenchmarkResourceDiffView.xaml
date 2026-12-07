@@ -1,0 +1,38 @@
+<UserControl x:Class="FFXIVPatchParser.Desktop.BenchmarkResourceDiffView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:FFXIVPatchParser.Desktop">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="288" MinWidth="160"/>
+            <ColumnDefinition Width="4"/>
+            <ColumnDefinition Width="*" MinWidth="180"/>
+        </Grid.ColumnDefinitions>
+        <Grid x:Name="DirectoryGrid">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
+            </Grid.RowDefinitions>
+            <ComboBox x:Name="GroupBox" DisplayMemberPath="Name" SelectionChanged="GroupChanged"
+                      ToolTip="选择要比较的资源目录" Margin="0,0,0,4"/>
+            <TextBox x:Name="Filter" Grid.Row="1" Style="{StaticResource SearchTextBox}" Tag="筛选差异路径…"
+                     Margin="0,0,0,4" TextChanged="FilterChanged"/>
+            <TreeView x:Name="AssetTree" Grid.Row="2" Style="{StaticResource WorkspaceDirectoryTree}"
+                      SelectedItemChanged="SelectionChanged">
+                <TreeView.Resources>
+                    <Style TargetType="TreeViewItem" BasedOn="{StaticResource CompactPathTreeItem}">
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+                    </Style>
+                </TreeView.Resources>
+                <TreeView.ItemTemplate>
+                    <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                        <TextBlock Text="{Binding DisplayLabel}" ToolTip="{Binding FullPath}" TextTrimming="CharacterEllipsis"/>
+                    </HierarchicalDataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+            <TextBlock x:Name="Notice" Grid.Row="2" Style="{StaticResource WorkspaceDirectoryNotice}"/>
+        </Grid>
+        <GridSplitter Grid.Column="1" Style="{StaticResource WorkspaceSplitter}" AutomationProperties.Name="调整差异目录宽度"/>
+        <Grid x:Name="Previews" Grid.Column="2"/>
+    </Grid>
+</UserControl>

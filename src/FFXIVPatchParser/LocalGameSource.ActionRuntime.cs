@@ -77,9 +77,11 @@ public sealed partial class LocalGameSource
         return (ReadActionBarParam(paramId) ?? 25) / 10d;
     }
 
-    private int? ReadActionBarParam(uint paramId) => paramId != 0 &&
+    private (short Value, short ValuePvP)? ReadActionParam(uint paramId) =>
         GetVerifiedRawSheet("ActionParam", "8795cd75") is { } parameters && parameters.TryGetRow(paramId, out var row)
-            ? (short)row.ReadColumn(0) : null;
+            ? ((short)row.ReadColumn(0), (short)row.ReadColumn(1)) : null;
+
+    private int? ReadActionBarParam(uint paramId) => paramId == 0 ? null : ReadActionParam(paramId)?.Value;
 
     private int? ReadActionBarTraitValue(uint traitId, byte level) =>
         GetVerifiedRawSheet("Trait", "e8360975") is { } traits && traits.TryGetRow(traitId, out var row) &&

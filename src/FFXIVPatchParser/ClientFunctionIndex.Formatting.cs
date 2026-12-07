@@ -20,6 +20,8 @@ public readonly record struct ClientInstructionToken(string Text, ClientInstruct
     public ulong? RawNumber { get; init; }
     public int NumberByteCount { get; init; }
     public ReadOnlyMemory<byte> RawNumberBytes { get; init; }
+    public bool IsNegativeLiteral { get; init; }
+    public bool IsFloatingLiteral { get; init; }
 }
 
 public sealed partial class ClientFunctionIndex
@@ -194,7 +196,11 @@ public sealed partial class ClientFunctionIndex
                     _ => 8
                 };
             ulong bits = width == 8 ? value : value & ((1UL << (width * 8)) - 1);
-            Tokens.Add(new(text, ClientInstructionTokenKind.Number) { OperandIndex = instructionOperand, RawNumber = bits, NumberByteCount = width });
+            bool negative = text.StartsWith('-') || Tokens is [.., { Kind: ClientInstructionTokenKind.Punctuation, Text: "-" }];
+            Tokens.Add(new(text, ClientInstructionTokenKind.Number)
+            {
+                OperandIndex = instructionOperand, RawNumber = bits, NumberByteCount = width, IsNegativeLiteral = negative
+            });
         }
     }
 
@@ -235,7 +241,10 @@ public sealed partial class ClientFunctionIndex
             MemorySize.Float64 => BitConverter.UInt64BitsToDouble(value).ToString("R", CultureInfo.InvariantCulture),
             _ => value >= LargeIntegerHexThreshold ? $"0x{value:X}" : value.ToString(CultureInfo.InvariantCulture)
         };
-        return new(text, ClientInstructionTokenKind.Number) { RawNumber = value, NumberByteCount = size };
+        return new(text, ClientInstructionTokenKind.Number)
+        {
+            RawNumber = value, NumberByteCount = size, IsFloatingLiteral = instruction.MemorySize is MemorySize.Float32 or MemorySize.Float64
+        };
     }
 
     private bool ReadInitialMemory(uint rva, Span<byte> destination, int? operandSize = null)

@@ -26,12 +26,15 @@ public partial class ExeFunctionResearchView
     private static readonly Regex ActionCostMember = new(@"\baction(?:Row|Data)?->(?<member>PrimaryCostType|PrimaryCostValue|StatusGainSelf)\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex TypedIdBeforeLiteral = new(
-        @"\b(?<name>classJobId|statusId|traitId|spellId|actionId|sourceActionId|targetActionId|inputActionId|adjustedActionId|replacementActionId)\s*(?<operator>==|!=|=)\s*$",
+        @"\b(?<name>classJobId|statusId|traitId|spellId|actionId|param_2|sourceActionId|targetActionId|inputActionId|adjustedActionId|replacementActionId)\s*(?<operator>==|!=|=)\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly Regex ActionIdReturn = new(@"\breturn\s*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex ActionIdReturnedVariable = new(@"\breturn\s+(?<name>[A-Za-z_]\w*)\s*;",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex ReturnValueAssignment = new(@"\b(?<name>[A-Za-z_]\w*)\s*(?<![=!<>])=(?!=)\s*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex IntegralLiteralCast = new(
+        @"^\(\s*(?:u?int(?:8|16|32|64)_t|u?int|u?short|u?longlong|byte|unsigned\s+(?:char|short|int|long\s+long))\s*\)$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private sealed record CodeToken(int Line, string Text, Group Word)
@@ -249,27 +252,36 @@ public partial class ExeFunctionResearchView
 
     private static string Leaf(string name) => name[(Math.Max(name.LastIndexOf('.'), name.LastIndexOf(':')) + 1)..];
 
-    private bool HasActionOnlyParameter => IsActionOnlyParameter(analysis?.Entry.Name);
+    private string? CurrentCppFunctionName => analysis is { } active
+        ? index?.FindVerifiedSymbolName(active.Entry.Rva) ?? active.Entry.Name : null;
+
+    // 这些已核验的职业虚函数以职业量谱为第一个参数，第二个参数是技能编号。
+    private static bool IsReviewedGaugeReplacement(string? name) => name != null && Leaf(name) is
+        "MonkAdjustedAction" or "BardAdjustedAction" or "WhiteMageAdjustedAction" or "BlackMageAdjustedAction" or
+        "SummonerAdjustedAction" or "ScholarAdjustedAction" or "NinjaAdjustedAction" or "DarkKnightAdjustedAction" or
+        "AstrologianAdjustedAction" or "SamuraiAdjustedAction" or "RedMageAdjustedAction" or "DancerAdjustedAction" or
+        "GunbreakerAdjustedAction" or "SageAdjustedAction" or "ViperAdjustedAction" or "PictomancerAdjustedAction" or
+        "BeastmasterAdjustedAction";
 
     private static bool IsActionOnlyParameter(string? name) => name != null &&
         Leaf(name) is "GetMaxCharges" or "GetAdjustedActionId" or "CanUseActionOnTarget" or "GetExtraParamForSummonAction" or
             "GetActionRange" or "GetActionInRangeOrLoS" or "ResolveActionByContentFlag17" or "SummonerAdjustedAction" or
             "DancerAdjustedAction" or "ViperAdjustedAction" or "PictomancerAdjustedAction";
 
-    private bool ReturnsActionId => IsActionIdResult(analysis?.Entry.Name);
-
     private static bool IsActionIdResult(string? name) => name != null &&
         (Leaf(name) is "GetSpellIdForAction" or "GetAdjustedActionId" or "ResolveActionByContentFlag17" ||
          Leaf(name).EndsWith("AdjustedAction", StringComparison.Ordinal));
 
-    internal static (GameActionDetailKind Kind, uint Id)? FindComparisonGameReference(string line, int column,
-        string function, bool reviewed, IReadOnlyList<ClientFunctionAnnotation> annotations, ISet<string> returnedVariables)
+    internal static (string Kind, uint Id)? FindComparisonGameReference(string line, int column,
+        string function, bool reviewed, IReadOnlyList<ClientFunctionAnnotation> annotations, ISet<string> returnedVariables,
+        string? precedingCode = null)
     {
         if (TokenAt(0, column, line) is not { } token || !token.TryReadId(out uint id)) return null;
         var explicitKinds = annotations.Where(reference => reference.Id == id).Select(reference => reference.Kind)
             .Distinct(StringComparer.Ordinal).Take(2).ToArray();
-        string? kind = explicitKinds.Length == 1 ? explicitKinds[0] :
-            FindCppReference(token, reviewed, IsActionOnlyParameter(function))?.Kind;
+        var semantic = FindCppReferenceWithContext(token, reviewed, function, precedingCode);
+        string? kind = semantic?.Kind == "ActionParam" ? semantic.Value.Kind :
+            explicitKinds.Length == 1 ? explicitKinds[0] : semantic?.Kind;
         if (kind == null && id != 0 && IsActionIdResult(function) &&
             line.AsSpan(token.Word.Index + token.Word.Length).TrimStart() is [';', ..])
         {
@@ -278,8 +290,24 @@ public partial class ExeFunctionResearchView
             if (ActionIdReturn.IsMatch(prefix) || assignment.Success && returnedVariables.Contains(assignment.Groups["name"].Value))
                 kind = "Action";
         }
-        return kind != null && Enum.TryParse<GameActionDetailKind>(kind, out var value) && Enum.IsDefined(value)
-            ? (value, id) : null;
+        return kind != null && IsNavigableReference(kind) ? (kind, id) : null;
+    }
+
+    internal static string PrecedingCppCode(int row, Func<int, string?> codeLine)
+    {
+        const int lookBehind = 6;
+        return string.Concat(Enumerable.Range(Math.Max(0, row - lookBehind), Math.Min(row, lookBehind))
+            .Select(index => codeLine(index) + "\n"));
+    }
+
+    private static (string Kind, uint Id)? FindCppReferenceWithContext(CodeToken token, bool reviewed, string? function,
+        string? precedingCode)
+    {
+        if (FindCppReference(token, reviewed, function) is { } direct) return direct;
+        if (string.IsNullOrEmpty(precedingCode)) return null;
+        string context = precedingCode + token.Text;
+        var extended = TokenAt(token.Line, precedingCode.Length + Math.Max(token.Column, token.Word.Index), context);
+        return extended != null ? FindCppReference(extended, reviewed, function) : null;
     }
 
     internal static HashSet<string> FindReturnedVariables(IEnumerable<string> lines) => lines
@@ -317,7 +345,7 @@ public partial class ExeFunctionResearchView
         return parsed && value <= uint.MaxValue;
     }
 
-    private static (string Kind, uint Id)? FindCppReference(CodeToken token, bool reviewed, bool actionIdIsAction)
+    private static (string Kind, uint Id)? FindCppReference(CodeToken token, bool reviewed, string? function)
     {
         if (!token.TryReadId(out uint id)) return null;
         (string Kind, uint Id)? reference = null;
@@ -330,6 +358,9 @@ public partial class ExeFunctionResearchView
                 reference = (name[4..], id);
             if (argument == 1 && name is "ReadActionRow" or "ReadStatusRow" or "ReadTraitRow" or "ReadClassJobRow")
                 reference = (name[4..^3], id);
+            if (argument == 1 && call.Value.StartsWith("Component::Exd::ExdModule::", StringComparison.Ordinal) &&
+                name is "GetActionRow" or "GetStatusRow" or "GetTraitRow" or "GetClassJobRow" or "GetClassJobCategoryRow")
+                reference = (name[3..^3], id);
             if (argument == 1 && name is "GetActionRange" or "GetExtraParamForSummonAction" or "GetMaxCharges") reference = ("Action", id);
             if (argument == 2 && name is "GetCachedReplacementActionAvailability" or "LookupReplacementAction" or "ResolveActionByContentFlag17")
                 reference = ("Action", id);
@@ -346,6 +377,7 @@ public partial class ExeFunctionResearchView
                 reference = ("Action", id);
             foreach (var known in ClientCallArgument.Verified)
                 if (argument == known.Position - (instanceSyntax && known.Instance ? 1 : 0) &&
+                    (known.Kind != "ActionParam" || !instanceSyntax) &&
                     (known.Matches(call.Value) || call.Value == Leaf(known.Symbol)))
                     reference = (known.Kind, id);
         }
@@ -359,7 +391,8 @@ public partial class ExeFunctionResearchView
             "classjobid" => ("ClassJob", id),
             "statusid" => ("Status", id),
             "traitid" => ("Trait", id),
-            "actionid" => actionIdIsAction ? ("Action", id) : null,
+            "actionid" => IsActionOnlyParameter(function) || IsReviewedGaugeReplacement(function) ? ("Action", id) : null,
+            "param_2" => !reviewed && IsReviewedGaugeReplacement(function) ? ("Action", id) : null,
             _ => reviewed ? ("Action", id) : null
         };
     }
@@ -386,7 +419,8 @@ public partial class ExeFunctionResearchView
                     break;
             }
         }
-        return depth == 0 && text.AsSpan(argumentStart, number.Index - argumentStart).Trim().IsEmpty &&
+        var literalPrefix = text.AsSpan(argumentStart, number.Index - argumentStart).Trim();
+        return depth == 0 && (literalPrefix.IsEmpty || IntegralLiteralCast.IsMatch(literalPrefix)) &&
             text.AsSpan(number.Index + number.Length).TrimStart() is [',' or ')', ..];
     }
 
@@ -399,10 +433,19 @@ public partial class ExeFunctionResearchView
         if (JobLookupLimit.Match(token.Text).Groups["limit"] is { Success: true } limit && limit.Index == token.Word.Index)
             return new("ClassJob");
         if (!IsFollowingCall(token.Text, token.Word)) return null;
+        if (token.Leaf == "GetActionParamValue")
+        {
+            var prefix = token.Text.AsSpan(0, token.Word.Index).TrimEnd();
+            if (prefix.EndsWith("->", StringComparison.Ordinal) || prefix.EndsWith(".", StringComparison.Ordinal) ||
+                token.Word.Value != "GetActionParamValue" &&
+                !ClientCallArgument.Verified.Any(known => known.Kind == "ActionParam" && known.Matches(token.Word.Value)))
+                return null;
+        }
         string? sheet = token.Leaf switch
         {
             "ReadAction" => "Action",
             "ReadTrait" => "Trait",
+            "GetActionParamValue" => "ActionParam",
             "GetItemRowById" => "Item",
             "ReadEventItemByActionId" => "EventItem",
             "ReadClassJob" => "ClassJob",
@@ -418,7 +461,7 @@ public partial class ExeFunctionResearchView
     }
 
     private static bool IsNavigableReference(string kind) =>
-        kind is "Action" or "Status" or "Trait" or "ClassJob" or "ClassJobCategory" or "LogMessage";
+        kind is "Action" or "ActionParam" or "Status" or "Trait" or "ClassJob" or "ClassJobCategory" or "LogMessage";
 
     private IEnumerable<ClientFunctionAnnotation> CppGameReferencesOnLine(int line)
     {
@@ -432,9 +475,11 @@ public partial class ExeFunctionResearchView
         token = SemanticToken(token);
         if (!token.TryReadId(out uint id) || cppDocument is not { } document || (uint)token.Line >= (uint)document.Lines.Count) return null;
 
-        var type = FindCppReference(token, document.IsReviewed, document.IsReviewed && HasActionOnlyParameter);
+        var function = CurrentCppFunctionName;
+        var type = FindCppReferenceWithContext(token, document.IsReviewed, function,
+            PrecedingCppCode(token.Line, CppEditor.CodeLine));
         // 人工稿可能先给临时变量赋值，再在多个分支汇合后返回。
-        if (type == null && document.IsReviewed && id != 0 && ReturnsActionId &&
+        if (type == null && id != 0 && IsActionIdResult(function) &&
             token.Text.AsSpan(token.Word.Index + token.Word.Length).TrimStart() is [';', ..])
         {
             string prefix = token.Text[..token.Word.Index];
@@ -444,7 +489,7 @@ public partial class ExeFunctionResearchView
         }
         var explicitMatches = InstructionReferencesAt(document.GameReferenceAnchors(token.Line)).Where(reference => reference.Id == id);
         var matches = explicitMatches.DistinctBy(reference => reference.Kind).Take(2).ToArray();
-        if (matches.Length == 1) return matches[0];
+        if (matches.Length == 1 && (type?.Kind != "ActionParam" || matches[0].Kind == "ActionParam")) return matches[0];
         if (matches.Length == 0 && instructionReferences is { } references)
             matches = document.LinkedGameReferences(token.Line, references).Where(reference => reference.Id == id)
                 .DistinctBy(reference => reference.Kind).Take(2).ToArray();

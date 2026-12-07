@@ -49,7 +49,7 @@ flowchart LR
 
 ## 在 Patch 对比两个客户端的汇编
 
-在「Patch → 文件系统 → 函数列表」选择旧版和新版的 `ffxiv_dx11.exe`，点击「对比」。旧版可直接从国服归档选择。程序按 Git 对象 SHA 校验归档下载，新版可从本机游戏目录或官方全量 CDN 读取。下载和缓存都存进 `tmp/client-exes`。 [国服 EXE 归档](https://github.com/decorwdyun/FFXIV-EntryPoint-Archive/tree/master/CN) · [EXE 来源实现](../src/FFXIVPatchParser/PatchExeSources.cs)
+在「Patch → 代码」可比较已连接的国服 7.59 与配置的 Benchmark，普通模式也可从工具栏获取新版全量 EXE。研究其他历史样本时，可从国服归档获取旧版并按 Git 对象 SHA 校验。官方全量下载和归档缓存使用 `tmp/client-exes`。[国服 EXE 归档](https://github.com/decorwdyun/FFXIV-EntryPoint-Archive/tree/master/CN) · [EXE 来源实现](../src/FFXIVPatchParser/PatchExeSources.cs)
 
 「全量 EXE」两项都留空时读取官方清单。有明确的提前发布线索时，可以提供数据版本与 CDN 目录编号，程序只核对这组输入。它交叉检查两个版本文件与 EXE 分段响应，再下载并校验格式和大小。该目录出现在官方全量清单后，下载也校验清单的 MD5。见上节的 `0.0.0.32 / 1225` 实测。 [官方全量文件清单](https://v3launcher.jijiagames.com/v3launcher/build/100001900/8847/client-all-files-list/client_all_files_list.dat)
 

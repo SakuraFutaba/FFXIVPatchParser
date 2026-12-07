@@ -20,7 +20,6 @@ public partial class SqPackBrowser
     private LocalFileSystemMode fileSystemMode;
     private bool showGameDirectory => fileSystemMode != LocalFileSystemMode.Assets;
     private bool showGameHex, gameImageLoaded;
-    private bool showExecutableDiff;
     private readonly HashSet<string> openedExecutablePaths = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? gameFilePreviewRequest;
     private static readonly PathTreeNode UnloadedGameDirectory = new("", "正在读取…", null, [], false, false);
@@ -37,7 +36,6 @@ public partial class SqPackBrowser
         editors[previous].SuspendView();
         displayedPhysicalGroup = null;
         gameFilePreviewRequest?.Cancel();
-        if (showExecutableDiff) LocalExecutableDiff.CancelWork();
     }
 
     internal void ShowCodeMode(LocalCodeMode mode)
@@ -53,11 +51,11 @@ public partial class SqPackBrowser
 
     internal event Action? GameDirectoryRequested;
     internal event Action? UldDetailsRequested;
+    internal event Func<string, uint, string, Task>? BuildComparisonRequested;
     internal LocalFileSystemMode FileSystemMode => fileSystemMode;
-    internal FrameworkElement? ExecutableWorkspaceActions => showExecutableDiff && LocalExecutableDiff.IsVisible
-        ? LocalExecutableDiff.Actions : GameFunctionsView.Visibility == Visibility.Visible ? GameFunctionsView.ImageActions : null;
-    internal FrameworkElement? ExecutableDiffDirectory => LocalExecutableDiff.Visibility == Visibility.Visible ? LocalExecutableDiff.DirectoryPane : null;
-    internal PatchFunctionDiffView ExecutableDiff => LocalExecutableDiff;
+    internal FrameworkElement? ExecutableWorkspaceActions => GameFunctionsView.Visibility == Visibility.Visible ? GameFunctionsView.ImageActions : null;
+
+    internal bool TryHandleCodeTab(KeyEventArgs e) => currentPage == SqPackPage.Code && GameFunctionsView.TryHandleCodeTab(e);
 
     internal void ShowFileSystemMode(LocalFileSystemMode mode)
     {
@@ -93,7 +91,6 @@ public partial class SqPackBrowser
         {
             displayedPhysicalGroup = PhysicalEditorGroup;
             physicalFile = null;
-            showExecutableDiff = false;
             ClearGameFilePreview();
             GameFilePath.Text = code ? "选择代码条目查看详情。" : "选择文件查看字节。";
             physicalViewRestore = editors[PhysicalEditorGroup].ResumeViewAsync();
@@ -197,7 +194,6 @@ public partial class SqPackBrowser
     {
         return editors[PhysicalEditorGroup].OpenAsync(file.FullName, file.Name, async () =>
         {
-            showExecutableDiff = false;
             bool executable = IsExecutableDocument(file.FullName);
             if (currentPage != SqPackPage.Code)
             {
@@ -271,7 +267,7 @@ public partial class SqPackBrowser
     private async Task OpenFunctionExecutableAsync()
     {
         if (closing || currentPage != SqPackPage.Code || CodeMode == LocalCodeMode.Types) return;
-        if (IsCurrentGameExecutable() && !showExecutableDiff && editors[PhysicalEditorGroup].IsCurrent(physicalFile!)) return;
+        if (IsCurrentGameExecutable() && editors[PhysicalEditorGroup].IsCurrent(physicalFile!)) return;
         var path = IsCurrentGameExecutable() ? physicalFile : GameExecutablePath();
         if (!File.Exists(path))
         {
@@ -287,7 +283,7 @@ public partial class SqPackBrowser
         _ = ShowExecutableAddressAsync(physicalFile!, null, fileOffset);
     }
 
-    internal async Task ShowExecutableAddressAsync(string path, uint? rva, long? fileOffset = null)
+    internal async Task ShowExecutableAddressAsync(string path, uint? rva, long? fileOffset = null, bool functionDeclaration = false)
     {
         if (currentPage != SqPackPage.Code && !showGameDirectory)
         {
@@ -298,45 +294,62 @@ public partial class SqPackBrowser
         if (game == null) await AutoConnect();
         if (closing) return;
         openedExecutablePaths.Add(path);
+        GameFunctionsView.RememberAssemblyCodeNavigation(path, rva, fileOffset, functionDeclaration);
         await OpenGameFileEditor(new FileInfo(path));
-        if (rva is { } address) GameFunctionsView.OpenAtRva(address);
-        else if (fileOffset is { } offset) GameFunctionsView.OpenAtFileOffset(offset);
+        if (editors[PhysicalEditorGroup].IsCurrent(path))
+            GameFunctionsView.OpenCodeAssemblyLocation(rva, fileOffset, functionDeclaration ? false : null);
     }
 
-    private async Task OpenExecutableCppAsync(uint function, uint anchor, string name)
+    internal async Task OpenPatchCodeLocationAsync(string path, uint rva, PatchCodeAction action)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists) throw new FileNotFoundException("找不到对照侧的客户端 EXE。", path);
+        ChooseCodeMode(LocalCodeMode.Symbols);
+        await physicalViewRestore;
+        if (closing || currentPage != SqPackPage.Code) return;
+        openedExecutablePaths.Add(file.FullName);
+        GameFunctionsView.RememberAssemblyCodeNavigation(file.FullName, rva, null, functionDeclaration: false);
+        await OpenGameFileEditor(file);
+        if (!string.Equals(physicalFile, file.FullName, StringComparison.OrdinalIgnoreCase)) return;
+        GameFunctionsView.FocusExecutableListing();
+        GameFunctionsView.OpenCodeAssemblyLocation(rva, null);
+        if (action == PatchCodeAction.Assembly) return;
+        if (action == PatchCodeAction.Cpp)
+        {
+            var target = await GameFunctionsView.ReadPatchCodeTargetAsync(file.FullName, rva);
+            if (target is { } function && currentPage == SqPackPage.Code &&
+                string.Equals(physicalFile, file.FullName, StringComparison.OrdinalIgnoreCase))
+                await OpenExecutableCppAsync(function.Rva, rva, function.Name);
+            return;
+        }
+        await GameFunctionsView.RunPatchCodeActionAsync(file.FullName, rva, action);
+    }
+
+    private async Task OpenExecutableCppAsync(uint function, uint? anchor, string name, bool focus = false)
     {
         if (!IsCurrentGameExecutable() || physicalFile is not { } path) return;
         var group = editors[PhysicalEditorGroup];
+        GameFunctionsView.RememberCppCodeNavigation(path, function, anchor);
         bool keepBackgroundPreview = GameFunctionsView.IsCppDocumentVisible;
         if (group.IsCurrent(path)) group.PinCurrent();
         string title = name[(Math.Max(name.LastIndexOf('.'), name.LastIndexOf(':')) + 1)..];
-        await group.OpenAsync($"{path}|cpp|{function:X}", title + " · C++", () =>
+        string key = $"{path}|cpp|{function:X}";
+        await group.OpenAsync(key, title + " · C++", () =>
         {
             physicalFile = path;
-            showExecutableDiff = false;
             GameFunctionsView.SetExecutablePath(path);
             UpdateGameFilePreview();
             GameFunctionsView.OpenCppDocument(function, anchor);
+            GameFunctionsView.FocusCppTab();
             EditorTabsChanged?.Invoke();
             return Task.CompletedTask;
         }, GameFunctionsView.CaptureCppView, location: $"{Path.GetFileName(path)} · {name}",
             preserveBackgroundPreview: keepBackgroundPreview);
+        if (group.IsCurrent(key)) GameFunctionsView.RevealCppLocation(function, anchor, focus);
     }
 
-    private async Task OpenExecutableDiffAsync(uint function, string name)
-    {
-        if (!IsCurrentGameExecutable() || physicalFile is not { } path) return;
-        var group = editors[PhysicalEditorGroup];
-        if (group.IsCurrent(path)) group.PinCurrent();
-        await group.OpenAsync($"{path}|diff|{function:X}", "构建对照", async () =>
-        {
-            physicalFile = path;
-            showExecutableDiff = true;
-            UpdateGameFilePreview();
-            EditorTabsChanged?.Invoke();
-            await LocalExecutableDiff.OpenForExecutableAsync(path, function, name, ConnectedGamePath, game?.GameVersion);
-        });
-    }
+    private Task OpenExecutableDiffAsync(uint function, string name) => IsCurrentGameExecutable() &&
+        physicalFile is { } path && BuildComparisonRequested is { } show ? show(path, function, name) : Task.CompletedTask;
 
     private async Task OpenFunctionGameDataAsync(string sheet, uint rowId)
     {
@@ -464,9 +477,8 @@ public partial class SqPackBrowser
         SwitchGamePreviewButton.Content = showGameHex ? "查看预览" : "查看 Hex";
         var hasFile = !typeDocument && physicalFile != null;
         var executable = !typeDocument && IsCurrentGameExecutable();
-        var functions = executable && !showExecutableDiff;
+        var functions = executable;
         GameFunctionsView.Visibility = functions ? Visibility.Visible : Visibility.Collapsed;
-        LocalExecutableDiff.Visibility = executable && showExecutableDiff ? Visibility.Visible : Visibility.Collapsed;
         GameFileEmpty.Visibility = hasFile || typeDocument ? Visibility.Collapsed : Visibility.Visible;
         GameFileBytes.Visibility = GameHexToolbar.Visibility = hasFile && showGameHex && !executable ? Visibility.Visible : Visibility.Collapsed;
         GameImagePreview.Visibility = !typeDocument && !showGameHex && gameImageLoaded ? Visibility.Visible : Visibility.Collapsed;

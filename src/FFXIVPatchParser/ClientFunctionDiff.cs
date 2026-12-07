@@ -38,10 +38,15 @@ public static class ClientFunctionDiff
     }
 
     public static IReadOnlyList<ClientFunctionDiffLine> Compare(ClientFunctionIndex before, ClientFunctionIndex after,
-        ClientFunctionPair pair, CancellationToken token = default)
+        ClientFunctionPair pair, CancellationToken token = default) =>
+        Compare(before, after, pair, pair.BeforeRva is uint left ? before.DisassembleManual(left, token) : null,
+            pair.AfterRva is uint right ? after.DisassembleManual(right, token) : null, token);
+
+    public static IReadOnlyList<ClientFunctionDiffLine> Compare(ClientFunctionIndex before, ClientFunctionIndex after,
+        ClientFunctionPair pair, ClientFunctionAnalysis? beforeFunction, ClientFunctionAnalysis? afterFunction, CancellationToken token)
     {
-        var left = Read(before, pair.BeforeRva, token);
-        var right = Read(after, pair.AfterRva, token);
+        var left = Read(before, pair.BeforeRva, beforeFunction, token);
+        var right = Read(after, pair.AfterRva, afterFunction, token);
         if (pair.BeforeRva == null) return right.Select(line => new ClientFunctionDiffLine("仅新版", null, line.Row)).ToArray();
         if (pair.AfterRva == null) return left.Select(line => new ClientFunctionDiffLine("仅旧版", line.Row, null)).ToArray();
         var result = new List<ClientFunctionDiffLine>();
@@ -79,10 +84,10 @@ public static class ClientFunctionDiff
         return -1;
     }
 
-    private static Line[] Read(ClientFunctionIndex index, uint? entry, CancellationToken token)
+    private static Line[] Read(ClientFunctionIndex index, uint? entry, ClientFunctionAnalysis? function, CancellationToken token)
     {
-        if (entry is not uint start) return [];
-        var instructions = index.DisassembleManual(start, token).Instructions;
+        if (entry is not uint start || function == null) return [];
+        var instructions = function.Instructions;
         var local = instructions.Select(row => row.Rva).ToHashSet();
         var result = new Line[instructions.Count];
         for (int i = 0; i < result.Length; i++)

@@ -7,7 +7,7 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private uint? ResolveAssemblyOperand(AssemblyRow row, DependencyObject? hit)
+    private uint? ResolveAssemblyOperand(AssemblyRow row, DependencyObject? hit, bool explicitOperand = false)
     {
         if (!row.IsInstruction) return row.ImageRow?.PointerTargetRva;
         if (hit is not null)
@@ -22,10 +22,10 @@ public partial class ExeFunctionResearchView
                     if (i >= tokens.Count) break;
                     var token = tokens[i++];
                     if (inline is Run run && (hit is Run ? ReferenceEquals(run, hit) : AssemblyHoverBounds(text, run).Contains(point)))
-                        return token.AddressRva ?? row.Instruction.TargetRva;
+                        return token.AddressRva ?? (explicitOperand ? null : row.Instruction.TargetRva);
                 }
             }
-            return row.Instruction.TargetRva;
+            return explicitOperand ? null : row.Instruction.TargetRva;
         }
 
         // 键盘命令没有点击位置；指令内只有一个地址操作数时可直接定位。

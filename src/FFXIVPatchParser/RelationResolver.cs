@@ -6,12 +6,13 @@ namespace FFXIVPatchParser;
 public sealed record RelatedCell(string Display, string? TargetSheet = null, RowKey? TargetKey = null, string? IconPath = null,
     string Status = "raw", string? Label = null, string? TargetIconPath = null)
 {
+    public bool UsesBenchmarkBaselineIcon { get; init; }
     public string? Reference => TargetSheet is { } sheet && TargetKey is { } key ? $"{sheet}#{key}" : null;
 }
 public sealed record RelatedSheetPage(SheetData Data, IReadOnlyDictionary<(RowKey Row, int Column), RelatedCell> Cells);
 
-/// <summary>One resolver belongs to one version. It never consults another game or snapshot.</summary>
-public sealed class RelationResolver(SaintCoinachDefinitions definitions, ITableSource source)
+/// <summary>Resolves rows in one version, with optional display labels and icons from the Benchmark baseline.</summary>
+public sealed class RelationResolver(SaintCoinachDefinitions definitions, ITableSource source, LocalGameSource? benchmarkLabels = null)
 {
     private readonly Dictionary<string, SheetData?> cache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SheetData?> rowCache = new(StringComparer.Ordinal);
@@ -206,6 +207,9 @@ public sealed class RelationResolver(SaintCoinachDefinitions definitions, ITable
         if (visited.Count >= 12 || !visited.Add((sheet, key, position))) return new(value, Status: "cycle");
         try
         {
+            if (benchmarkLabels != null && sheet is "Action" or "Status" or "Trait" &&
+                position == (sheet == "Trait" ? 1 : 2) && benchmarkLabels.ReadBenchmarkPresentation(sheet, key.RowId) is { Icon: > 0 } presentation)
+                return new(value, IconPath: IconPath(presentation.Icon), Status: "icon") { UsesBenchmarkBaselineIcon = true };
             var def = await Definition(sheet, raw, token);
             if (def == null) return new(value, Status: "missing-definition");
             if (!Compatible(sheet, raw, def)) return new(value, Status: "unverified-schema");
@@ -283,10 +287,16 @@ public sealed class RelationResolver(SaintCoinachDefinitions definitions, ITable
                 }
                 if (string.IsNullOrWhiteSpace(label) && candidate.Sheet == "ModelChara" && source is IModelRelationNames names)
                     label = await names.ReadModelNames(matched.Key.RowId, sheet, key.RowId, token);
+                bool baselineIcon = false;
+                if (candidate.Project == null && benchmarkLabels?.ReadBenchmarkPresentation(candidate.Sheet, matched.Key.RowId) is { } baseline)
+                {
+                    if (baseline.Name.Length != 0) label = baseline.Name;
+                    if (baseline.Icon != 0) { targetIcon = IconPath(baseline.Icon); baselineIcon = true; }
+                }
                 var reference = $"{candidate.Sheet}#{matched.Key}";
                 return string.IsNullOrWhiteSpace(label)
-                    ? new(reference, candidate.Sheet, matched.Key, Status: "linked-no-label", TargetIconPath: targetIcon)
-                    : new($"{reference} · {label}", candidate.Sheet, matched.Key, Status: "linked", Label: label, TargetIconPath: targetIcon);
+                    ? new(reference, candidate.Sheet, matched.Key, Status: "linked-no-label", TargetIconPath: targetIcon) { UsesBenchmarkBaselineIcon = baselineIcon }
+                    : new($"{reference} · {label}", candidate.Sheet, matched.Key, Status: "linked", Label: label, TargetIconPath: targetIcon) { UsesBenchmarkBaselineIcon = baselineIcon };
             }
             return new(value, Status: candidates.Count == 0 ? "condition-unmatched" : LastWarning != null ? "temporarily-unavailable" : "missing-target");
         }
@@ -339,6 +349,17 @@ public sealed class RelationResolver(SaintCoinachDefinitions definitions, ITable
                     if (field.Name.Length > 0) columns[i] = columns[i] with { Name = field.Name };
                     if (field.Converter != null) positions.Add(i);
                 }
+        if (benchmarkLabels != null && sheet is "Action" or "Status" or "Trait")
+        {
+            int icon = sheet == "Trait" ? 1 : 2;
+            if (columns.Length > icon && CellPresentation.IsString(raw.Columns[0]) &&
+                raw.Columns[icon].Type is "UInt16" or "UInt32" or "Int32")
+            {
+                columns[0] = columns[0] with { Name = "Name" };
+                columns[icon] = columns[icon] with { Name = "Icon" };
+                if (!positions.Contains(icon)) positions.Add(icon);
+            }
+        }
         var details = new Dictionary<(RowKey Row, int Column), RelatedCell>();
         if (!resolveValues || positions.Count == 0) return new(raw with { Columns = columns }, details);
         var rows = new Dictionary<RowKey, SheetCell[]>();

@@ -13,7 +13,7 @@ public partial class ExeFunctionResearchView
     private readonly Separator assemblyRadixSeparator = new();
     private AssemblyRow? assemblyContextRow;
 
-    private static ClientInstructionToken[]? FormatAssemblyNumbers(ClientInstructionToken[]? tokens,
+    internal static ClientInstructionToken[]? FormatAssemblyNumbers(ClientInstructionToken[]? tokens,
         IReadOnlyDictionary<int, CodeNumberRadix>? radices)
     {
         if (tokens == null || radices == null) return tokens;
@@ -47,11 +47,14 @@ public partial class ExeFunctionResearchView
         return tokens;
     }
 
-    private static bool IsAssemblyNumberSlot(ClientInstructionToken token) => !token.RawNumberBytes.IsEmpty || token.Kind is ClientInstructionTokenKind.Number or
+    internal static bool IsAssemblyNumberSlot(ClientInstructionToken token) => !token.RawNumberBytes.IsEmpty || token.Kind is ClientInstructionTokenKind.Number or
         ClientInstructionTokenKind.Address or ClientInstructionTokenKind.FunctionSymbol or ClientInstructionTokenKind.VirtualTableSymbol or
         ClientInstructionTokenKind.InstanceSymbol or ClientInstructionTokenKind.StaticSymbol;
 
-    private static bool TryAssemblyValue(ClientInstructionToken token, out ulong bits)
+    internal static bool CanUseAssemblyNumberAsId(ClientInstructionToken token) =>
+        token.RawNumberBytes.IsEmpty && !token.IsNegativeLiteral && !token.IsFloatingLiteral;
+
+    internal static bool TryAssemblyValue(ClientInstructionToken token, out ulong bits)
     {
         bits = 0;
         if (!token.RawNumberBytes.IsEmpty) return true;
@@ -64,7 +67,7 @@ public partial class ExeFunctionResearchView
         return CodeNumberRadixMenu.TryParse(token.Text.AsSpan(token.Text.StartsWith('-') ? 1 : 0), out bits);
     }
 
-    private static string AssemblyValueText(ClientInstructionToken token, ulong bits, CodeNumberRadix radix) =>
+    internal static string AssemblyValueText(ClientInstructionToken token, ulong bits, CodeNumberRadix radix) =>
         !token.RawNumberBytes.IsEmpty ? CodeNumberRadixMenu.FormatBits(token.RawNumberBytes.Span, radix) :
         token.RawNumber.HasValue ? CodeNumberRadixMenu.FormatBits(bits, token.NumberByteCount, radix) :
         (token.Text.StartsWith('-') ? "-" : "") + CodeNumberRadixMenu.Format(bits, radix);
@@ -96,6 +99,9 @@ public partial class ExeFunctionResearchView
                 int selectedSlot = slot;
                 assemblyRadixItems = CodeNumberRadixMenu.CreateItems(token.NumberByteCount, radix => AssemblyValueText(token, bits, radix),
                     radix => SetAssemblyRadix(row, selectedSlot, radix));
+                if (CanUseAssemblyNumberAsId(token))
+                    assemblyRadixItems = ComparisonActionCards.AddIdMenu(assemblyRadixItems, bits, text,
+                        () => (referenceCardSource, source));
                 for (int i = 0; i < assemblyRadixItems.Length; i++) menu.Items.Insert(i, assemblyRadixItems[i]);
                 menu.Items.Insert(assemblyRadixItems.Length, assemblyRadixSeparator);
                 return;

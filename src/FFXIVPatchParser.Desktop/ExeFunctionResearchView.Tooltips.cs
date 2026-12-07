@@ -26,9 +26,9 @@ public partial class ExeFunctionResearchView
         if (active.Entry.Annotations.Count != 0)
             instructionReferences = active.Entry.Annotations.GroupBy(reference => reference.Rva)
                 .ToDictionary(group => group.Key, group => group.ToArray());
-        if (!current.CatalogMatched || source is not { } game || stopped) return;
+        if (!current.CatalogMatched || stopped) return;
         instructionReferenceRequest = new CancellationTokenSource();
-        Track(LoadInstructionReferencesAsync(current, active, game, instructionReferenceRequest));
+        Track(LoadInstructionReferencesAsync(current, active, instructionReferenceRequest));
     }
 
     private void AttachCodeHoverEvents()
@@ -56,7 +56,7 @@ public partial class ExeFunctionResearchView
     }
 
     private async Task LoadInstructionReferencesAsync(ClientFunctionIndex current, ClientFunctionAnalysis active,
-        LocalGameSource game, CancellationTokenSource request)
+        CancellationTokenSource request)
     {
         var token = request.Token;
         try
@@ -64,12 +64,11 @@ public partial class ExeFunctionResearchView
             var references = await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
-                if (!string.Equals(game.GameVersion, current.Build, StringComparison.Ordinal)) return null;
                 return current.ReadInstructionReferences(active, token)
                     .GroupBy(reference => reference.Rva)
                     .ToDictionary(group => group.Key, group => group.ToArray());
             }, token);
-            if (!token.IsCancellationRequested && ReferenceEquals(index, current) && ReferenceEquals(game, source))
+            if (!token.IsCancellationRequested && ReferenceEquals(index, current))
             {
                 if (references != null) instructionReferences = references;
                 foreach (var view in new FrameworkElement[] { AssemblyRows, CppEditor })
@@ -90,6 +89,16 @@ public partial class ExeFunctionResearchView
             if (ReferenceEquals(instructionReferenceRequest, request)) instructionReferenceRequest = null;
             request.Dispose();
         }
+    }
+
+    private LocalGameSource? referenceCardSource;
+
+    internal void SetReferenceCardSource(LocalGameSource? baseline)
+    {
+        if (ReferenceEquals(referenceCardSource, baseline)) return;
+        CloseInstructionTooltip();
+        referenceCardSource = baseline;
+        instructionCardCache.Clear();
     }
 
     private void ResetInstructionTooltips()
@@ -402,6 +411,8 @@ public partial class ExeFunctionResearchView
     private async Task LoadInstructionCardAsync(InstructionHover hover, LocalGameSource game, CancellationTokenSource request)
     {
         var token = request.Token;
+        var baseline = referenceCardSource;
+        var side = executablePath is { } path ? GameForExecutable(path) : null;
         try
         {
             await Task.Delay(90, token);
@@ -409,16 +420,25 @@ public partial class ExeFunctionResearchView
             {
                 token.ThrowIfCancellationRequested();
                 if (!Enum.TryParse<GameActionDetailKind>(hover.Key.Kind, out var kind))
-                    return game.ReadFunctionReferenceLabel(hover.Key.Kind, hover.Key.Id) is { } label
-                        ? new InstructionCard(null, null, label) : null;
-                var detail = game.ReadActionDetail(kind, hover.Key.Id);
+                {
+                    string? label = ComparisonActionCards.ReadLabel(baseline,
+                        hover.Key.Kind == "ActionParam" ? side : game, hover.Key.Kind, hover.Key.Id);
+                    return new InstructionCard(null, null, label ?? "");
+                }
+                var provider = baseline ?? game;
+                var detail = provider.ReadActionDetail(kind, hover.Key.Id);
+                if (detail == null && baseline != null)
+                {
+                    provider = game;
+                    detail = provider.ReadActionDetail(kind, hover.Key.Id);
+                }
                 if (detail == null) return new InstructionCard(null, null);
                 token.ThrowIfCancellationRequested();
-                return new InstructionCard(detail, ActionDetailCard.ReadIcon(game, detail.Icon),
-                    UnlockJobIcon: detail.Level > 0 ? ActionDetailCard.ReadIcon(game, detail.UnlockJobIcon) : null);
+                return new InstructionCard(detail, ActionDetailCard.ReadIcon(provider, detail.Icon),
+                    UnlockJobIcon: detail.Level > 0 ? ActionDetailCard.ReadIcon(provider, detail.UnlockJobIcon) : null);
             }, token);
             if (token.IsCancellationRequested || !ReferenceEquals(instructionHover, hover) ||
-                !hover.Owner.IsVisible || !ReferenceEquals(source, game))
+                !hover.Owner.IsVisible || !ReferenceEquals(source, game) || !ReferenceEquals(referenceCardSource, baseline))
                 return;
 
             if (instructionCardCache.Count >= 384) instructionCardCache.Clear();
@@ -453,12 +473,18 @@ public partial class ExeFunctionResearchView
         }
         else
         {
-            var body = new StackPanel { MaxWidth = 400 };
-            body.Children.Add(new TextBlock { Text = $"{hover.Key.Kind} #{hover.Key.Id}", FontWeight = FontWeights.SemiBold });
-            body.Children.Add(InstructionTipText(card.Label ?? "", new Thickness(0, 4, 0, 0)));
-            hover.ToolTip.Content = body;
+            hover.ToolTip.Content = ReferenceLabelCard(hover.Key.Kind, hover.Key.Id, card.Label);
         }
         hover.ToolTip.IsOpen = true;
+    }
+
+    internal static StackPanel ReferenceLabelCard(string kind, uint id, string? label)
+    {
+        var body = new StackPanel { MaxWidth = 400 };
+        body.Children.Add(new TextBlock { Text = $"{kind} #{id}", FontWeight = FontWeights.SemiBold });
+        if (kind == "ActionParam" && string.IsNullOrWhiteSpace(label)) label = "当前数据源未提供此行。";
+        if (!string.IsNullOrWhiteSpace(label)) body.Children.Add(InstructionTipText(label, new Thickness(0, 4, 0, 0)));
+        return body;
     }
 
     private static TextBlock InstructionTipText(string text, Thickness margin = default) =>

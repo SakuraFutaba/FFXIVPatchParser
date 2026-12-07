@@ -414,7 +414,7 @@ public sealed partial class LocalGameSource
         }
     }
 
-    private static void CopyFileSystemStandard(BinaryReader reader, long start, uint header, uint size, long requestedOffset, long count, Stream destination, CancellationToken token)
+    internal static void CopyFileSystemStandard(BinaryReader reader, long start, uint header, uint size, long requestedOffset, long count, Stream destination, CancellationToken token)
     {
         var stream = reader.BaseStream;
         stream.Position = start + 20;

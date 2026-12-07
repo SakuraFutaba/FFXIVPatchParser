@@ -12,7 +12,7 @@ public partial class MainWindow
     private bool TryWorkspaceQuickInput(KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Control || e.Key is not (Key.F or Key.P)) return false;
-        if (e.Key == Key.F && (SqPackView.ClientTypeEditor.TryOpenDocumentFind() || SqPackView.GameFunctionsView.TryOpenCppFind()))
+        if (e.Key == Key.F && (PatchFunctions.TryOpenCppFind() || SqPackView.ClientTypeEditor.TryOpenDocumentFind() || SqPackView.GameFunctionsView.TryOpenCppFind()))
         {
             e.Handled = true;
             return true;
@@ -122,9 +122,10 @@ public partial class MainWindow
     private QuickScope? GetQuickScope()
     {
         var view = SqPackView;
-        if (activeNavigation == PatchNav && PatchFunctionsTab.IsChecked == true)
+        if (activeNavigation == PatchCodeNav)
             return new(PatchFunctions.DirectoryPane, "函数", PatchFunctions.SearchBox, () => WorkspaceQuickSources.Rows(
-                PatchFunctions.Pairs.ToArray(), pair => pair.Name, pair => pair.Source, PatchFunctions.SelectPair));
+                PatchFunctions.Pairs.ToArray(), PatchFunctions.PairDisplayName, pair => pair.Source, PatchFunctions.SelectPair));
+        if (IsBenchmarkResourcePage(activeNavigation)) return Tree(BenchmarkResources.ResourceTree, "变化资源", BenchmarkResources.SearchBox);
         if (activeNavigation == PatchNav)
             return PatchAssetsTab.IsChecked == true
                 ? Tree(PatchAssets.AssetsTree, "变更资源", PatchAssets.AssetSearch)
@@ -141,17 +142,11 @@ public partial class MainWindow
             if (LocalSignaturesTab.IsChecked == true)
                 return new(view.GameSignaturesDirectoryHost, "签名", view.GameFunctionsView.SignatureFilter,
                     view.GameFunctionsView.QuickSignatures) { FilterOptions = view.GameFunctionsView.SignatureFilterOptions };
-            if (view.ExecutableDiffDirectory is { } compare)
-                return new(compare, "构建对照", view.ExecutableDiff.SearchBox, () => WorkspaceQuickSources.Rows(
-                    view.ExecutableDiff.Pairs.ToArray(), pair => pair.Name, pair => pair.Source, view.ExecutableDiff.SelectPair));
             return new(view.GameFunctionsDirectoryHost, "符号", view.GameFunctionsView.DirectoryFilter,
                 view.GameFunctionsView.QuickFunctions) { FilterOptions = view.GameFunctionsView.DirectoryOptions };
         }
         if (activeNavigation == LocalFilesNav)
         {
-            if (view.ExecutableDiffDirectory is { } compare)
-                return new(compare, "构建对照", view.ExecutableDiff.SearchBox, () => WorkspaceQuickSources.Rows(
-                    view.ExecutableDiff.Pairs.ToArray(), pair => pair.Name, pair => pair.Source, view.ExecutableDiff.SelectPair));
             return LocalGameFilesTab.IsChecked == true
                 ? new(view.GameDirectoryPane, "游戏文件", view.GameDirectorySearch, view.QuickGameFiles,
                     System.IO.Path.HasExtension, view.OpenGameFilePathAsync)

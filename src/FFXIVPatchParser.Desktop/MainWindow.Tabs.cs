@@ -59,7 +59,7 @@ public partial class MainWindow
             DiffLinked.IsChecked = state.Linked;
             ChangedColumnsOnly.IsChecked = state.ChangedOnly;
             SetDiffLineMode(state.ShowAllLines);
-            filteredRows = diff.Rows.Where(row => CellPresentation.Matches(row, columnFilters)).ToArray();
+            filteredRows = diff.DisplayRows.Where(row => CellPresentation.Matches(row, columnFilters)).ToArray();
             ClearFiltersButton.Content = $"清除筛选 ({columnFilters.Count})";
             ClearFiltersButton.Visibility = columnFilters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             RenderDiff();
@@ -71,9 +71,12 @@ public partial class MainWindow
             await Work("正在读取并比较 " + name + "…", async token =>
             {
                 DiffSummary.Text = name + " · 加载中…";
+                var benchmark = IsBenchmarkMode;
+                var sourceVersion = diffTableSourceVersion;
                 var data = await Task.WhenAll(before.Read(name, token), after.Read(name, token));
-                var result = await Task.Run(() => TableDiff.Compare(data[0], data[1], token), token);
+                var result = await Task.Run(() => benchmark ? BenchmarkTableDiff.Compare(data[0], data[1], token) : TableDiff.Compare(data[0], data[1], token), token);
                 token.ThrowIfCancellationRequested();
+                if (sourceVersion != diffTableSourceVersion) return;
                 diff = result;
                 SetDiffRelationSources(name, data[0], data[1]);
                 ApplyRowFilter();

@@ -406,7 +406,6 @@
           <local:ExeFunctionResearchView x:Name="GameFunctionsView" Visibility="Collapsed"/>
           <local:CppCodeEditor x:Name="ClientTypeEditor" Visibility="Collapsed" Padding="0" AutomationProperties.Name="FFCS 类型定义"
                                PreviewMouseLeftButtonDown="TypeEditorMouseDown" PreviewKeyDown="TypeEditorKeyDown"/>
-          <local:PatchFunctionDiffView x:Name="LocalExecutableDiff" Visibility="Collapsed"/>
           <Border x:Name="GameConfigurationPanel" Style="{StaticResource RoundedPreviewFrame}" Visibility="Collapsed"
                   ToolTip="{Binding Text, ElementName=GameFileStatus}">
             <DataGrid x:Name="GameConfigurationGrid" IsReadOnly="True" AutoGenerateColumns="False"

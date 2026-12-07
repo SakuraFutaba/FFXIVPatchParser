@@ -20,6 +20,7 @@ internal sealed class WorkspaceEditorTabs(string group, Action clear, bool singl
     private int sourceVersion, revision;
     private bool ready;
     internal event Action? Changed;
+    internal event Action? ExistingTabActivating;
     internal event Action<WorkspaceEditorDocument>? Opened;
     internal event Action<ClosedWorkspaceEditor>? Closed;
 
@@ -140,7 +141,11 @@ internal sealed class WorkspaceEditorTabs(string group, Action clear, bool singl
         async key =>
         {
             showGroup?.Invoke();
-            if (!IsCurrent(key) && items.State(key) is { } entry) await ActivateAsync(entry);
+            if (!IsCurrent(key) && items.State(key) is { } entry)
+            {
+                ExistingTabActivating?.Invoke();
+                await ActivateAsync(entry);
+            }
         },
         key => { if (items.Pin(key)) Changed?.Invoke(); }, async key => await CloseAsync(key),
         key => items.State(key)!.Title,

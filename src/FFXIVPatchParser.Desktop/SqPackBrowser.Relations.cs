@@ -23,7 +23,7 @@ public partial class SqPackBrowser
     private void ResetTableRelations()
     {
         tableColumns.Clear();
-        tableRelations = game is { } source ? new RelationResolver(Definitions, source.AsTableSource()) : null;
+        tableRelations = game is { } source ? new RelationResolver(Definitions, source.AsTableSource(), benchmarkTableLabels) : null;
     }
 
     private RelatedSheetPage RawTableView(string sheet, SheetData raw) => new(
@@ -154,7 +154,7 @@ public partial class SqPackBrowser
             foreach (var sheetWithError in definitionDownloads.Where(pair => pair.Value != null).Select(pair => pair.Key).ToArray())
                 definitionDownloads.Remove(sheetWithError);
             if (tableRelations == null || tableRelations.LastWarning != null || retryDefinitions)
-                tableRelations = game is { } source ? new RelationResolver(Definitions, source.AsTableSource()) : null;
+                tableRelations = game is { } source ? new RelationResolver(Definitions, source.AsTableSource(), benchmarkTableLabels) : null;
         }
         SetTableMode(related);
         if (tablePage is not { } page || selectedTable is not { } sheet) return;
@@ -294,7 +294,7 @@ public partial class SqPackBrowser
             PresentCellRelation(resolved, warning);
             if ((resolved.TargetIconPath ?? resolved.IconPath) is { } path)
             {
-                var bitmap = await ReadRelationIconAsync(path, request.Token);
+                var bitmap = await ReadRelationIconAsync(path, request.Token, useBenchmarkLabels: resolved.UsesBenchmarkBaselineIcon);
                 if (!request.IsCancellationRequested && CellPopup.IsOpen)
                     SetTargetIcon(bitmap, path);
             }

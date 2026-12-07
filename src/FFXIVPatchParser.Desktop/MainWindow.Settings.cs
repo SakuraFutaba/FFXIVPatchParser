@@ -21,12 +21,13 @@ public partial class MainWindow
         }
         RefreshPathSettings();
         ReadGodbertLibrarySetting();
+        ReadBenchmarkDirectorySetting();
     }
 
     private void RefreshPathSettings()
     {
         PatchDirectorySetting.Text = PatchDirectory;
-        try { GameDirectorySetting.Text = SqPackView.ConnectedGamePath ?? SqPackBrowser.RememberedGamePath() ?? ""; }
+        try { GameDirectorySetting.Text = benchmarkBaselinePath ?? SqPackView.ConnectedGamePath ?? SqPackBrowser.RememberedGamePath() ?? ""; }
         catch (IOException ex) { SetStatus("无法读取游戏路径：" + ex.Message, true); }
         catch (UnauthorizedAccessException ex) { SetStatus("无法读取游戏路径：" + ex.Message, true); }
     }

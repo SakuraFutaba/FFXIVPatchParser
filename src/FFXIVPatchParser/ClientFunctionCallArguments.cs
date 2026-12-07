@@ -4,6 +4,18 @@ public sealed record ClientCallArgument(string Symbol, string Kind, int Position
 {
     public static IReadOnlyList<ClientCallArgument> Verified { get; } =
     [
+        new("ActionManager.GetActionParamValue", "ActionParam", 1),
+        new("PlayerState.IsTraitUnlocked", "Trait", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessage", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageUInt", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageUIntUInt", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageUIntUIntUInt", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageString", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageTextParameters", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageSourceObjectTargetObject", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageSourceObjectTargetObjectTextParameters", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageSourceTarget", "LogMessage", 2, Instance: true),
+        new("RaptureLogModule.ShowLogMessageSourceTargetTextParameters", "LogMessage", 2, Instance: true),
         new("BattleLog.AddActionLogMessage", "LogMessage", 1),
         new("BattleLog.AddLogMessage", "LogMessage", 1),
         new("BattleLog.AddLogMessage3Params", "LogMessage", 1),

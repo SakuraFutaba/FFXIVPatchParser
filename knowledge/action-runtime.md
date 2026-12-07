@@ -2,6 +2,8 @@
 
 技能表给出基础值，客户端再根据职业、特性、状态和量谱计算当前动作。研究新版本时，可以从改动过的 `Action`、`Status`、`Trait` 行反查调用，也可以从已定位的函数提取 ID，再用同一构建的表格解释这些分支。
 
+8.0 Benchmark 相对国服7.59的新增分支已单独整理：[咏唱、复唱、消耗与动作执行](benchmark-evercold-action-mechanics.md)、[23职业的技能替换及追踪登记](benchmark-evercold-replacements.md)、[职业量谱辅助与采集动作限制](benchmark-evercold-action-helpers.md)。空白占位行中的新代码引用也纳入核对，静态分支与随包数据能够触发的行为分别记录。
+
 ## 样本与历史线索
 
 - 本机主样本为国服简中 7.58，构建 `2026.11.03.0000.0000`，EXE SHA-256 见[客户端执行逻辑记录](client-runtime.md#样本身份与地址来源)。另用国服 7.15 的备份 EXE 对照，SHA-256 为 `B4E9E6195C67068ECA218A32D9D808E2C395F1951A0B170D0FF63169871F02E5`。除标明 VA 的历史地址外，下文都用 RVA。两份 EXE 的首选映像基址为 `0x140000000`。
@@ -93,7 +95,7 @@ ULD 的详情预览使用项目内的卡片样式。快捷栏悬停按当前动�
 
 在国服简中 7.58 的函数列表按 RVA 打开 `0x8F5920`，其 `0x8F5937` 的 ECX 立即数为 7419，随后调用 Action 行读取器。打开 `0x8F5B60`，其 `0x8F5B7F` 的 EDX 立即数为 3222，随后调用状态检查。在已收录的 17 个函数中，这种追踪在 `GetMaxCharges` 新增确认 26 处 Trait 引用，例如 `0x8F301B` 的特性 436。参数位置、调用目标和用途证据随 EXE 指纹保存。[国服函数与参数记录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn758.json)
 
-SqPack 的「构建对照」与 Patch 的函数列表共用并排对照。选择两个 EXE 后按已核名称和签名证据配对，或分别输入手工 RVA。新增、移除和修改在对应一侧标色，两侧同步滚动。双击某侧指令可打开对应构建和地址。国服 7.58 和 7.59 的 `ActionManager.GetCurrentCharges` 已用离屏界面复核，入口分别为 `0x8F23A0` 和 `0x8F12F0`，对照共 83 行。[构建对照实现](../src/FFXIVPatchParser.Desktop/PatchFunctionDiffView.xaml.cs)
+从「Patch → 代码」进入构建对照。Benchmark 模式自动使用国服 7.59 和设置中的 Benchmark EXE，按已核名称和签名证据配对，也可分别输入两侧函数的 RVA。新增、移除和修改在对应一侧标色，两侧同步滚动。双击某侧指令可打开对应构建和地址。此前用离屏界面复核的 `ActionManager.GetCurrentCharges` 在国服 7.58 和 7.59 的入口分别为 `0x8F23A0` 和 `0x8F12F0`，对照共 83 行。[构建对照实现](../src/FFXIVPatchParser.Desktop/PatchFunctionDiffView.xaml.cs)
 
 ### 汇编操作数与游戏数据
 
