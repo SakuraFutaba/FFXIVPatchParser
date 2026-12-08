@@ -400,8 +400,8 @@ public partial class PatchFunctionDiffView : UserControl
                 var left = pair.BeforeRva is uint a ? previous.DisassembleManual(a, cancel.Token) : null;
                 var right = pair.AfterRva is uint b ? current.DisassembleManual(b, cancel.Token) : null;
                 return (ClientFunctionDiff.Compare(previous, current, pair, left, right, cancel.Token),
-                    ActionParamReferences(previous, left, sources?.BeforeGame, cancel.Token),
-                    ActionParamReferences(current, right, sources?.AfterGame, cancel.Token));
+                    AssemblyReferences(previous, left, sources?.CardGame, sources?.BeforeGame, cancel.Token),
+                    AssemblyReferences(current, right, sources?.CardGame, sources?.AfterGame, cancel.Token));
             }, cancel.Token);
             if (cancel.IsCancellationRequested) return;
             beforeAssemblyReferences = beforeReferences;

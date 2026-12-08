@@ -378,6 +378,7 @@ public partial class ExeFunctionResearchView : UserControl
         analysisRequest?.Cancel();
         functionFilterRequest?.Cancel();
         cppRequest?.Cancel();
+        cppIdCommentRequest?.Cancel();
         imageSelectionUpdate?.Abort();
         imageSelectionUpdate = null;
         ResetInstructionTooltips();

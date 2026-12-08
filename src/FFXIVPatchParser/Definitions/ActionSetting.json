@@ -1,0 +1,9 @@
+{
+  "sheet": "ActionSetting",
+  "schemaHash": "69874795E800B0E78D62E5ED1D4F1ABE3DE03F13C0367A0F4E770A14DE5652B4",
+  "defaultColumn": "Action",
+  "definitions": [
+    { "index": 0, "name": "Action", "converter": { "type": "link", "target": "Action" } },
+    { "index": 1, "name": "ReplaceAction", "converter": { "type": "link", "target": "Action" } }
+  ]
+}

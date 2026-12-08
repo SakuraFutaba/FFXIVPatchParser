@@ -11,6 +11,7 @@ public partial class ExeFunctionResearchView
 {
     private FunctionCommentStore? functionComments;
     private string? failedCommentBuild;
+    private Dictionary<uint, AssemblyRowReference[]> assemblyReferenceComments = [];
 
     private FunctionCommentStore? GetFunctionComments(bool retry = false)
     {
@@ -32,11 +33,33 @@ public partial class ExeFunctionResearchView
     }
 
     private string? GetAssemblyComment(uint rva) =>
-        GetFunctionComments()?.Get(FunctionCommentAnchor.Assembly(rva)) ?? index?.GetDefaultAssemblyComment(rva);
+        GetFunctionComments()?.Get(FunctionCommentAnchor.Assembly(rva)) ?? GetAssemblyDefaultComment(rva);
+
+    private string? GetAssemblyDefaultComment(uint rva) => PatchFunctionDiffView.AssemblyDefaultComment(
+        index?.GetDefaultAssemblyComment(rva), assemblyReferenceComments.GetValueOrDefault(rva));
+
+    private void SetAssemblyReferenceComments(Dictionary<uint, AssemblyRowReference[]> references)
+    {
+        var previous = assemblyReferenceComments;
+        assemblyReferenceComments = references;
+        var current = index;
+        var notes = current != null && functionComments?.Sha256 == current.Sha256 ? functionComments : null;
+        if (AssemblyRows.ItemsSource is AssemblyRow[] rows)
+            foreach (var row in rows) Refresh(row);
+        else if (AssemblyRows.ItemsSource is ImageRows image) image.RefreshSymbols(Refresh);
+
+        void Refresh(AssemblyRow row)
+        {
+            uint rva = row.Instruction.Rva;
+            if (row.IsInstruction && ReferenceEquals(row.Index, current) &&
+                (references.ContainsKey(rva) || previous.ContainsKey(rva)))
+                row.Comment = notes?.Get(FunctionCommentAnchor.Assembly(rva)) ?? GetAssemblyDefaultComment(rva);
+        }
+    }
 
     private bool EditAssemblyComment(uint rva) =>
         EditFunctionComment(FunctionCommentAnchor.Assembly(rva), $"汇编 · RVA 0x{rva:X}",
-            defaultText: index?.GetDefaultAssemblyComment(rva));
+            defaultText: GetAssemblyDefaultComment(rva));
 
     private static FunctionCommentAnchor? ImageDataAnchor(ClientImageRow row) => row.Rva is { } rva
         ? new FunctionCommentAnchor("imageData", rva) : row.FileOffset is { } offset

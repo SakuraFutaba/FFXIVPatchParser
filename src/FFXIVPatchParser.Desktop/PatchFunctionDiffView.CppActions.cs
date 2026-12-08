@@ -16,10 +16,13 @@ public partial class PatchFunctionDiffView
 
     private static string? InlineComment(string text) => CppRenameScope.Tokens.Matches(text)
         .FirstOrDefault(match => match.Value.StartsWith("//", StringComparison.Ordinal))?.Value[2..].Trim();
-    private static CppRevisionLine WithDefaultComments(CppRevisionLine line, IEnumerable<string> comments)
+    private static CppRevisionLine WithDefaultComments(CppRevisionLine line, IEnumerable<string> comments,
+        IEnumerable<string> generated)
     {
         string? existing = InlineComment(line.Text);
-        string addition = string.Join(" · ", comments.Where(note => !string.IsNullOrWhiteSpace(note) && note != existing).Distinct());
+        var manual = comments.Where(note => !string.IsNullOrWhiteSpace(note) && note != existing).Distinct().ToArray();
+        string noted = string.Join(" · ", manual.Prepend(existing).Where(note => !string.IsNullOrEmpty(note)));
+        string addition = string.Join(" · ", manual.Concat(ExeFunctionResearchView.NewCppIdComments(noted, generated)).Distinct());
         if (addition.Length == 0) return line with { DefaultComment = existing };
         return line with
         {

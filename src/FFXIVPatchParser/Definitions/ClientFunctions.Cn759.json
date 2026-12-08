@@ -31084,6 +31084,228 @@
       }
     },
     {
+      "name": "FFXIV.Client.Game.ActionManager.UseDirectionalAction",
+      "category": "技能使用",
+      "title": "按输入方向选择动作并计算施放落点",
+      "rva": 9370560,
+      "endRva": 9371209,
+      "fileOffset": 9367488,
+      "annotations": [
+        {
+          "rva": 9371013,
+          "kind": "LogMessage",
+          "id": 582,
+          "evidence": "比较动作检查返回的消息编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9371027,
+          "kind": "ConfigOption",
+          "id": 683,
+          "operandIndex": 1,
+          "evidence": "此分支的 EAX 为 582，LEA 加 0x65 得到 ConfigBase::GetConfigOption 的参数 683。"
+        }
+      ],
+      "cppPseudocode": [
+        {
+          "rva": 9370560,
+          "text": "bool ActionManager::UseDirectionalAction(GameObject* actor, ActionType type, uint32_t actionId,"
+        },
+        {
+          "rva": 0,
+          "text": "    const Action* action, uint64_t targetId, uint32_t extraParam,"
+        },
+        {
+          "rva": 0,
+          "text": "    uint32_t forwardId, uint32_t backwardId, uint32_t positiveSideId, uint32_t negativeSideId)"
+        },
+        {
+          "rva": 0,
+          "text": "{"
+        },
+        {
+          "rva": 9370588,
+          "text": "    const Vector3 input = gInputDirection; // RVA 0x2AA7BE0，按 X、Y、Z 排列。"
+        },
+        {
+          "rva": 9370628,
+          "text": "    const float facing = actor->Rotation; // GameObject +0xC0，弧度。"
+        },
+        {
+          "rva": 9370695,
+          "text": "    float heading = facing;"
+        },
+        {
+          "rva": 9370707,
+          "text": "    const bool hasInput = sqrtf(input.x * input.x + input.z * input.z) > 0.0f;"
+        },
+        {
+          "rva": 9370724,
+          "text": "    if (hasInput)"
+        },
+        {
+          "rva": 9370731,
+          "text": "        heading = GetHorizontalHeading(input); // RVA 0x8538D0。"
+        },
+        {
+          "rva": 9370747,
+          "text": "    if (!hasInput || gDirectionFlag == 1) { // 字节 RVA 0x2AA7BF4。"
+        },
+        {
+          "rva": 9370757,
+          "text": "        const float degrees = NormalizeRadians(heading - facing) * 180.0f / Pi;"
+        },
+        {
+          "rva": 9370788,
+          "text": "        if (fabsf(degrees) >= 135.0f)"
+        },
+        {
+          "rva": 9370797,
+          "text": "            actionId = backwardId;"
+        },
+        {
+          "rva": 9370806,
+          "text": "        else if (fabsf(degrees) >= 45.0f)"
+        },
+        {
+          "rva": 9370825,
+          "text": "            actionId = degrees > 0.0f ? positiveSideId : negativeSideId;"
+        },
+        {
+          "rva": 9370835,
+          "text": "        else actionId = forwardId;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9370854,
+          "text": "    const float distance = ReadI8(action, 0x38);",
+          "comment": "落点距离沿用入口技能行的 Range。"
+        },
+        {
+          "rva": 9370907,
+          "text": "    const Vector3 origin = *actor->GetPosition();"
+        },
+        {
+          "rva": 9370935,
+          "text": "    const Vector3 destination = {origin.x + sinf(heading) * distance, origin.y, origin.z + cosf(heading) * distance};"
+        },
+        {
+          "rva": 9370923,
+          "text": "    auto* logSource = g_localPlayer;"
+        },
+        {
+          "rva": 9370967,
+          "text": "    uint32_t extraInfo;"
+        },
+        {
+          "rva": 9371002,
+          "text": "    const uint32_t status = GetActionStatus(type, actionId, targetId, true, true, &extraInfo);"
+        },
+        {
+          "rva": 9371011,
+          "text": "    if (status != 0) {"
+        },
+        {
+          "rva": 9371013,
+          "text": "        if (status == 582) { // LogMessage 582「该动作暂时无法发动。」"
+        },
+        {
+          "rva": 9371034,
+          "text": "            auto* option = ConfigBase::GetConfigOption(reinterpret_cast<std::byte*>(Framework::InstancePointer2) + 0x10, 683);",
+          "gameIdRvas": [
+            9371027
+          ],
+          "comment": "此配置开关控制复唱错误提示。"
+        },
+        {
+          "rva": 9371039,
+          "text": "            if (ReadU32(option, 0x18) == 0 || ReadU32(option, 0x20) == 0)"
+        },
+        {
+          "rva": 9371103,
+          "text": "                return false;"
+        },
+        {
+          "rva": 0,
+          "text": "        }"
+        },
+        {
+          "rva": 9371098,
+          "text": "        BattleLog::AddActionLogMessage(status, logSource, 0, type, actionId, 0, 0, 0, 0, 100.0f);"
+        },
+        {
+          "rva": 9371103,
+          "text": "        return false;"
+        },
+        {
+          "rva": 0,
+          "text": "    }"
+        },
+        {
+          "rva": 9371149,
+          "text": "    return UseActionLocation(type, actionId, targetId, &destination, extraParam, false);"
+        },
+        {
+          "rva": 0,
+          "text": "}"
+        }
+      ],
+      "evidence": "本地国服 7.59 的 PE 展开范围为 [0x8EFBC0, 0x8EFE49)。UseAction 在 0x8EB70C 直接调用，RCX 传入 ActionManager。两组分支以相同栈槽传入各自的四个技能编号。函数用原始 Action 行 +0x38 的有符号 Range 计算落点，检查选定动作后调用 UseActionLocation。",
+      "functionDocumentation": {
+        "summary": "读取输入方向，结合角色朝向选择动作，按原动作行的有符号距离沿水平朝向偏移。",
+        "returns": "动作检查失败返回 false，通过后透传 UseActionLocation 的布尔值。",
+        "parameters": [
+          {
+            "name": "actor",
+            "description": "提供当前位置和朝向的角色对象。"
+          },
+          {
+            "name": "type",
+            "description": "动作类型，沿用 UseAction 的本次分派。"
+          },
+          {
+            "name": "actionId",
+            "description": "入口技能编号。没有切换候选时继续使用该编号。"
+          },
+          {
+            "name": "action",
+            "description": "入口技能的 Action 行，读取 Range 计算落点。"
+          },
+          {
+            "name": "targetId",
+            "description": "传给状态检查与落点执行的目标对象 ID。"
+          },
+          {
+            "name": "extraParam",
+            "description": "随请求传给 UseActionLocation 的附加参数。"
+          },
+          {
+            "name": "forwardId",
+            "description": "绝对夹角小于 45° 时采用的技能。"
+          },
+          {
+            "name": "backwardId",
+            "description": "绝对夹角大于等于 135° 时采用的技能。"
+          },
+          {
+            "name": "positiveSideId",
+            "description": "绝对夹角不小于 45°、小于 135°，且有符号角为正时采用的技能。"
+          },
+          {
+            "name": "negativeSideId",
+            "description": "绝对夹角不小于 45°、小于 135°，且有符号角为负时采用的技能。"
+          }
+        ]
+      },
+      "pseudocode": [],
+      "verifiedCallerRvas": [
+        9352972
+      ]
+    },
+    {
       "name": "FFXIV.Client.Game.ActionManager.UseAction",
       "title": "发起技能请求",
       "category": "技能执行",
@@ -31405,7 +31627,10 @@
         {
           "rva": 9350693,
           "text": "    cVar1 = Conditions::HasPermission(&Conditions::Instance,193,0,0);",
-          "comment": "用 Conditions 单例查询 Permission 193。允许使用时尚配饰、战斗和表情动作，骑乘、倒地或一般咏唱时拦截。"
+          "comment": "用 Conditions 单例查询 Permission 193。允许使用时尚配饰、战斗和表情动作，骑乘、倒地或一般咏唱时拦截。EDX 传入 Permission 193。",
+          "gameIdRvas": [
+            9350688
+          ]
         },
         {
           "rva": 9350698,
@@ -31568,7 +31793,10 @@
         {
           "rva": 9351206,
           "text": "     (((actionStatus - 0x244 & 0xfffffffd) == 0 || (0.0 < *reinterpret_cast<float*>(&manager->AnimationLock))))) {",
-          "comment": "可用性返回 580 或 582，或动作动画锁尚未结束时，尝试把本次动作放入队列。"
+          "comment": "可用性返回 580 或 582，或动作动画锁尚未结束时，尝试把本次动作放入队列。状态减 580 后屏蔽第 1 位，零值对应 LogMessage 580、582。",
+          "gameIdRvas": [
+            9351206
+          ]
         },
         {
           "rva": 9351233,
@@ -31686,7 +31914,10 @@
         {
           "rva": 9351375,
           "text": "    if (actionStatus == 0x246) {",
-          "comment": "LogMessage 582「该动作暂时无法发动。」这条提示还受下面的本地配置控制。"
+          "comment": "LogMessage 582「该动作暂时无法发动。」这条提示还受下面的本地配置控制。比较动作状态返回的 LogMessage 582。",
+          "gameIdRvas": [
+            9351375
+          ]
         },
         {
           "rva": 9351392,
@@ -31909,7 +32140,11 @@
         },
         {
           "rva": 9351783,
-          "text": "    if ((actionType == 2) && (actionId == 8659)) {"
+          "text": "    if ((actionType == 2) && (actionId == 8659)) {",
+          "gameIdRvas": [
+            9351789
+          ],
+          "comment": "物品分支比较 Item 8659。"
         },
         {
           "rva": 9351804,
@@ -31966,7 +32201,11 @@
         },
         {
           "rva": 9351919,
-          "text": "    if (action->ClassJobCategory == '\\x13') {"
+          "text": "    if (action->ClassJobCategory == '\\x13') {",
+          "gameIdRvas": [
+            9351919
+          ],
+          "comment": "比较技能的 ClassJobCategory 19。"
         },
         {
           "rva": 9351926,
@@ -31983,7 +32222,10 @@
         {
           "rva": 9351960,
           "text": "    if ((byte)(action->ClassJob - 0x10U) < 2) {",
-          "comment": "Action 适用职业为采矿工（16）或园艺工（17）时走采集分支。"
+          "comment": "Action 适用职业为采矿工（16）或园艺工（17）时走采集分支。减去 16 后的无符号结果至多为 1，覆盖 ClassJob 16、17。",
+          "gameIdRvas": [
+            9351965
+          ]
         },
         {
           "rva": 9353206,
@@ -32073,7 +32315,7 @@
         {
           "rva": 9352136,
           "text": "        if ((actionId >= 24401 && actionId < 24403) || (actionId == 29550)) goto code_r0x0001408eb779;",
-          "comment": "Action 24401「地狱入境」、24402「地狱出境」、29550「地狱入境」。",
+          "comment": "Action 24401「地狱入境」、24402「地狱出境」、29550「地狱入境」。无符号区间包括 Action 24402。",
           "gameIdRvas": [
             9352136,
             9352151
@@ -32241,7 +32483,10 @@
         {
           "rva": 9352873,
           "text": "            cVar1 = ActionManager::UseActionLocation(manager,1,0x71a6,targetId,pvVar18,extraParam,'\\0');",
-          "comment": "以本地角色当前位置执行 Action 29094「腐秽大地」。"
+          "comment": "以本地角色当前位置执行 Action 29094「腐秽大地」。",
+          "gameIdRvas": [
+            9352814
+          ]
         },
         {
           "rva": 0,
@@ -32253,12 +32498,44 @@
         },
         {
           "rva": 9352883,
-          "text": "            if ((actionId != 44898) && (actionId != 49078)) {",
+          "text": "            if (actionId == 44898) {"
+        },
+        {
+          "rva": 9352972,
+          "text": "              cVar1 = manager->UseDirectionalAction(uStack_1e8, 1, actionId, action, targetId, extraParam,",
+          "comment": "按输入方向和角色朝向选择动作，并计算施放落点。"
+        },
+        {
+          "rva": 9352923,
+          "text": "                  45038, 45039, 45041, 45040);",
           "gameIdRvas": [
-            9352883,
-            9352982
-          ],
-          "comment": "Action 44898「有翼飞掠」、49078「前踏步」。"
+            9352923,
+            9352915,
+            9352907,
+            9352899
+          ]
+        },
+        {
+          "rva": 9352982,
+          "text": "            } else if (actionId == 49078) {"
+        },
+        {
+          "rva": 9353030,
+          "text": "              cVar1 = manager->UseDirectionalAction(uStack_1e8, 1, actionId, action, targetId, extraParam,"
+        },
+        {
+          "rva": 9353022,
+          "text": "                  50473, 50474, 50476, 50475);",
+          "gameIdRvas": [
+            9353022,
+            9353014,
+            9353006,
+            9352998
+          ]
+        },
+        {
+          "rva": 0,
+          "text": "            } else {"
         },
         {
           "rva": 9353032,
@@ -32270,19 +32547,15 @@
         },
         {
           "rva": 0,
-          "text": "              goto code_r0x0001408ebcfd;"
+          "text": "                goto code_r0x0001408ebcfd;"
         },
         {
-          "rva": 0,
+          "rva": 9353061,
           "text": "              goto code_r0x0001408eb765;"
         },
         {
           "rva": 0,
           "text": "            }"
-        },
-        {
-          "rva": 9352972,
-          "text": "            cVar1 = sub_8EFBC0(manager,uStack_1e8,1,actionId);"
         },
         {
           "rva": 0,
@@ -32396,7 +32669,7 @@
         {
           "rva": 9352588,
           "text": "              spellId = (0.0 < fVar15) + 33989;",
-          "comment": "按方向选择 Action 33989 或 33990，两项均为「闪躲」。",
+          "comment": "按方向选择 Action 33989 或 33990，两项均为「闪躲」。方向比较产生 0 或 1，与 33989 相加得到 Action 33989 或 33990。",
           "gameIdRvas": [
             9352592
           ]
@@ -32495,7 +32768,11 @@
         {
           "rva": 9352063,
           "text": "      if ((JobGaugeManager::Instance.CurrentGauge == 0) || ((JobGaugeManager::Instance.ClassJobId != 25 && (JobGaugeManager::Instance.ClassJobId != 7)))) {",
-          "comment": "魔纹步需要当前量谱，职业必须是黑魔法师（25）或咒术师（7）。"
+          "comment": "魔纹步需要当前量谱，职业必须是黑魔法师（25）或咒术师（7）。检查黑魔法师（25）或咒术师（7）的量谱。",
+          "gameIdRvas": [
+            9352075,
+            9352079
+          ]
         },
         {
           "rva": 9350865,
@@ -32668,7 +32945,11 @@
         },
         {
           "rva": 9353274,
-          "text": "    bVar13 = actionId != 10;"
+          "text": "    bVar13 = actionId != 10;",
+          "gameIdRvas": [
+            9353274
+          ],
+          "comment": "通用指令执行后单独比较 GeneralAction 10。"
         },
         {
           "rva": 9353280,
@@ -32692,7 +32973,11 @@
         },
         {
           "rva": 9353353,
-          "text": "      if (actionId - 4 < 4) {"
+          "text": "      if (actionId - 4 < 4) {",
+          "gameIdRvas": [
+            9353353
+          ],
+          "comment": "搭档的四种战术分别对应 BuddyAction 4 至 7。"
         },
         {
           "rva": 9353370,
@@ -32736,7 +33021,10 @@
         },
         {
           "rva": 9353618,
-          "text": "      GameMain::ExecuteCommand(0x6a4,actionId,0,0);"
+          "text": "      GameMain::ExecuteCommand(0x6a4,actionId,0,0);",
+          "gameIdRvas": [
+            9353613
+          ]
         },
         {
           "rva": 9353623,
@@ -32828,7 +33116,11 @@
         },
         {
           "rva": 9353681,
-          "text": "      if (actionId == 3) {"
+          "text": "      if (actionId == 3) {",
+          "gameIdRvas": [
+            9353681
+          ],
+          "comment": "PetAction 3「移动」需要指定地面位置。"
         },
         {
           "rva": 9353686,
@@ -32844,7 +33136,11 @@
         },
         {
           "rva": 9353705,
-          "text": "        actionId = 3;"
+          "text": "        actionId = 3;",
+          "gameIdRvas": [
+            9353705
+          ],
+          "comment": "PetAction 3「移动」需要指定地面位置。"
         },
         {
           "rva": 9353709,
@@ -32921,7 +33217,11 @@
         },
         {
           "rva": 9353879,
-          "text": "    if (actionId - 1 < 8) {"
+          "text": "    if (actionId - 1 < 8) {",
+          "gameIdRvas": [
+            9353879
+          ],
+          "comment": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。"
         },
         {
           "rva": 9353887,
@@ -32965,7 +33265,11 @@
         },
         {
           "rva": 9353957,
-          "text": "    else if (actionId == 9) {"
+          "text": "    else if (actionId == 9) {",
+          "gameIdRvas": [
+            9353957
+          ],
+          "comment": "FieldMarker 9 清除全部场景标记。"
         },
         {
           "rva": 9353973,
@@ -33041,7 +33345,11 @@
         },
         {
           "rva": 9354083,
-          "text": "      if (actionId == 2) {"
+          "text": "      if (actionId == 2) {",
+          "gameIdRvas": [
+            9354083
+          ],
+          "comment": "BgcArmyAction 2「号令：撤退」。"
         },
         {
           "rva": 9354088,
@@ -33053,7 +33361,11 @@
         },
         {
           "rva": 9354097,
-          "text": "      if (actionId == 1) {"
+          "text": "      if (actionId == 1) {",
+          "gameIdRvas": [
+            9354097
+          ],
+          "comment": "BgcArmyAction 1「号令：战斗开始」。"
         },
         {
           "rva": 9354380,
@@ -33093,7 +33405,11 @@
         },
         {
           "rva": 9354483,
-          "text": "          sub_B328C0(0x712,targetId,1,0);"
+          "text": "          sub_B328C0(0x712,targetId,1,0);",
+          "gameIdRvas": [
+            9354464
+          ],
+          "comment": "BgcArmyAction 1「号令：战斗开始」。"
         },
         {
           "rva": 0,
@@ -33105,7 +33421,12 @@
         },
         {
           "rva": 9354106,
-          "text": "      else if ((actionId == 2) || (actionId == 3)) {"
+          "text": "      else if ((actionId == 2) || (actionId == 3)) {",
+          "gameIdRvas": [
+            9354106,
+            9354115
+          ],
+          "comment": "BgcArmyAction 2「号令：撤退」。BgcArmyAction 3「号令：撤退解除」。"
         },
         {
           "rva": 9354365,
@@ -33117,7 +33438,11 @@
         },
         {
           "rva": 9354124,
-          "text": "      else if (actionId == 4) {"
+          "text": "      else if (actionId == 4) {",
+          "gameIdRvas": [
+            9354124
+          ],
+          "comment": "BgcArmyAction 4「号令：极限技」。"
         },
         {
           "rva": 9354193,
@@ -33157,7 +33482,11 @@
         },
         {
           "rva": 9354289,
-          "text": "            sub_B328C0(0x712,targetId,4);"
+          "text": "            sub_B328C0(0x712,targetId,4);",
+          "gameIdRvas": [
+            9354285
+          ],
+          "comment": "BgcArmyAction 4「号令：极限技」。"
         },
         {
           "rva": 0,
@@ -33173,7 +33502,11 @@
         },
         {
           "rva": 9354129,
-          "text": "      else if ((actionId == 5) && (plVar8 != (int64_t *)0x0)) {"
+          "text": "      else if ((actionId == 5) && (plVar8 != (int64_t *)0x0)) {",
+          "gameIdRvas": [
+            9354129
+          ],
+          "comment": "BgcArmyAction 5「号令热键栏」。"
         },
         {
           "rva": 9354147,
@@ -33233,6 +33566,13 @@
           "kind": "Action",
           "id": 20061,
           "evidence": "比较 GetSpellIdForAction 的返回值或已进入 Action 分支的技能参数。"
+        },
+        {
+          "rva": 9350688,
+          "kind": "Permission",
+          "id": 193,
+          "evidence": "EDX 传入 Permission 193。",
+          "operandIndex": 1
         },
         {
           "rva": 9350771,
@@ -33313,16 +33653,65 @@
           "evidence": "比较 GetSpellIdForAction 的返回值或已进入 Action 分支的技能参数。"
         },
         {
+          "rva": 9351206,
+          "kind": "LogMessage",
+          "id": 580,
+          "evidence": "状态减 580 后屏蔽第 1 位，零值对应 LogMessage 580、582。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9351206,
+          "kind": "LogMessage",
+          "id": 582,
+          "evidence": "状态减 580 后屏蔽第 1 位，零值对应 LogMessage 580、582。",
+          "operandIndex": 1
+        },
+        {
           "rva": 9351262,
           "kind": "Action",
           "id": 3,
           "evidence": "比较 GetSpellIdForAction 的返回值或已进入 Action 分支的技能参数。"
         },
         {
+          "rva": 9351375,
+          "kind": "LogMessage",
+          "id": 582,
+          "evidence": "比较动作状态返回的 LogMessage 582。",
+          "operandIndex": 1
+        },
+        {
           "rva": 9351661,
           "kind": "Action",
           "id": 1058,
           "evidence": "比较 GetSpellIdForAction 的返回值或已进入 Action 分支的技能参数。"
+        },
+        {
+          "rva": 9351789,
+          "kind": "Item",
+          "id": 8659,
+          "evidence": "物品分支比较 Item 8659。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9351919,
+          "kind": "ClassJobCategory",
+          "id": 19,
+          "evidence": "比较技能的 ClassJobCategory 19。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9351965,
+          "kind": "ClassJob",
+          "id": 16,
+          "evidence": "减去 16 后的无符号结果至多为 1，覆盖 ClassJob 16、17。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9351965,
+          "kind": "ClassJob",
+          "id": 17,
+          "evidence": "减去 16 后的无符号结果至多为 1，覆盖 ClassJob 16、17。",
+          "operandIndex": 1
         },
         {
           "rva": 9351985,
@@ -33334,19 +33723,22 @@
           "rva": 9351997,
           "kind": "Action",
           "id": 25805,
-          "evidence": "LEA 对当前技能编号减去 25805，紧邻的无符号范围检查覆盖 3 个编号。"
+          "evidence": "LEA 对当前技能编号减去 25805，紧邻的无符号范围检查覆盖 3 个编号。",
+          "operandIndex": 1
         },
         {
           "rva": 9351997,
           "kind": "Action",
           "id": 25806,
-          "evidence": "动作类型 1 分支。直接比较及 LEA 后无符号范围判断选中四类召唤入口。"
+          "evidence": "动作类型 1 分支。直接比较及 LEA 后无符号范围判断选中四类召唤入口。",
+          "operandIndex": 1
         },
         {
           "rva": 9351997,
           "kind": "Action",
           "id": 25807,
-          "evidence": "动作类型 1 分支。直接比较及 LEA 后无符号范围判断选中四类召唤入口。"
+          "evidence": "动作类型 1 分支。直接比较及 LEA 后无符号范围判断选中四类召唤入口。",
+          "operandIndex": 1
         },
         {
           "rva": 9352012,
@@ -33373,6 +33765,20 @@
           "evidence": "普通 Action 分支中直接比较 ESI 保存的技能编号。"
         },
         {
+          "rva": 9352075,
+          "kind": "ClassJob",
+          "id": 25,
+          "evidence": "检查黑魔法师（25）或咒术师（7）的量谱。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9352079,
+          "kind": "ClassJob",
+          "id": 7,
+          "evidence": "检查黑魔法师（25）或咒术师（7）的量谱。",
+          "operandIndex": 1
+        },
+        {
           "rva": 9352108,
           "kind": "Action",
           "id": 7419,
@@ -33382,7 +33788,15 @@
           "rva": 9352136,
           "kind": "Action",
           "id": 24401,
-          "evidence": "已通过 actionType == 1 的分支，寄存器 ESI 保存待执行的技能编号。"
+          "evidence": "已通过 actionType == 1 的分支，寄存器 ESI 保存待执行的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9352136,
+          "kind": "Action",
+          "id": 24402,
+          "evidence": "无符号区间包括 Action 24402。",
+          "operandIndex": 1
         },
         {
           "rva": 9352151,
@@ -33436,7 +33850,15 @@
           "rva": 9352592,
           "kind": "Action",
           "id": 33989,
-          "evidence": "将方向判定的 0 或 1 加到 Action 33989，选择两个闪躲动作之一。"
+          "evidence": "将方向判定的 0 或 1 加到 Action 33989，选择两个闪躲动作之一。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9352592,
+          "kind": "Action",
+          "id": 33990,
+          "evidence": "方向比较产生 0 或 1，与 33989 相加得到 Action 33989 或 33990。",
+          "operandIndex": 1
         },
         {
           "rva": 9352600,
@@ -33469,28 +33891,87 @@
           "evidence": "动作类型 1 分支分别比较两种目标。"
         },
         {
+          "rva": 9352899,
+          "kind": "Action",
+          "id": 45040,
+          "evidence": "按输入方向选择动作。44898 使用 Action 45038 至 45041，49078 使用 Action 50473 至 50476。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9352907,
+          "kind": "Action",
+          "id": 45041,
+          "evidence": "按输入方向选择动作。44898 使用 Action 45038 至 45041，49078 使用 Action 50473 至 50476。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9352915,
+          "kind": "Action",
+          "id": 45039,
+          "evidence": "按输入方向选择动作。44898 使用 Action 45038 至 45041，49078 使用 Action 50473 至 50476。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9352923,
+          "kind": "Action",
+          "id": 45038,
+          "evidence": "按输入方向选择动作。44898 使用 Action 45038 至 45041，49078 使用 Action 50473 至 50476。",
+          "operandIndex": 1
+        },
+        {
           "rva": 9352982,
           "kind": "Action",
           "id": 49078,
           "evidence": "动作类型 1 分支分别比较两种目标。"
         },
         {
+          "rva": 9352998,
+          "kind": "Action",
+          "id": 50475,
+          "evidence": "按输入方向选择动作。44898 使用 Action 45038 至 45041，49078 使用 Action 50473 至 50476。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353006,
+          "kind": "Action",
+          "id": 50476,
+          "evidence": "按输入方向选择动作。44898 使用 Action 45038 至 45041，49078 使用 Action 50473 至 50476。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353014,
+          "kind": "Action",
+          "id": 50474,
+          "evidence": "按输入方向选择动作。44898 使用 Action 45038 至 45041，49078 使用 Action 50473 至 50476。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353022,
+          "kind": "Action",
+          "id": 50473,
+          "evidence": "按输入方向选择动作。44898 使用 Action 45038 至 45041，49078 使用 Action 50473 至 50476。",
+          "operandIndex": 1
+        },
+        {
           "rva": 9353032,
           "kind": "Action",
           "id": 44881,
-          "evidence": "LEA 对当前技能编号减去 44881，紧邻的无符号范围检查覆盖 14 个编号。"
+          "evidence": "LEA 对当前技能编号减去 44881，紧邻的无符号范围检查覆盖 14 个编号。",
+          "operandIndex": 1
         },
         {
           "rva": 9353032,
           "kind": "Action",
           "id": 44892,
-          "evidence": "LEA 取 44881 为基址，经上界与 0x2801 位图选中三个兽笛。"
+          "evidence": "LEA 取 44881 为基址，经上界与 0x2801 位图选中三个兽笛。",
+          "operandIndex": 1
         },
         {
           "rva": 9353032,
           "kind": "Action",
           "id": 44894,
-          "evidence": "LEA 取 44881 为基址，经上界与 0x2801 位图选中三个兽笛。"
+          "evidence": "LEA 取 44881 为基址，经上界与 0x2801 位图选中三个兽笛。",
+          "operandIndex": 1
         },
         {
           "rva": 9353158,
@@ -33499,10 +33980,178 @@
           "evidence": "比较 JobGaugeManager.Instance + 0x58。"
         },
         {
+          "rva": 9353274,
+          "kind": "GeneralAction",
+          "id": 10,
+          "evidence": "通用指令执行后单独比较 GeneralAction 10。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353353,
+          "kind": "BuddyAction",
+          "id": 4,
+          "evidence": "搭档的四种战术分别对应 BuddyAction 4 至 7。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353353,
+          "kind": "BuddyAction",
+          "id": 5,
+          "evidence": "搭档的四种战术分别对应 BuddyAction 4 至 7。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353353,
+          "kind": "BuddyAction",
+          "id": 6,
+          "evidence": "搭档的四种战术分别对应 BuddyAction 4 至 7。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353353,
+          "kind": "BuddyAction",
+          "id": 7,
+          "evidence": "搭档的四种战术分别对应 BuddyAction 4 至 7。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353613,
+          "kind": "ExecuteCommand",
+          "id": 1700,
+          "operandIndex": 1,
+          "evidence": "GameMain::ExecuteCommand 调用点的 ECX 参数。"
+        },
+        {
+          "rva": 9353681,
+          "kind": "PetAction",
+          "id": 3,
+          "evidence": "PetAction 3「移动」需要指定地面位置。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353705,
+          "kind": "PetAction",
+          "id": 3,
+          "evidence": "PetAction 3「移动」需要指定地面位置。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353879,
+          "kind": "FieldMarker",
+          "id": 1,
+          "evidence": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353879,
+          "kind": "FieldMarker",
+          "id": 2,
+          "evidence": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353879,
+          "kind": "FieldMarker",
+          "id": 3,
+          "evidence": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353879,
+          "kind": "FieldMarker",
+          "id": 4,
+          "evidence": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353879,
+          "kind": "FieldMarker",
+          "id": 5,
+          "evidence": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353879,
+          "kind": "FieldMarker",
+          "id": 6,
+          "evidence": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353879,
+          "kind": "FieldMarker",
+          "id": 7,
+          "evidence": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353879,
+          "kind": "FieldMarker",
+          "id": 8,
+          "evidence": "FieldMarker 1 至 8 对应场景标记 A 至 D 和 1 至 4。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9353957,
+          "kind": "FieldMarker",
+          "id": 9,
+          "evidence": "FieldMarker 9 清除全部场景标记。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9354083,
+          "kind": "BgcArmyAction",
+          "id": 2,
+          "evidence": "BgcArmyAction 2「号令：撤退」。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9354097,
+          "kind": "BgcArmyAction",
+          "id": 1,
+          "evidence": "BgcArmyAction 1「号令：战斗开始」。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9354106,
+          "kind": "BgcArmyAction",
+          "id": 2,
+          "evidence": "BgcArmyAction 2「号令：撤退」。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9354115,
+          "kind": "BgcArmyAction",
+          "id": 3,
+          "evidence": "BgcArmyAction 3「号令：撤退解除」。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9354124,
+          "kind": "BgcArmyAction",
+          "id": 4,
+          "evidence": "BgcArmyAction 4「号令：极限技」。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9354129,
+          "kind": "BgcArmyAction",
+          "id": 5,
+          "evidence": "BgcArmyAction 5「号令热键栏」。",
+          "operandIndex": 1
+        },
+        {
           "rva": 9354236,
           "kind": "Action",
           "id": 10001,
           "evidence": "EDX 先载入 ActionType 1，R8D 的 10001 是 UseAction 的第三个参数。"
+        },
+        {
+          "rva": 9354285,
+          "kind": "BgcArmyAction",
+          "id": 4,
+          "evidence": "BgcArmyAction 4「号令：极限技」。",
+          "operandIndex": 1
         },
         {
           "rva": 9354326,
@@ -33515,6 +34164,13 @@
           "kind": "LogMessage",
           "id": 563,
           "evidence": "在 AddLogMessage3Params 前将 563 放入 ECX。"
+        },
+        {
+          "rva": 9354464,
+          "kind": "BgcArmyAction",
+          "id": 1,
+          "evidence": "BgcArmyAction 1「号令：战斗开始」。",
+          "operandIndex": 1
         }
       ],
       "entrySignature": "40 53 55 56 41 54 41 55 41 56 48 81 EC 48 02 00 00 48 8B 05 ?? ?? ?? ??",

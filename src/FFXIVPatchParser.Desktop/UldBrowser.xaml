@@ -223,8 +223,9 @@
             <Button x:Name="ActionDetailResourceButton" Content="打开原始 ULD" Style="{StaticResource PreviewToolbarButton}"
                     Click="OpenActionDetailResource" IsEnabled="False"/>
           </WrapPanel>
-          <ScrollViewer x:Name="ActionDetailScroll" VerticalScrollBarVisibility="Auto">
-            <ContentControl x:Name="ActionDetailContent" MaxWidth="520" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+          <ScrollViewer x:Name="ActionDetailScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                        Focusable="True" AutomationProperties.Name="技能与状态详情内容">
+            <ContentControl x:Name="ActionDetailContent" HorizontalAlignment="Left" VerticalAlignment="Top"
                             Content="输入技能、状态、特性或职业的 ID 查看详情。"/>
           </ScrollViewer>
         </DockPanel>

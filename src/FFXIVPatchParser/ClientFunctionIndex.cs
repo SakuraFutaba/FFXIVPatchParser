@@ -16,7 +16,10 @@ public readonly record struct ClientFunctionDirectoryEntry(uint Rva, uint EndRva
 {
     public string? NameSource { get; init; }
 }
-public sealed record ClientFunctionAnnotation(uint Rva, string Kind, uint Id, string Evidence = "");
+public sealed record ClientFunctionAnnotation(uint Rva, string Kind, uint Id, string Evidence = "")
+{
+    public int? OperandIndex { get; init; }
+}
 public sealed record ClientFunctionEntry(string Name, string Title, string Category, uint Rva, uint EndRva,
     long FileOffset, string Evidence, IReadOnlyList<ClientFunctionNote> Pseudocode,
     IReadOnlyList<ClientFunctionAnnotation> Annotations)

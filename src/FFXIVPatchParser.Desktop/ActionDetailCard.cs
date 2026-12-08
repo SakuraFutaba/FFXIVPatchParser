@@ -39,7 +39,7 @@ internal static class ActionDetailCard
     }
 
     internal static Border Create(GameActionDetail detail, FrameworkElement? icon, bool compact = false, string? keyLabel = null,
-        Action<GameActionDetailReference>? navigate = null, BitmapSource? unlockJobIcon = null)
+        Action<GameActionDetailReference>? navigate = null, BitmapSource? unlockJobIcon = null, bool showFullDescription = false)
     {
         var body = new StackPanel();
         var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 9) };
@@ -81,7 +81,7 @@ internal static class ActionDetailCard
         if (detail.Description.Count > 0)
         {
             var description = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = compact ? 18 : 20 };
-            int remaining = compact ? 350 : int.MaxValue;
+            int remaining = compact && !showFullDescription ? 350 : int.MaxValue;
             foreach (var segment in detail.Description)
             {
                 if (remaining == 0)
@@ -109,7 +109,7 @@ internal static class ActionDetailCard
         if (detail.RequiredStatus is { } status) Reference("关联状态", status);
         if (detail.Level > 0) footer.Children.Add(ValueLine("习得条件：", $"{detail.Level} 级", unlockJobIcon));
         if (detail.Job is { Length: > 0 } job) footer.Children.Add(ValueLine("适用职业：", job));
-        if (!compact && detail.HasUnresolvedText) Footer("说明", "部分文本需要角色实时状态。");
+        if ((!compact || showFullDescription) && detail.HasUnresolvedText) Footer("说明", "部分文本需要角色实时状态。");
         if (footer.Children.Count > 0) body.Children.Add(footer);
         var panel = new Border
         {
@@ -152,7 +152,7 @@ internal static class ActionDetailCard
             if (navigate == null) { Footer(label, reference.Name); return; }
             var line = new TextBlock { Foreground = Secondary, TextWrapping = TextWrapping.Wrap };
             line.Inlines.Add(new Run(label + "  "));
-            var link = new Hyperlink(new Run(reference.Name + $"  #{reference.Id}")) { Foreground = Link };
+            var link = new Hyperlink(new Run(compact ? reference.Name : reference.Name + $"  #{reference.Id}")) { Foreground = Link };
             link.Click += (_, _) => navigate(reference);
             line.Inlines.Add(link);
             footer.Children.Add(line);

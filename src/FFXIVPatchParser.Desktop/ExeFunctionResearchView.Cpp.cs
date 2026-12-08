@@ -18,6 +18,9 @@ public partial class ExeFunctionResearchView
             source[0].Text.TrimStart() is var first && first.StartsWith("//", StringComparison.Ordinal) &&
             first[2..].Trim() == documentation.Summary.Trim() && source[0].Rvas.Count == 0 && source[0].BlockStarts.Count == 0;
         public IReadOnlyList<ClientDecompiledLine> Source { get; } = source;
+        public IReadOnlyDictionary<string, string> RowTypes { get; } = FindCppRowTypes(source.Select(line => line.Text));
+        public IReadOnlyDictionary<string, string> DisplayRowTypes { get; set; } = new Dictionary<string, string>();
+        public Dictionary<CppFieldLookup, CppFieldCard?> FieldCards { get; set; } = [];
         private IReadOnlyList<ClientDecompiledLine>? display;
         public IReadOnlyList<ClientDecompiledLine> Lines => display ??= header.Select(text => new ClientDecompiledLine(text, []))
             .Concat(Source.Skip(MergesSummary ? 1 : 0)).ToArray();
@@ -53,6 +56,7 @@ public partial class ExeFunctionResearchView
         public Dictionary<uint, int> LinkedLines { get; } = [];
         public Dictionary<int, IReadOnlyList<uint>> GameIdRvasByLine { get; } = [];
         public Dictionary<int, string> DefaultComments { get; set; } = [];
+        public Dictionary<int, string[]> IdComments { get; set; } = [];
         public (int FirstLine, int LastLine, int LastColumn)? Declaration { get; set; }
         public int HighlightedLine { get; set; } = -1;
         public uint? LinkedInstruction { get; set; }
@@ -73,6 +77,7 @@ public partial class ExeFunctionResearchView
     }
 
     private CancellationTokenSource? cppRequest;
+    private CancellationTokenSource? cppIdCommentRequest;
     private bool cppAttempted;
     private CppDocument? cppDocument;
     private int? cppReferenceCount;
@@ -90,6 +95,7 @@ public partial class ExeFunctionResearchView
     {
         cppRequest?.Cancel();
         cppRequest = null;
+        cppIdCommentRequest?.Cancel();
         cppAttempted = false;
         cppDocument = null;
         generatedCppNames.Clear();
@@ -113,6 +119,7 @@ public partial class ExeFunctionResearchView
         for (int line = 0; line < result.Entry.CppPseudocode.Count; line++)
             if (result.Entry.CppPseudocode[line].GameIdRvas is { Count: > 0 } references)
                 cppDocument.GameIdRvasByLine.Add(cppDocument.DisplayLine(line), references);
+        StartCppIdComments(cppDocument);
         ClearCppStatus();
     }
 
@@ -158,6 +165,7 @@ public partial class ExeFunctionResearchView
                 if (currentPage == "flow") ShowFlow(expanded);
             }
             cppDocument = DisplayCpp(CppEditor, lines, expanded.Instructions);
+            StartCppIdComments(cppDocument);
             ClearCppStatus();
             ApplyCppLocation();
             FocusRequestedCppEditor();
@@ -213,6 +221,7 @@ public partial class ExeFunctionResearchView
     {
         var displayLines = CppDisplayLines(document.Lines, !document.IsReviewed);
         CppCodeEditor.FormatFunctionIndentation(displayLines);
+        document.DisplayRowTypes = FindCppRowTypes(displayLines);
         var defaults = editor.SetCodeLines(displayLines, index is { } current ? current.ContainsImageAddress : null,
             CppCodeEditor.GeneratedIndentSize);
         document.Declaration = FindCppDeclaration(editor);
@@ -259,10 +268,71 @@ public partial class ExeFunctionResearchView
 
     private void ApplyCppComments(CppCodeEditor editor, CppDocument document)
     {
-        var comments = new Dictionary<int, string>(document.DefaultComments);
+        var comments = document.DefaultComments.Keys.Union(document.IdComments.Keys)
+            .ToDictionary(line => line, line => CppDefaultComment(document, line)!);
         foreach (var (line, note) in GetCppLineComments(document.IsReviewed, document.Source))
             comments[document.DisplayLine(line)] = note;
         editor.SetLineComments(comments);
+    }
+
+    private static string? CppDefaultComment(CppDocument document, int line)
+    {
+        var note = document.DefaultComments.GetValueOrDefault(line);
+        if (!document.IdComments.TryGetValue(line, out var ids)) return note;
+        string addition = string.Join(" · ", NewCppIdComments(note, ids));
+        return addition.Length == 0 ? note : note == null ? addition : note + " · " + addition;
+    }
+
+    private void StartCppIdComments(CppDocument document)
+    {
+        cppIdCommentRequest?.Cancel();
+        cppIdCommentRequest = new CancellationTokenSource();
+        Track(LoadCppIdCommentsAsync(document, cppIdCommentRequest));
+    }
+
+    private async Task LoadCppIdCommentsAsync(CppDocument document, CancellationTokenSource request)
+    {
+        var token = request.Token;
+        var baseline = referenceCardSource;
+        var game = source;
+        var side = executablePath is { } path ? GameForExecutable(path) : game;
+        var function = CurrentCppFunctionName;
+        var lines = document.Lines;
+        var curated = (analysis?.Entry.Annotations ?? []).ToLookup(reference => reference.Rva);
+        var resolved = instructionReferences;
+        try
+        {
+            var (comments, fields) = await Task.Run(() =>
+            {
+                var comments = new Dictionary<int, string[]>();
+                var fields = new Dictionary<CppFieldLookup, CppFieldCard?>();
+                var labels = new Dictionary<(string Kind, uint Id), string>();
+                for (int line = 0; line < lines.Count; line++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (document.SourceLine(line) < 0) continue;
+                    string[] ids = ReadCppIdComments(lines[line].Text, document.IsReviewed, function,
+                        PrecedingCppCode(line, row => lines[row].Text), baseline, side, labels,
+                        document.GameReferenceAnchors(line).Distinct().SelectMany(rva =>
+                            resolved?.GetValueOrDefault(rva) ?? curated[rva]), document.RowTypes, fields);
+                    if (ids.Length > 0) comments[line] = ids;
+                }
+                return (comments, fields);
+            }, token);
+            if (token.IsCancellationRequested || stopped || cppDocument != document || !ReferenceEquals(source, game) ||
+                !ReferenceEquals(referenceCardSource, baseline)) return;
+            document.IdComments = comments;
+            document.FieldCards = fields;
+            ApplyCppComments(CppEditor, document);
+            if (fields.Count > 0 && CppEditor.IsMouseOver && Mouse.LeftButton != MouseButtonState.Pressed)
+                ShowCodeHelpUnderPointer(CppEditor, Mouse.DirectlyOver);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(cppIdCommentRequest, request)) cppIdCommentRequest = null;
+            request.Dispose();
+        }
     }
 
     private void RefreshCppSymbols(CppCodeEditor editor, CppDocument? document)
@@ -428,7 +498,7 @@ public partial class ExeFunctionResearchView
         var document = cppDocument;
         if (document == null || line < 0 || line >= document.Lines.Count) return;
         int sourceLine = document.SourceLine(line);
-        if (sourceLine >= 0 && EditCppComment(document.IsReviewed, sourceLine, document.Source[sourceLine], document.DefaultComments.GetValueOrDefault(line)))
+        if (sourceLine >= 0 && EditCppComment(document.IsReviewed, sourceLine, document.Source[sourceLine], CppDefaultComment(document, line)))
             ApplyCppComments(editor, document);
     }
 

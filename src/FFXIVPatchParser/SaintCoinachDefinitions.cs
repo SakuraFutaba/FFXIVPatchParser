@@ -38,14 +38,23 @@ public sealed class SaintCoinachDefinitions
     public SheetDefinition? GetVerifiedBuiltIn(string sheet, IReadOnlyList<SheetColumn> columns)
     {
         if (!useUpstream) return null;
-        using var stream = typeof(SaintCoinachDefinitions).Assembly.GetManifestResourceStream($"FFXIVPatchParser.Definitions.{sheet}.json");
-        if (stream is null) return null;
-        using var reader = new StreamReader(stream);
-        var json = reader.ReadToEnd();
-        using var doc = JsonDocument.Parse(json);
-        var signature = string.Join(";", columns.Select(c => FormattableString.Invariant($"{c.Id}:{c.Type}:{c.Offset}")));
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature)));
-        return doc.RootElement.GetProperty("schemaHash").GetString() == hash ? Parse(json) : null;
+        string? hash = null;
+        return ReadMatching(sheet) ?? (sheet == "Action" ? ReadMatching("Action.EvercoldBenchmark") : null);
+
+        SheetDefinition? ReadMatching(string resource)
+        {
+            using var stream = typeof(SaintCoinachDefinitions).Assembly.GetManifestResourceStream($"FFXIVPatchParser.Definitions.{resource}.json");
+            if (stream is null) return null;
+            if (hash is null)
+            {
+                var signature = string.Join(";", columns.Select(c => FormattableString.Invariant($"{c.Id}:{c.Type}:{c.Offset}")));
+                hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature)));
+            }
+            using var reader = new StreamReader(stream);
+            var json = reader.ReadToEnd();
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("schemaHash", out var expected) && expected.GetString() == hash ? Parse(json) : null;
+        }
     }
     private string? FindFile(string sheet)
     {

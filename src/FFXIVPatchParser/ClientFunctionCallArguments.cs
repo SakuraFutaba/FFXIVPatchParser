@@ -21,6 +21,12 @@ public sealed record ClientCallArgument(string Symbol, string Kind, int Position
         new("BattleLog.AddLogMessage3Params", "LogMessage", 1),
         new("BattleLog.AddToScreenLogWithLogMessageId", "LogMessage", 3),
         new("AgentModule.GetAgentByInternalId", "AgentId", 2, Instance: true),
+        new("GameMain.ExecuteCommand", "ExecuteCommand", 1),
+        new("Conditions.SetCondition", "Condition", 2, Instance: true),
+        new("Conditions.HasPermission", "Permission", 2, Instance: true),
+        new("Conditions.GetPermissionCondition", "Permission", 2, Instance: true),
+        new("ConfigBase.GetConfigOption", "ConfigOption", 2, Instance: true),
+        new("StatusManager.GetParamForStatus", "Status", 2, Instance: true),
         new("StatusManager.HasStatus", "Status", 2, Instance: true),
         new("StatusManager.GetStatusIndex", "Status", 2, Instance: true),
         new("Character.HasStatus", "Status", 2, Instance: true)

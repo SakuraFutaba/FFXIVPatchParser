@@ -223,8 +223,13 @@ public partial class UldBrowser
     private Action CaptureActionDetailView()
     {
         if (!ActionDetailTab.IsSelected) return () => { };
-        var offset = ActionDetailScroll.VerticalOffset;
-        return () => ActionDetailScroll.ScrollToVerticalOffset(offset);
+        double horizontal = ActionDetailScroll.HorizontalOffset;
+        double vertical = ActionDetailScroll.VerticalOffset;
+        return () =>
+        {
+            ActionDetailScroll.ScrollToHorizontalOffset(horizontal);
+            ActionDetailScroll.ScrollToVerticalOffset(vertical);
+        };
     }
 
     private async void OpenActionDetailResource(object sender, RoutedEventArgs e)
@@ -274,7 +279,7 @@ public partial class UldBrowser
             if (data == null || !ReferenceEquals(target, actionDetailHoverTarget) || id != hoveredActionId || !ReferenceEquals(game, source)) return;
             ActionDetailHover.PlacementTarget = target.Slot;
             ActionDetailHover.CustomPopupPlacementCallback = PlaceActionDetail;
-            ActionDetailHover.Child = MakeActionDetailCard(data, compact: true, target.KeyLabel);
+            ActionDetailHover.Child = MakeActionDetailCard(data, hover: true, target.KeyLabel);
             ActionDetailHover.IsOpen = true;
         }
         catch (OperationCanceledException) { }
@@ -337,7 +342,8 @@ public partial class UldBrowser
         }
     }
 
-    private FrameworkElement MakeActionDetailCard(ActionDetailPreview preview, bool compact = false, string? keyLabel = null) =>
-        ActionDetailCard.Create(preview.Detail, preview.Icon == null ? null : DrawActionDetailIcon(preview), compact, keyLabel,
-            compact ? null : async reference => await ShowActionDetail(reference.Kind, reference.Id), preview.UnlockJobIcon);
+    private FrameworkElement MakeActionDetailCard(ActionDetailPreview preview, bool hover = false, string? keyLabel = null) =>
+        ActionDetailCard.Create(preview.Detail, preview.Icon == null ? null : DrawActionDetailIcon(preview), compact: true, keyLabel,
+            hover ? null : async reference => await ShowActionDetail(reference.Kind, reference.Id), preview.UnlockJobIcon,
+            showFullDescription: !hover);
 }

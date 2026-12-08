@@ -33,7 +33,7 @@ Patch 的「代码」目录默认展示人工核对入口。卡片里的技能�
 
 `CanCurrentJobUseAction` 的越界路径执行 `xor al, al` 并返回，调用方只需要 `AL` 的布尔结果。Ghidra 若先猜成 64 位整型，会试图解释 `RAX` 仍保留的高位，形成伪代码里的指针掩码。新版人工稿沿用旧版的布尔返回、`classJobId` 和字段读取表达式，差异只保留在字段布局注释中。
 
-第二轮按两版指令、分支落点、被调函数、跳表和各自的 EXH 核对。目录现有 216 个基线入口，其中 211 个已有内置 Benchmark C++ 稿。变动仅涉及字段布局时，共用已确认的成员访问表达式，并在对应行记下各构建的物理偏移。读条、复唱和消耗三份较长的稿件已补齐跳表分派及游戏数据 ID 锚点，部分基本块仍待逐行复核。`UseActionLocation`、`CheckActionResources`、`Update`、`GetActionStatus` 和 `UseAction` 暂沿用自动生成稿。
+第二轮按两版指令、分支落点、被调函数、跳表和各自的 EXH 核对。Benchmark 目录已收录 214 份内置 C++ 稿。变动仅涉及字段布局时，沿用已确认的成员名，并在对应行注明该构建的物理偏移。`GetActionStatus`、`UseAction` 和替换检查调用链已按 Benchmark 指令复原。`UseActionLocation`、`CheckActionResources` 和 `Update` 仍使用自动生成稿。[技能机制与人工稿核对记录](benchmark-evercold-action-mechanics.md)
 
 - `GetAdjustedCastTime` 的 Action 基础读条仍在 `+0x14`，单位 100 毫秒。Item 的读条字节从 `+0x9D` 移到 `+0x9F`，EventItem 仍从 `+0x1E` 读秒数。
 - `GetAdjustedRecastTime` 保留 Action 基础复唱 `+0x16` 和 Item 复唱 `+0x90`。职业 44、45 新增按技能和 `ActionParam` 分派的路径，多处满级充能查询从 100 级改为 110 级。

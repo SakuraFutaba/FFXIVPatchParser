@@ -7,7 +7,7 @@ using System.Windows.Threading;
 
 namespace FFXIVPatchParser.Desktop;
 
-public sealed record AssemblyRowReference(string Kind, uint Id, string? Label);
+public sealed record AssemblyRowReference(string Kind, uint Id, string? Label, int? OperandIndex = null);
 
 public sealed class AssemblySyntaxText : TextBlock
 {
@@ -20,7 +20,7 @@ public sealed class AssemblySyntaxText : TextBlock
     public static readonly DependencyProperty CommentPrefixProperty = DependencyProperty.Register(
         nameof(CommentPrefix), typeof(string), typeof(AssemblySyntaxText), new PropertyMetadata("  ; ", OnContentChanged));
     public static readonly DependencyProperty RowReferenceProperty = DependencyProperty.Register(
-        nameof(RowReference), typeof(AssemblyRowReference), typeof(AssemblySyntaxText), new PropertyMetadata(null, OnContentChanged));
+        nameof(RowReference), typeof(IReadOnlyList<AssemblyRowReference>), typeof(AssemblySyntaxText), new PropertyMetadata(null, OnContentChanged));
 
     public static readonly RoutedEvent ReferenceRequestedEvent = EventManager.RegisterRoutedEvent(
         "ReferenceRequested", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(AssemblySyntaxText));
@@ -180,9 +180,9 @@ public sealed class AssemblySyntaxText : TextBlock
         set => SetValue(CommentProperty, value);
     }
 
-    public AssemblyRowReference? RowReference
+    public IReadOnlyList<AssemblyRowReference>? RowReference
     {
-        get => (AssemblyRowReference?)GetValue(RowReferenceProperty);
+        get => (IReadOnlyList<AssemblyRowReference>?)GetValue(RowReferenceProperty);
         set => SetValue(RowReferenceProperty, value);
     }
 
@@ -213,14 +213,42 @@ public sealed class AssemblySyntaxText : TextBlock
     {
         var inline = Inlines.FirstInline;
         if (Segments == null) return;
-        foreach (var segment in Segments)
+        for (int i = 0; i < Segments.Count; i++)
         {
             if (inline is not Run run) break;
             inline = run.NextInline;
-            run.ToolTip = RowReference is { } reference && segment.Kind == ClientInstructionTokenKind.Number &&
-                segment.RawNumber == reference.Id
-                ? ExeFunctionResearchView.ReferenceLabelCard(reference.Kind, reference.Id, reference.Label) : null;
+            var matches = RowReference is { } references
+                ? references.Where(reference => MatchesGameReference(Segments, i, reference.OperandIndex, reference.Id))
+                    .DistinctBy(reference => (reference.Kind, reference.Id)).ToArray()
+                : [];
+            run.ToolTip = matches.Length == 0 ? null : ReferenceLabelCards(matches);
         }
+    }
+
+    internal static bool MatchesGameReference(IReadOnlyList<ClientInstructionToken> tokens, int index, int? operandIndex, uint id)
+    {
+        var token = tokens[index];
+        if (token.Kind != ClientInstructionTokenKind.Number || token.RawNumber == null || token.OperandIndex == null) return false;
+        if (index > 0 && tokens[index - 1].Text == "*" || index + 1 < tokens.Count && tokens[index + 1].Text == "*")
+            return false;
+        return operandIndex is int operand ? token.OperandIndex == operand : token.RawNumber == id;
+    }
+
+    internal static FrameworkElement ReferenceLabelCards(IReadOnlyList<AssemblyRowReference> references)
+    {
+        if (references.Count == 1)
+        {
+            var reference = references[0];
+            return ExeFunctionResearchView.ReferenceLabelCard(reference.Kind, reference.Id, reference.Label);
+        }
+        var group = new StackPanel();
+        foreach (var reference in references)
+        {
+            var card = ExeFunctionResearchView.ReferenceLabelCard(reference.Kind, reference.Id, reference.Label);
+            if (group.Children.Count > 0) card.Margin = new Thickness(0, 8, 0, 0);
+            group.Children.Add(card);
+        }
+        return group;
     }
 
     private void UpdateSegments()

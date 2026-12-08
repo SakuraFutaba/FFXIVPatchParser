@@ -109,3 +109,9 @@ CHS 7.58，构建 `2026.11.03.0000.0000`。项目全量导出 7,912 张表，共
 | 小 | 428 / 429 | 140924F6B | 写入尺寸枚举 0 |
 
 迁移时先扫描人工目录中 `TextCommand.PetSize.Execute` 的入口签名。在 7.58 和 7.59 的可执行节各唯一命中一次，对应 VA 为 `140925E80`、`140924DD0`。7.59 的入口指针存放在 `14219C3A0`，注册 TextCommand 34 的指令在 `14091083C`。由执行入口找到 `140924E8F` 的两级跳转表，按 Pet 行号读取索引，再跟到配置项和 `140924EEC` 的查询调用。尺寸参数分派的局部字节在当前构建出现两次，须结合函数边界确认。复核新构建时，分别检查配置键引用、指令注册行与分派表，重新读取键名、行号和枚举值。[人工函数目录](../src/FFXIVPatchParser/Definitions/ClientFunctions.Cn759.json)
+
+## ActionSetting 的技能引用
+
+国服 7.59 与 8.0 benchmark 的无语言表 `ActionSetting` 各有 36 行。两版 EXH 均将第 0、1 列定义为偏移 0、4 的 Int32。导出同构建的 ActionSetting、Action 和 ReplaceAction 后，将前两列分别连接 Action 行号，再以有序技能对核对 ReplaceAction 的 Action 和各候选替换技能。
+
+国服 7.59 有 33 对非零值，全部命中同构建的 Action 行和 ReplaceAction 有序对，包括「跳跃 → 幻象冲」（92 → 7399）和「大宇宙 → 小宇宙」（25874 → 25875）。8.0 benchmark 有 35 对非零值，全部命中 Action 行，其中 33 对也命中 ReplaceAction。另两对 232 → 26521、215 → 26522 的触发机制仍待核实。[ActionSetting 定义](../src/FFXIVPatchParser/Definitions/ActionSetting.json)将前两列分别命名为 Action、ReplaceAction，均链接到 Action。

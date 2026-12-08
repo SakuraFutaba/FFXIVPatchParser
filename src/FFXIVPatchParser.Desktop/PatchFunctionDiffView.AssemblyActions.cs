@@ -16,13 +16,13 @@ public partial class PatchFunctionDiffView
         public string Change => Source.Change;
         public ClientFunctionInstruction? Before => Source.Before;
         public ClientFunctionInstruction? After => Source.After;
-        public AssemblyRowReference? BeforeReference { get; init; }
-        public AssemblyRowReference? AfterReference { get; init; }
+        public AssemblyRowReference[]? BeforeReference { get; init; }
+        public AssemblyRowReference[]? AfterReference { get; init; }
     }
 
     private readonly ObservableCollection<AssemblyDiffRow> assemblyDisplayRows = [];
     private IReadOnlyList<ClientFunctionDiffLine> assemblySourceRows = [];
-    private Dictionary<uint, AssemblyRowReference> beforeAssemblyReferences = [], afterAssemblyReferences = [];
+    private Dictionary<uint, AssemblyRowReference[]> beforeAssemblyReferences = [], afterAssemblyReferences = [];
     private readonly Dictionary<(string Build, uint Rva), Dictionary<int, CodeNumberRadix>> diffAssemblyRadices = [];
 
     private void InitializeAssemblyActions()
@@ -32,22 +32,47 @@ public partial class PatchFunctionDiffView
         InputMethod.SetIsInputMethodEnabled(DiffGrid, false);
     }
 
-    private static Dictionary<uint, AssemblyRowReference> ActionParamReferences(ClientFunctionIndex index,
-        ClientFunctionAnalysis? function, LocalGameSource? side, CancellationToken token)
+    private static Dictionary<uint, AssemblyRowReference[]> AssemblyReferences(ClientFunctionIndex index,
+        ClientFunctionAnalysis? function, LocalGameSource? baseline, LocalGameSource? side, CancellationToken token) =>
+        function == null ? [] : ReadAssemblyReferences(index.ReadInstructionReferences(function, token), baseline, side, token);
+
+    internal static Dictionary<uint, AssemblyRowReference[]> ReadAssemblyReferences(IEnumerable<ClientFunctionAnnotation> references,
+        LocalGameSource? baseline, LocalGameSource? side, CancellationToken token)
     {
-        var result = new Dictionary<uint, AssemblyRowReference>();
-        if (function == null) return result;
-        var labels = new Dictionary<uint, AssemblyRowReference>();
-        foreach (var reference in index.ReadInstructionReferences(function, token).Where(reference => reference.Kind == "ActionParam"))
+        var result = new Dictionary<uint, AssemblyRowReference[]>();
+        var labels = new Dictionary<(string Kind, uint Id), string?>();
+        var groups = references.Where(reference => ComparisonActionCards.HasIdAnnotation(reference.Kind)).GroupBy(reference => reference.Rva);
+        foreach (var group in groups)
         {
             token.ThrowIfCancellationRequested();
-            if (!labels.TryGetValue(reference.Id, out var label))
-                labels[reference.Id] = label = new(reference.Kind, reference.Id,
-                    ComparisonActionCards.ReadLabel(null, side, reference.Kind, reference.Id));
-            result[reference.Rva] = label;
+            var row = new List<AssemblyRowReference>();
+            foreach (var (kind, id, operand) in group.Select(reference => (reference.Kind, reference.Id, reference.OperandIndex)).Distinct())
+            {
+                var key = (kind, id);
+                if (!labels.TryGetValue(key, out var label))
+                    labels[key] = label = ComparisonActionCards.ReadLabel(baseline, side, kind, id);
+                row.Add(new(kind, id, label, operand));
+            }
+            result[group.Key] = row.ToArray();
         }
         return result;
     }
+
+    internal static string? AssemblyDefaultComment(string? existing, AssemblyRowReference[]? references)
+    {
+        if (references == null) return existing;
+        foreach (var reference in references)
+        {
+            string annotation = ComparisonActionCards.FormatIdAnnotation(reference.Kind, reference.Id, reference.Label);
+            if (string.IsNullOrWhiteSpace(existing)) existing = annotation;
+            else if (!existing.Contains(annotation, StringComparison.Ordinal)) existing += $" · {annotation}";
+        }
+        return existing;
+    }
+
+    private string? DiffAssemblyDefaultComment(bool before, uint rva) => AssemblyDefaultComment(
+        (before ? beforeIndex : afterIndex)?.GetDefaultAssemblyComment(rva),
+        (before ? beforeAssemblyReferences : afterAssemblyReferences).GetValueOrDefault(rva));
 
     private void BindAssemblyRows(IReadOnlyList<ClientFunctionDiffLine> rows)
     {
@@ -74,7 +99,7 @@ public partial class PatchFunctionDiffView
 
         string? Comment(bool before, ClientFunctionInstruction? instruction) => instruction is null ? null
             : SharedNotes(before)?.Get(FunctionCommentAnchor.Assembly(instruction.Rva)) ??
-                (before ? beforeIndex : afterIndex)?.GetDefaultAssemblyComment(instruction.Rva);
+                DiffAssemblyDefaultComment(before, instruction.Rva);
         return new(source, Segments(true, source.Before), Segments(false, source.After),
             Comment(true, source.Before), Comment(false, source.After))
         {
@@ -97,7 +122,7 @@ public partial class PatchFunctionDiffView
     {
         if (SharedNotes(before) is { } notes && ExeFunctionResearchView.EditFunctionComment(this, notes,
             FunctionCommentAnchor.Assembly(rva), $"汇编 · RVA 0x{rva:X}",
-            defaultText: (before ? beforeIndex : afterIndex)?.GetDefaultAssemblyComment(rva)))
+            defaultText: DiffAssemblyDefaultComment(before, rva)))
             RefreshAssemblyActionLine(line);
     }
 
@@ -172,6 +197,8 @@ public partial class PatchFunctionDiffView
         var aliases = SymbolAliases(before);
         var tokens = index.FormatInstruction(instruction, resolveName: address => aliases.GetValueOrDefault(address),
             operandColumn: ClientFunctionIndex.DefaultInstructionOperandColumn, showMemoryInitialValue: true);
+        var references = before ? row.BeforeReference : row.AfterReference;
+        Point? cardOrigin = PresentationSource.FromVisual(cell) == null ? null : cell.PointToScreen(Mouse.GetPosition(cell));
         int numberSlot = 0;
         for (int i = 0; i < tokens.Length; i++)
         {
@@ -191,6 +218,16 @@ public partial class PatchFunctionDiffView
                 choices = ComparisonActionCards.AddIdMenu(choices, bits, cell, () => ComparisonCardSources(before));
             foreach (var item in choices)
                 number.Items.Add(item);
+            if (references != null)
+                foreach (var reference in references.Where(reference =>
+                    AssemblySyntaxText.MatchesGameReference(tokens, i, reference.OperandIndex, reference.Id))
+                    .DistinctBy(reference => (reference.Kind, reference.Id)))
+                {
+                    var verified = new MenuItem { Header = $"查看 {reference.Kind} #{reference.Id}" };
+                    verified.Click += async (_, _) => await ComparisonActionCards.ShowIdCardAsync(cell, cardOrigin,
+                        () => ComparisonCardSources(before), reference.Kind, reference.Id);
+                    number.Items.Add(verified);
+                }
             menu.Items.Add(number);
         }
         menu.Items.Add(new Separator());

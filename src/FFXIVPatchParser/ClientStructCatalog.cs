@@ -84,6 +84,7 @@ public sealed partial class ClientStructDefinition
 
 public sealed class ClientStructField
 {
+    public int? ExcelColumn { get; init; }
     public string Name { get; init; } = "";
     public string Type { get; init; } = "";
     public int Offset { get; init; }

@@ -9,7 +9,8 @@ namespace FFXIVPatchParser.Desktop;
 
 public partial class ExeFunctionResearchView
 {
-    private sealed record InstructionHover(FrameworkElement Owner, uint Rva, InstructionCardKey Key, ToolTip ToolTip);
+    private sealed record InstructionHover(FrameworkElement Owner, uint Rva, InstructionCardKey Key, ToolTip ToolTip,
+        ClientFunctionAnnotation[]? Group = null);
     private sealed record InstructionCard(GameActionDetail? Detail, BitmapSource? Icon, string? Label = null, BitmapSource? UnlockJobIcon = null);
     private readonly record struct InstructionCardKey(string Kind, uint Id);
 
@@ -59,18 +60,26 @@ public partial class ExeFunctionResearchView
         CancellationTokenSource request)
     {
         var token = request.Token;
+        var game = source;
+        var baseline = referenceCardSource;
+        var side = executablePath is { } path ? GameForExecutable(path) : game;
         try
         {
-            var references = await Task.Run(() =>
+            var (references, comments) = await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
-                return current.ReadInstructionReferences(active, token)
-                    .GroupBy(reference => reference.Rva)
-                    .ToDictionary(group => group.Key, group => group.ToArray());
+                var resolved = current.ReadInstructionReferences(active, token);
+                return (resolved.GroupBy(reference => reference.Rva).ToDictionary(group => group.Key, group => group.ToArray()),
+                    PatchFunctionDiffView.ReadAssemblyReferences(resolved, baseline ?? game, side, token));
             }, token);
             if (!token.IsCancellationRequested && ReferenceEquals(index, current))
             {
-                if (references != null) instructionReferences = references;
+                instructionReferences = references;
+                if (ReferenceEquals(game, source) && ReferenceEquals(baseline, referenceCardSource))
+                    SetAssemblyReferenceComments(comments);
+                if (ReferenceEquals(analysis, active) && cppDocument is { IsReviewed: false } document)
+                    StartCppIdComments(document);
+                if (instructionHover?.Group != null) CloseInstructionTooltip();
                 foreach (var view in new FrameworkElement[] { AssemblyRows, CppEditor })
                     if (Mouse.LeftButton != MouseButtonState.Pressed && view.IsMouseOver)
                     {
@@ -99,6 +108,7 @@ public partial class ExeFunctionResearchView
         CloseInstructionTooltip();
         referenceCardSource = baseline;
         instructionCardCache.Clear();
+        if (cppDocument is { } document) StartCppIdComments(document);
     }
 
     private void ResetInstructionTooltips()
@@ -106,6 +116,7 @@ public partial class ExeFunctionResearchView
         instructionReferenceRequest?.Cancel();
         instructionReferenceRequest = null;
         instructionReferences = null;
+        if (assemblyReferenceComments.Count != 0) SetAssemblyReferenceComments([]);
         EndPointerHover();
         if (!ReferenceEquals(nearbyIndex, index) || !ReferenceEquals(instructionCardSource, source) || stopped)
         {
@@ -229,9 +240,9 @@ public partial class ExeFunctionResearchView
             else ClearCodePointerRanges();
             return;
         }
-        if (target is Run { Parent: AssemblySyntaxText cell } run && AssemblyGameReference(run) is { } asmReference)
+        if (target is Run { Parent: AssemblySyntaxText cell } run && AssemblyGameReferences(run) is { Length: > 0 } matches)
         {
-            ShowInstructionHover(view, cell, AssemblyHoverBounds(cell, run), asmReference);
+            ShowAssemblyGameHover(view, cell, AssemblyHoverBounds(cell, run), matches);
             return;
         }
         CloseInstructionTooltip();
@@ -240,14 +251,37 @@ public partial class ExeFunctionResearchView
 
     private void ShowInstructionHover(FrameworkElement view, FrameworkElement anchor, Rect bounds, ClientFunctionAnnotation match)
     {
-        if (bounds.IsEmpty || !IsNavigableReference(match.Kind) && match.Kind != "AgentId") { CloseInstructionTooltip(); return; }
+        if (bounds.IsEmpty || !IsCardReference(match.Kind)) { CloseInstructionTooltip(); return; }
         var key = new InstructionCardKey(match.Kind, match.Id);
-        if (instructionHover is { } current && current.Key == key && current.Owner == view && current.Rva == match.Rva &&
+        if (instructionHover is { Group: null } current && current.Key == key && current.Owner == view && current.Rva == match.Rva &&
             current.ToolTip.PlacementTarget == anchor && current.ToolTip.PlacementRectangle == bounds) return;
         CloseInstructionTooltip();
         CloseDefaultAssemblyTip();
         instructionHover = new(view, match.Rva, key, CreateCodeHover(anchor, bounds));
         StartInstructionCard(instructionHover);
+    }
+
+    private void ShowAssemblyGameHover(FrameworkElement view, FrameworkElement anchor, Rect bounds, ClientFunctionAnnotation[] matches)
+    {
+        if (matches.Length == 1)
+        {
+            ShowInstructionHover(view, anchor, bounds, matches[0]);
+            return;
+        }
+        if (bounds.IsEmpty) { CloseInstructionTooltip(); return; }
+        if (instructionHover is { Group: { } group } current && current.Owner == view &&
+            current.ToolTip.PlacementTarget == anchor && current.ToolTip.PlacementRectangle == bounds &&
+            group.SequenceEqual(matches)) return;
+        CloseInstructionTooltip();
+        CloseDefaultAssemblyTip();
+        var tip = CreateCodeHover(anchor, bounds);
+        uint rva = matches[0].Rva;
+        var labels = assemblyReferenceComments.GetValueOrDefault(rva);
+        tip.Content = AssemblySyntaxText.ReferenceLabelCards(matches.Select(match =>
+            new AssemblyRowReference(match.Kind, match.Id, labels?.FirstOrDefault(label =>
+                label.Kind == match.Kind && label.Id == match.Id)?.Label)).ToArray());
+        instructionHover = new(view, rva, default, tip, matches);
+        tip.IsOpen = true;
     }
 
     private ToolTip CreateCodeHover(FrameworkElement anchor, Rect bounds) => new()
@@ -285,41 +319,35 @@ public partial class ExeFunctionResearchView
     private static bool IsMachineText(AssemblySyntaxText cell) =>
         cell.GetBindingExpression(AssemblySyntaxText.SegmentsProperty)?.ParentBinding.Path.Path == nameof(AssemblyRow.MachineTokens);
 
-    private ClientFunctionAnnotation? AssemblyGameReference(object? target)
+    private ClientFunctionAnnotation[] AssemblyGameReferences(object? target)
     {
         if (target is not Run { Tag: ClientInstructionTokenKind.Number, Parent: AssemblySyntaxText { DataContext: AssemblyRow row } cell } run ||
-            !row.IsInstruction || IsAssemblyAnnotationRun(run)) return null;
-        uint id;
-        if (IsMachineText(cell))
-        {
-            int offset = 0;
-            for (var previous = run.PreviousInline; previous != null; previous = previous.PreviousInline) offset++;
-            if (!row.Instruction.TryGetImmediateAtByte(offset, out id)) return null;
-        }
-        else
-        {
-            int position = 0;
-            for (var previous = run.PreviousInline; previous != null; previous = previous.PreviousInline) position++;
-            if (cell.Segments is { } segments && position < segments.Count && segments[position].RawNumber is ulong raw)
-            {
-                if (raw > uint.MaxValue) return null;
-                id = (uint)raw;
-            }
-            else if (!TryLiteral(run.Text, out id)) return null;
-        }
+            !row.IsInstruction || IsAssemblyAnnotationRun(run) || cell.Segments is not { } segments) return [];
+        int position = 0;
+        for (var previous = run.PreviousInline; previous != null; previous = previous.PreviousInline) position++;
+        if (position >= segments.Count) return [];
         uint rva = row.Instruction.Rva;
         var references = instructionReferences?.GetValueOrDefault(rva);
         if (references == null && (analysis == null || rva < analysis.Entry.Rva || rva >= analysis.Entry.EndRva))
             references = NearbyReferences(row);
-        if (references == null) return null;
-        var matches = references.Where(reference => reference.Id == id).DistinctBy(reference => reference.Kind).Take(2).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
+        if (references == null) return [];
+        IReadOnlyList<ClientInstructionToken> content = segments;
+        int[] hits = [position];
+        if (IsMachineText(cell))
+        {
+            if (row.DecimalInstruction is not { } instructionTokens) return [];
+            content = instructionTokens;
+            hits = ClientInstructionHighlightMap.Create(row.Instruction, content, segments).FromByte(position).ContentTokens;
+        }
+        return references.Where(reference => IsCardReference(reference.Kind) &&
+                hits.Any(hit => AssemblySyntaxText.MatchesGameReference(content, hit, reference.OperandIndex, reference.Id)))
+            .DistinctBy(reference => (reference.Kind, reference.Id)).ToArray();
     }
 
     private ClientFunctionAnnotation[]? NearbyReferences(AssemblyRow row)
     {
         if (stopped || Mouse.LeftButton == MouseButtonState.Pressed || index is not { CatalogMatched: true } current ||
-            !ReferenceEquals(current, row.Index) || source is not { } game ||
+            !ReferenceEquals(current, row.Index) ||
             current.FindFunction(row.Instruction.Rva) is not { } entry) return null;
         if (!ReferenceEquals(nearbyIndex, current))
         {
@@ -332,7 +360,7 @@ public partial class ExeFunctionResearchView
             CancelNearbyReferences();
             pendingNearbyEntry = entry;
             nearbyRequest = new CancellationTokenSource();
-            Track(LoadNearbyReferencesAsync(current, game, entry, nearbyRequest));
+            Track(LoadNearbyReferencesAsync(current, source, entry, nearbyRequest));
         }
         return null;
     }
@@ -344,7 +372,7 @@ public partial class ExeFunctionResearchView
         pendingNearbyEntry = null;
     }
 
-    private async Task LoadNearbyReferencesAsync(ClientFunctionIndex current, LocalGameSource game, ClientFunctionEntry entry,
+    private async Task LoadNearbyReferencesAsync(ClientFunctionIndex current, LocalGameSource? game, ClientFunctionEntry entry,
         CancellationTokenSource request)
     {
         var token = request.Token;
@@ -353,8 +381,6 @@ public partial class ExeFunctionResearchView
             await Task.Delay(150, token);
             var results = await Task.Run(() =>
             {
-                if (!string.Equals(game.GameVersion, current.Build, StringComparison.Ordinal))
-                    return new Dictionary<uint, ClientFunctionAnnotation[]>();
                 var fn = current.Disassemble(entry, token);
                 return current.ReadInstructionReferences(fn, token).GroupBy(reference => reference.Rva)
                     .ToDictionary(group => group.Key, group => group.ToArray());
@@ -365,8 +391,8 @@ public partial class ExeFunctionResearchView
             if (AssemblyRows.IsMouseOver && Mouse.LeftButton != MouseButtonState.Pressed &&
                 Mouse.DirectlyOver is Run { Parent: AssemblySyntaxText { DataContext: AssemblyRow hit } } run &&
                 hit.Instruction.Rva >= entry.Rva && hit.Instruction.Rva < entry.EndRva &&
-                AssemblyGameReference(run) is { } reference && run.Parent is AssemblySyntaxText cell)
-                ShowInstructionHover(AssemblyRows, cell, AssemblyHoverBounds(cell, run), reference);
+                AssemblyGameReferences(run) is { Length: > 0 } matches && run.Parent is AssemblySyntaxText cell)
+                ShowAssemblyGameHover(AssemblyRows, cell, AssemblyHoverBounds(cell, run), matches);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
@@ -397,7 +423,7 @@ public partial class ExeFunctionResearchView
 
     private void StartInstructionCard(InstructionHover hover)
     {
-        if (!hover.Owner.IsVisible || source is not { } game || stopped || instructionCardRequest != null) return;
+        if (!hover.Owner.IsVisible || stopped || instructionCardRequest != null) return;
         if (instructionCardCache.TryGetValue(hover.Key, out var card))
         {
             ShowInstructionCard(hover, card);
@@ -405,10 +431,10 @@ public partial class ExeFunctionResearchView
         }
 
         instructionCardRequest = new CancellationTokenSource();
-        Track(LoadInstructionCardAsync(hover, game, instructionCardRequest));
+        Track(LoadInstructionCardAsync(hover, source, instructionCardRequest));
     }
 
-    private async Task LoadInstructionCardAsync(InstructionHover hover, LocalGameSource game, CancellationTokenSource request)
+    private async Task LoadInstructionCardAsync(InstructionHover hover, LocalGameSource? game, CancellationTokenSource request)
     {
         var token = request.Token;
         var baseline = referenceCardSource;
@@ -422,17 +448,17 @@ public partial class ExeFunctionResearchView
                 if (!Enum.TryParse<GameActionDetailKind>(hover.Key.Kind, out var kind))
                 {
                     string? label = ComparisonActionCards.ReadLabel(baseline,
-                        hover.Key.Kind == "ActionParam" ? side : game, hover.Key.Kind, hover.Key.Id);
+                        hover.Key.Kind is "ActionParam" or "Permission" ? side ?? game : game, hover.Key.Kind, hover.Key.Id);
                     return new InstructionCard(null, null, label ?? "");
                 }
                 var provider = baseline ?? game;
-                var detail = provider.ReadActionDetail(kind, hover.Key.Id);
-                if (detail == null && baseline != null)
+                var detail = provider?.ReadActionDetail(kind, hover.Key.Id);
+                if (detail == null && game != null && !ReferenceEquals(provider, game))
                 {
                     provider = game;
                     detail = provider.ReadActionDetail(kind, hover.Key.Id);
                 }
-                if (detail == null) return new InstructionCard(null, null);
+                if (detail == null || provider == null) return new InstructionCard(null, null);
                 token.ThrowIfCancellationRequested();
                 return new InstructionCard(detail, ActionDetailCard.ReadIcon(provider, detail.Icon),
                     UnlockJobIcon: detail.Level > 0 ? ActionDetailCard.ReadIcon(provider, detail.UnlockJobIcon) : null);
@@ -482,7 +508,8 @@ public partial class ExeFunctionResearchView
     {
         var body = new StackPanel { MaxWidth = 400 };
         body.Children.Add(new TextBlock { Text = $"{kind} #{id}", FontWeight = FontWeights.SemiBold });
-        if (kind == "ActionParam" && string.IsNullOrWhiteSpace(label)) label = "当前数据源未提供此行。";
+        if (string.IsNullOrWhiteSpace(label))
+            label = IsNavigableReference(kind) ? "当前数据源未提供此行。" : "当前符号资料未提供此编号的名称。";
         if (!string.IsNullOrWhiteSpace(label)) body.Children.Add(InstructionTipText(label, new Thickness(0, 4, 0, 0)));
         return body;
     }

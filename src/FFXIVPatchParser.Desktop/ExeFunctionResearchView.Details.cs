@@ -71,15 +71,26 @@ public partial class ExeFunctionResearchView
     private void PopulateGameDataMenu(System.Windows.Controls.MenuItem menu, IEnumerable<ClientFunctionAnnotation> entries)
     {
         menu.Items.Clear();
+        bool includesIdCard = false;
         foreach (var entry in entries.DistinctBy(reference => (reference.Kind, reference.Id)))
         {
-            if (!Enum.TryParse<GameActionDetailKind>(entry.Kind, out var kind) || !Enum.IsDefined(kind)) continue;
+            if (!IsCardReference(entry.Kind)) continue;
             var card = instructionCardCache.GetValueOrDefault(new InstructionCardKey(entry.Kind, entry.Id));
-            var caption = $"{kind} #{entry.Id}";
+            var caption = $"{entry.Kind} #{entry.Id}";
             var item = new System.Windows.Controls.MenuItem { Header = card?.Detail is not { } detail ? caption : $"{detail.Name} · {caption}" };
-            item.Click += (_, _) => GameDataNavigateRequested?.Invoke(this, new(entry.Kind, entry.Id));
+            if (Enum.TryParse<GameActionDetailKind>(entry.Kind, out _))
+                item.Click += (_, _) => GameDataNavigateRequested?.Invoke(this, new(entry.Kind, entry.Id));
+            else
+            {
+                includesIdCard = true;
+                var origin = System.Windows.PresentationSource.FromVisual(this) != null
+                    ? PointToScreen(System.Windows.Input.Mouse.GetPosition(this)) : (System.Windows.Point?)null;
+                item.Click += async (_, _) => await ComparisonActionCards.ShowIdCardAsync(this, origin,
+                    () => (referenceCardSource, source), entry.Kind, entry.Id);
+            }
             menu.Items.Add(item);
         }
+        menu.Header = includesIdCard ? "查看关联资料" : "打开 ULD 详情";
         menu.Visibility = menu.Items.Count > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     }
 }

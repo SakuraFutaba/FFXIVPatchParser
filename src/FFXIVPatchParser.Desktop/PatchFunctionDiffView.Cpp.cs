@@ -28,8 +28,8 @@ public partial class PatchFunctionDiffView
         afterPane = new(AfterCpp, before: false);
         overview = new(AfterCpp);
         OverviewHost.Child = overview;
-        ComparisonActionCards.Attach(BeforeCpp, () => ComparisonCardSources(true), beforePane.ReferenceAt);
-        ComparisonActionCards.Attach(AfterCpp, () => ComparisonCardSources(false), afterPane.ReferenceAt);
+        ComparisonActionCards.Attach(BeforeCpp, () => ComparisonCardSources(true), beforePane.ReferenceAt, beforePane.FieldAt);
+        ComparisonActionCards.Attach(AfterCpp, () => ComparisonCardSources(false), afterPane.ReferenceAt, afterPane.FieldAt);
         AttachCppActions(BeforeCpp, beforePane, true);
         AttachCppActions(AfterCpp, afterPane, false);
         AttachAddressNavigation(BeforeCpp, beforePane, true);
@@ -109,8 +109,8 @@ public partial class PatchFunctionDiffView
         var rightAliases = SymbolAliases(false);
         var result = await Task.Run(async () =>
         {
-            var left = await ReadCppRevisionAsync(before, pair.BeforeRva, pair.Name, sources?.BeforeGame, token);
-            var right = await ReadCppRevisionAsync(after, pair.AfterRva, pair.Name, sources?.AfterGame, token);
+            var left = await ReadCppRevisionAsync(before, pair.BeforeRva, pair.Name, sources?.CardGame, sources?.BeforeGame, token);
+            var right = await ReadCppRevisionAsync(after, pair.AfterRva, pair.Name, sources?.CardGame, sources?.AfterGame, token);
             left = ApplyCppEdits(left, before, pair.BeforeRva, leftAliases);
             right = ApplyCppEdits(right, after, pair.AfterRva, rightAliases);
             var rows = ClientCppDiff.Align(left.Lines.Select(line => line.Text).ToArray(), right.Lines.Select(line => line.Text).ToArray(), token);
@@ -139,20 +139,25 @@ public partial class PatchFunctionDiffView
     }
 
     private static async Task<CppRevision> ReadCppRevisionAsync(ClientFunctionIndex index, uint? rva, string name,
-        LocalGameSource? game, CancellationToken token)
+        LocalGameSource? baseline, LocalGameSource? game, CancellationToken token)
     {
         if (rva is not uint address) return new(name, [], false, "函数入口尚未定位。可用「指定 RVA」补全后重试。");
         var entry = index.Functions.FirstOrDefault(function => function.Rva == address);
+        var labels = new Dictionary<(string Kind, uint Id), string>();
+        var fields = new Dictionary<ExeFunctionResearchView.CppFieldLookup, ExeFunctionResearchView.CppFieldCard?>();
         if (entry?.CppPseudocode.Count > 0)
         {
             var references = entry.Annotations.ToLookup(reference => reference.Rva);
             var text = entry.CppPseudocode.Select(note => note.Text).ToArray();
             CppCodeEditor.FormatFunctionIndentation(text);
-            var lines = entry.CppPseudocode.Select((note, i) => WithDefaultComments(new CppRevisionLine(
-                text[i],
-                note.Rva == 0 ? null : note.Rva,
-                note.GameIdRvas.Append(note.Rva).SelectMany(anchor => references[anchor]).Distinct().ToArray(),
-                new(note.Text, note.Rva == 0 ? [] : [note.Rva]), i), [note.Comment])).ToArray();
+            var rowTypes = ExeFunctionResearchView.FindCppRowTypes(text);
+            var lines = entry.CppPseudocode.Select((note, i) =>
+            {
+                var gameReferences = note.GameIdRvas.Append(note.Rva).SelectMany(anchor => references[anchor]).Distinct().ToArray();
+                return WithDefaultComments(new CppRevisionLine(text[i], note.Rva == 0 ? null : note.Rva, gameReferences,
+                    new(note.Text, note.Rva == 0 ? [] : [note.Rva]), i),
+                    [note.Comment], ReadIdComments(text, i, true, gameReferences, rowTypes));
+            }).ToArray();
             return new(name, lines, true, null);
         }
         try
@@ -161,20 +166,31 @@ public partial class PatchFunctionDiffView
             var lines = decompiled.SkipWhile(line => string.IsNullOrWhiteSpace(line.Text)).ToArray();
             string[] text = lines.Select(line => ExeFunctionResearchView.ApplyVerifiedCppLocals(line.Text, entry?.CppLocalNames)).ToArray();
             CppCodeEditor.FormatFunctionIndentation(text);
+            var rowTypes = ExeFunctionResearchView.FindCppRowTypes(text);
             var notes = (entry?.Pseudocode ?? []).Where(note => note.Comment.Length > 0).ToLookup(note => note.Rva);
             var references = index.ReadInstructionReferences(index.DisassembleManual(address, token), token)
                 .Concat(entry?.Annotations ?? []).Distinct().ToLookup(reference => reference.Rva);
             return new(name, lines.Select((line, i) =>
             {
                 var comments = line.Rvas.SelectMany(anchor => notes[anchor]).Select(note => note.Comment).Distinct().ToArray();
+                var gameReferences = line.Rvas.SelectMany(anchor => references[anchor]).Distinct().ToArray();
                 return WithDefaultComments(new CppRevisionLine(text[i], line.Rvas.Count > 0 ? line.Rvas[0] : null,
-                    line.Rvas.SelectMany(anchor => references[anchor]).Distinct().ToArray(), line, decompiled.Count - lines.Length + i), comments);
+                    gameReferences, line, decompiled.Count - lines.Length + i),
+                    comments, ReadIdComments(text, i, false, gameReferences, rowTypes));
             }).ToArray(), false,
                 lines.Length == 0 ? "Ghidra 没有生成伪代码。" : null);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             return new(name, [], false, "反编译失败 · " + error.Message);
+        }
+
+        string[] ReadIdComments(string[] lines, int line, bool reviewed, IReadOnlyList<ClientFunctionAnnotation> references,
+            IReadOnlyDictionary<string, string> rowTypes)
+        {
+            token.ThrowIfCancellationRequested();
+            return ExeFunctionResearchView.ReadCppIdComments(lines[line], reviewed, name,
+                ExeFunctionResearchView.PrecedingCppCode(line, row => lines[row]), baseline, game, labels, references, rowTypes, fields);
         }
     }
 
@@ -185,6 +201,7 @@ public partial class PatchFunctionDiffView
         private CppRevision? revision;
         private CppPaneRow[] rows = [];
         private HashSet<string> returnedVariables = [];
+        private IReadOnlyDictionary<string, string> rowTypes = new Dictionary<string, string>();
         private CppDiffGutter? gutter;
 
         internal CppPane(CppCodeEditor editor, bool before)
@@ -197,6 +214,7 @@ public partial class PatchFunctionDiffView
         {
             revision = next;
             returnedVariables = ExeFunctionResearchView.FindReturnedVariables(next.Lines.Select(line => line.Text));
+            rowTypes = ExeFunctionResearchView.FindCppRowTypes(next.Lines.Select(line => line.Text));
             var comments = editor.SetCodeLines(alignment.Select(row => (before ? row.Before : row.After) is var line && line >= 0
                 ? next.Lines[line].Text : "").ToArray(), index.ContainsImageAddress, CppCodeEditor.GeneratedIndentSize);
             editor.SetLineComments(comments);
@@ -247,6 +265,14 @@ public partial class PatchFunctionDiffView
             return ExeFunctionResearchView.FindComparisonGameReference(text, column, revision.Name, revision.Reviewed,
                 line.References, returnedVariables,
                 ExeFunctionResearchView.PrecedingCppCode(sourceRow, index => revision.Lines[index].Text));
+        }
+
+        internal ExeFunctionResearchView.CppFieldLookup? FieldAt(int row, int column)
+        {
+            if (revision == null || (uint)row >= (uint)rows.Length || rows[row].Number == 0 ||
+                editor.CodeLine(row) is not { } text) return null;
+            if (editor.OriginalNumberLocation(row, column) is { } original) (text, column) = original;
+            return ExeFunctionResearchView.FindCppFieldLookup(text, column, rowTypes);
         }
 
         internal uint? AddressAt(int row) => revision != null && (uint)row < (uint)rows.Length && rows[row].Number > 0

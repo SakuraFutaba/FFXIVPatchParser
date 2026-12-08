@@ -1,0 +1,55 @@
+{
+  "sheet": "Action",
+  "schemaHash": "38D885B5399654BA278A32D4B15DB460BB7B74D7FEFF03A3093B8CE56BE9ACFE",
+  "defaultColumn": "Name",
+  "definitions": [
+    {
+      "index": 0,
+      "name": "Name"
+    },
+    {
+      "index": 2,
+      "name": "Icon",
+      "converter": {
+        "type": "icon"
+      }
+    },
+    {
+      "index": 3,
+      "name": "ActionCategory",
+      "converter": {
+        "type": "link",
+        "target": "ActionCategory"
+      }
+    },
+    {
+      "index": 22,
+      "name": "TargetArea"
+    },
+    {
+      "index": 38,
+      "name": "Cast100ms"
+    },
+    {
+      "index": 40,
+      "name": "Recast100ms"
+    },
+    {
+      "index": 41,
+      "name": "CooldownGroup"
+    },
+    {
+      "index": 42,
+      "name": "AdditionalCooldownGroup"
+    },
+    {
+      "index": 43,
+      "name": "MaxCharges"
+    },
+    {
+      "index": 50,
+      "name": "ClassJobCategory",
+      "converter": { "type": "link", "target": "ClassJobCategory" }
+    }
+  ]
+}

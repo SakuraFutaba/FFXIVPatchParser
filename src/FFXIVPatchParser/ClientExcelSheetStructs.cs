@@ -7,7 +7,49 @@ namespace FFXIVPatchParser;
 public sealed partial class LocalGameSource
 {
     private readonly object excelStructGate = new();
-    private IReadOnlyList<ClientStructDefinition>? excelStructs;
+    private volatile IReadOnlyList<ClientStructDefinition>? excelStructs;
+
+    public ClientStructDefinition? ReadExcelStruct(string sheetName, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(sheetName)) return null;
+        if (excelStructs is { } catalog)
+        {
+            string sourcePath = $"exd/{sheetName}.exh";
+            return catalog.FirstOrDefault(s => string.Equals(s.SourcePath, sourcePath, StringComparison.OrdinalIgnoreCase));
+        }
+        string? sheet = SheetNames.FirstOrDefault(s => string.Equals(s, sheetName, StringComparison.OrdinalIgnoreCase));
+        if (sheet is null) return null;
+        return ReadExcelStructHeader(sheet, ExcelIdentifier(sheet), new SaintCoinachDefinitions(), out _);
+    }
+
+    private ClientStructDefinition? ReadExcelStructHeader(string sheet, string name,
+        SaintCoinachDefinitions definitions, out string? failure)
+    {
+        failure = null;
+        try
+        {
+            ExcelHeaderFile? header;
+            lock (gate) header = game.GetFile<ExcelHeaderFile>($"exd/{sheet}.exh");
+            if (header is null)
+            {
+                failure = "未找到 EXH 文件。";
+                return null;
+            }
+            var columns = header.ColumnDefinitions.Select((c, i) => new SheetColumn(
+                i.ToString(CultureInfo.InvariantCulture), $"Column{i}", c.Type.ToString(), c.Offset)).ToArray();
+            var schema = definitions.GetVerifiedBuiltIn(sheet, columns);
+            string label = "Local · " + GameVersion + " · " + SqPackPath;
+            if (sheet.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') && definitions.IsBound(sheet, label, columns))
+                schema = definitions.Get(sheet) ?? schema;
+            return CreateExcelStruct(sheet, name, header, schema);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+        {
+            failure = ex is InvalidDataException ? ex.Message : "EXH 文件损坏，无法读取列布局。";
+            return null;
+        }
+    }
 
     public IReadOnlyList<ClientStructDefinition> ReadExcelStructs(CancellationToken token = default)
     {
@@ -17,7 +59,6 @@ public sealed partial class LocalGameSource
             if (excelStructs is not null) return excelStructs;
             var result = new List<ClientStructDefinition>(SheetNames.Count);
             var definitions = new SaintCoinachDefinitions();
-            string label = "Local · " + GameVersion + " · " + SqPackPath;
             byte[]? directory;
             lock (gate) directory = game.GetFile("exd/root.exl")?.Data;
             var ids = ReadExcelSheetIds(directory ?? throw new FileNotFoundException("缺少 exd/root.exl。"));
@@ -26,30 +67,10 @@ public sealed partial class LocalGameSource
             foreach (var sheet in SheetNames.Union(ids.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
                 token.ThrowIfCancellationRequested();
-                ExcelHeaderFile? header;
-                string? failure = null;
-                try
-                {
-                    lock (gate) header = game.GetFile<ExcelHeaderFile>($"exd/{sheet}.exh");
-                    if (header is null) failure = "未找到 EXH 文件。";
-                }
-                catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
-                {
-                    failure = "EXH 文件损坏，无法读取列布局。";
-                    header = null;
-                }
                 string name = ExcelIdentifier(sheet);
                 while (!names.Add(name)) name += "_";
-                if (header is not null)
-                {
-                    var columns = header.ColumnDefinitions.Select((c, i) => new SheetColumn(
-                        i.ToString(CultureInfo.InvariantCulture), $"Column{i}", c.Type.ToString(), c.Offset)).ToArray();
-                    var schema = definitions.GetVerifiedBuiltIn(sheet, columns);
-                    if (sheet.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') && definitions.IsBound(sheet, label, columns))
-                        schema = definitions.Get(sheet) ?? schema;
-                    try { result.Add(CreateExcelStruct(sheet, name, header, schema)); }
-                    catch (InvalidDataException ex) { failure = ex.Message; }
-                }
+                var definition = ReadExcelStructHeader(sheet, name, definitions, out var failure);
+                if (definition is not null) result.Add(definition);
                 if (ids.TryGetValue(sheet, out int sheetId))
                     entries.Add(new() { Name = name, Value = sheetId.ToString(CultureInfo.InvariantCulture), Description = sheet + " 表号。" + failure });
             }
@@ -96,7 +117,7 @@ public sealed partial class LocalGameSource
             {
                 var bits = group.OrderBy(item => item.column.Type).Select(item => new ClientStructField
                 {
-                    Name = FieldName(item.index), Type = "bool", Offset = (int)item.column.Type - 0x19,
+                    ExcelColumn = item.index, Name = FieldName(item.index), Type = "bool", Offset = (int)item.column.Type - 0x19,
                     Description = $"第 {item.index} 列。"
                 }).ToArray();
                 fields.Add(new() { Name = $"Flags{offset:X2}", Type = "uint8_t", Offset = offset, Size = 1,
@@ -115,7 +136,7 @@ public sealed partial class LocalGameSource
             if ((int)first.column.Type == 0) description += " 相对于本行可变数据区的字符串偏移。";
             if (schema?.Fields.GetValueOrDefault(first.index)?.Converter is { } converter &&
                 converter.TryGetProperty("target", out var target)) description += $" 关联表 {target}。";
-            fields.Add(new() { Name = FieldName(first.index), Type = type, Offset = offset, Size = size, Description = description });
+            fields.Add(new() { ExcelColumn = first.index, Name = FieldName(first.index), Type = type, Offset = offset, Size = size, Description = description });
             cursor = offset + size;
         }
         if (cursor > header.Header.DataOffset) throw new InvalidDataException($"{sheet} 的列超出 EXH 固定行长度。");

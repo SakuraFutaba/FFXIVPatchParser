@@ -66,6 +66,10 @@ description: 离线分析 FFXIV 客户端 EXE，在国服、国际服和 benchma
 
 日志调用按函数原型只标记消息行号。`RaptureLogModule::ShowLogMessage(log, id)` 将接收对象写成显式首参，`log->ShowLogMessage(id)` 省去该实参。两种写法都核对 `LogMessage` 行，格式化参数按自身用途解释。Benchmark 清空日志文本时，用国服 7.59 的同编号说明提示卡片，并单独核对 Benchmark 的编号和表行。
 
+每次新增或修改人工 C++，在交付前逐项清点字面量、调用参数、返回值、分派区间、跳表索引和派生值。已判明的 Action、Status、Trait、ClassJob、LogMessage、Permission 及其他表行或枚举编号都要有默认注释和卡片。为 C++ 语句填写 `gameIdRvas`，并在 `annotations` 中绑定目标构建的实际指令。累减、位移或查表算出多个编号时，按汇编复核完整候选集，并填 `operandIndex` 标出编码来源。根据数据流区分编号、位掩码、普通常量与地址。表内没有名称时，保留编号和可复核的上下文。
+
+对 `ReadU8(row, offset)` 等固定行读取，先确认行指针来自哪张表，再用操作侧 EXH 确认物理偏移、读取宽度、列号和字段名。单个位掩码按该列的实际位号显示，跨字段读取列出涉及的字段。逐项验收 C++ 卡片与默认注释、汇编卡片、进制切换或左右构建切换后的定位。缺少 Benchmark 字段名时，核实同一列的行为和布局后再补对应指纹的定义。
+
 表行用当前 SqPack 的 `root.exl` 和 EXH 生成完整 `Component::Exd::Sheets::*` 类型。按列校验名称、类型与位宽，用原始列号标识未知字段。复核人工作品时直接引用生成类型，表头大小和实际覆盖范围由数据源确定。[EXD 类型生成和上游流程](../../../knowledge/exe-symbols.md#c-类型与常量)
 
 对照上游 IDA 流程时，逐项验收符号名称、数据布局、读取入口与函数原型。类型出现在目录里只验证了展示，另从自动伪代码确认 Ghidra 是否真正使用参数、返回类型和结构体字段。自动命名 EXD 入口时，用目标 `root.exl`、调用路径和实际返回值复核模式结果。[上游脚本覆盖核对](../../../knowledge/exe-symbols.md#脚本覆盖核对)

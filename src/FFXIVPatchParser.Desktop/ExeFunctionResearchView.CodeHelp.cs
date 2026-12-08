@@ -36,6 +36,12 @@ public partial class ExeFunctionResearchView
     private static readonly Regex IntegralLiteralCast = new(
         @"^\(\s*(?:u?int(?:8|16|32|64)_t|u?int|u?short|u?longlong|byte|unsigned\s+(?:char|short|int|long\s+long))\s*\)$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex CommentGameIds = new(
+        @"(?:(?<![A-Za-z0-9_])(?<kind>[A-Z][A-Za-z]*)[ \t]+|(?<kind>技能|状态|特性|职业)[ \t]*(?:ID[ \t]*)?)#?(?<id>[0-9]+)(?![A-Za-z0-9_])(?:「[^」\r\n]*」)?(?:[ \t]*(?:、|或|和)[ \t]*#?(?<id>[0-9]+)(?![A-Za-z0-9_])(?:「[^」\r\n]*」)?)*",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex GeneratedCommentId = new(
+        @"^(?<kind>[A-Z][A-Za-z]*) #(?<id>[0-9]+)(?: |$)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private sealed record CodeToken(int Line, string Text, Group Word)
     {
@@ -180,6 +186,8 @@ public partial class ExeFunctionResearchView
     private CodeHelp? GetCppHelp(CodeToken token)
     {
         token = SemanticToken(token);
+        if (GetCppFieldCard(token) is { } fieldCard)
+            return new(fieldCard.Title, new(fieldCard.Detail, [], ""), fieldCard.Table);
         if (GetActionCostMemberHelp(token) is { } costMember) return costMember;
         var field = ActionJobCategoryRead.Match(token.Text);
         if (IsFieldToken(token, field))
@@ -208,6 +216,12 @@ public partial class ExeFunctionResearchView
         if (token.Leaf == "GetAgentByInternalId")
             return new("AgentModule::GetAgentByInternalId(agentId)", new("按内部 AgentId 取得界面模块对应的 Agent。",
                 [new("agentId", "FFCS AgentId 枚举中的内部编号。")], "Agent 指针，未取得时返回空指针。"));
+        if (token.Leaf == "HasPermission")
+            return new("Conditions::HasPermission(permissionId, exclude1, exclude2)",
+                new("用 Permission 行检查角色当前状态是否允许执行动作。",
+                    [new("permissionId", "Permission 表行号。"), new("exclude1", "第一项不参与检查的状态，0 表示无排除项。"),
+                     new("exclude2", "第二项不参与检查的状态，0 表示无排除项。")], "所有参与检查的状态均获许可时返回 true。"),
+                new("Permission"));
         if (token.Leaf is "AddActionLogMessage" or "AddLogMessage" or "AddLogMessage3Params")
             return new("BattleLog::" + token.Leaf, new("用 LogMessage 的模板和传入的格式化参数写入战斗日志。",
                 [new("logMessageId", "LogMessage 表的行 ID。"), new("source", "消息来源对象。"),
@@ -272,6 +286,10 @@ public partial class ExeFunctionResearchView
         (Leaf(name) is "GetSpellIdForAction" or "GetAdjustedActionId" or "ResolveActionByContentFlag17" ||
          Leaf(name).EndsWith("AdjustedAction", StringComparison.Ordinal));
 
+    private static bool IsLogMessageResult(string? name) => name?.Replace("::", ".", StringComparison.Ordinal) is { } symbol &&
+        (symbol is "GetActionStatus" or "ActionManager.GetActionStatus" ||
+         symbol.EndsWith(".ActionManager.GetActionStatus", StringComparison.Ordinal));
+
     internal static (string Kind, uint Id)? FindComparisonGameReference(string line, int column,
         string function, bool reviewed, IReadOnlyList<ClientFunctionAnnotation> annotations, ISet<string> returnedVariables,
         string? precedingCode = null)
@@ -280,8 +298,7 @@ public partial class ExeFunctionResearchView
         var explicitKinds = annotations.Where(reference => reference.Id == id).Select(reference => reference.Kind)
             .Distinct(StringComparer.Ordinal).Take(2).ToArray();
         var semantic = FindCppReferenceWithContext(token, reviewed, function, precedingCode);
-        string? kind = semantic?.Kind == "ActionParam" ? semantic.Value.Kind :
-            explicitKinds.Length == 1 ? explicitKinds[0] : semantic?.Kind;
+        string? kind = semantic?.Kind ?? (explicitKinds.Length == 1 ? explicitKinds[0] : null);
         if (kind == null && id != 0 && IsActionIdResult(function) &&
             line.AsSpan(token.Word.Index + token.Word.Length).TrimStart() is [';', ..])
         {
@@ -290,7 +307,7 @@ public partial class ExeFunctionResearchView
             if (ActionIdReturn.IsMatch(prefix) || assignment.Success && returnedVariables.Contains(assignment.Groups["name"].Value))
                 kind = "Action";
         }
-        return kind != null && IsNavigableReference(kind) ? (kind, id) : null;
+        return kind != null && IsCardReference(kind) ? (kind, id) : null;
     }
 
     internal static string PrecedingCppCode(int row, Func<int, string?> codeLine)
@@ -298,6 +315,65 @@ public partial class ExeFunctionResearchView
         const int lookBehind = 6;
         return string.Concat(Enumerable.Range(Math.Max(0, row - lookBehind), Math.Min(row, lookBehind))
             .Select(index => codeLine(index) + "\n"));
+    }
+
+    internal static IEnumerable<string> NewCppIdComments(string? existing, IEnumerable<string> generated)
+    {
+        if (string.IsNullOrWhiteSpace(existing)) return generated;
+
+        var notedIds = new HashSet<(string Kind, string Id)>();
+        foreach (Match match in CommentGameIds.Matches(existing))
+        {
+            string kind = match.Groups["kind"].Value switch
+            {
+                "技能" => "Action",
+                "状态" => "Status",
+                "特性" => "Trait",
+                "职业" => "ClassJob",
+                var name => name
+            };
+            if (!ComparisonActionCards.HasIdAnnotation(kind)) continue;
+            foreach (Capture id in match.Groups["id"].Captures)
+                notedIds.Add((kind, id.Value));
+        }
+
+        var existingParts = existing.Split(" · ", StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        return generated.Where(note =>
+        {
+            if (existingParts.Contains(note)) return false;
+            var match = GeneratedCommentId.Match(note);
+            return !match.Success || !notedIds.Contains((match.Groups["kind"].Value, match.Groups["id"].Value));
+        });
+    }
+
+    internal static string[] ReadCppIdComments(string text, bool reviewed, string? function, string precedingCode,
+        LocalGameSource? baseline, LocalGameSource? side, Dictionary<(string Kind, uint Id), string> labels,
+        IEnumerable<ClientFunctionAnnotation>? annotations = null, IReadOnlyDictionary<string, string>? rowTypes = null,
+        Dictionary<CppFieldLookup, CppFieldCard?>? fieldCards = null)
+    {
+        var references = CodeWords.Matches(text).Select(match => match.Groups["word"])
+            .Where(word => word.Success && char.IsAsciiDigit(word.ValueSpan[0]))
+            .Select(word => FindCppReferenceWithContext(new(0, text, word), reviewed, function, precedingCode))
+            .OfType<(string Kind, uint Id)>()
+            .Concat((annotations ?? []).Select(annotation => (annotation.Kind, annotation.Id)))
+            .Where(reference => ComparisonActionCards.HasIdAnnotation(reference.Kind)).Distinct();
+        var comments = references.Select(reference =>
+        {
+            if (!labels.TryGetValue(reference, out string? comment))
+                labels[reference] = comment = ComparisonActionCards.FormatIdAnnotation(reference.Kind, reference.Id,
+                    ComparisonActionCards.ReadLabel(baseline, side, reference.Kind, reference.Id));
+            return comment;
+        });
+        if (rowTypes == null || side == null || !text.Contains("Read", StringComparison.Ordinal)) return comments.ToArray();
+        return comments.Concat(FindCppFieldLookups(text, rowTypes).Distinct().Select(ReadField)
+            .OfType<CppFieldCard>().Select(card => card.Title)).ToArray();
+
+        CppFieldCard? ReadField(CppFieldLookup field)
+        {
+            if (fieldCards == null) return ReadCppFieldCard(side, field);
+            if (!fieldCards.TryGetValue(field, out var card)) fieldCards[field] = card = ReadCppFieldCard(side, field);
+            return card;
+        }
     }
 
     private static (string Kind, uint Id)? FindCppReferenceWithContext(CodeToken token, bool reviewed, string? function,
@@ -376,13 +452,17 @@ public partial class ExeFunctionResearchView
                     TryCodeNumber(previousArgument.ToString(), out uint actionType) && actionType == 1))
                 reference = ("Action", id);
             foreach (var known in ClientCallArgument.Verified)
-                if (argument == known.Position - (instanceSyntax && known.Instance ? 1 : 0) &&
+                if (argument == known.Position - (known.Instance && (instanceSyntax ||
+                    known.Kind == "Permission" && call.Value == name) ? 1 : 0) &&
                     (known.Kind != "ActionParam" || !instanceSyntax) &&
                     (known.Matches(call.Value) || call.Value == Leaf(known.Symbol)))
                     reference = (known.Kind, id);
         }
         if (reference != null) return reference;
         if (id == 0) return null;
+        if (IsLogMessageResult(function) && ActionIdReturn.IsMatch(token.Text[..token.Word.Index]) &&
+            token.Text.AsSpan(token.Word.Index + token.Word.Length).TrimStart() is [';', ..])
+            return ("LogMessage", id);
         var typed = TypedIdBeforeLiteral.Match(token.Text[..token.Word.Index]);
         if (!typed.Success || typed.Groups["operator"].Value == "=" &&
             token.Text.AsSpan(token.Word.Index + token.Word.Length).TrimStart() is not [';', ..]) return null;
@@ -406,8 +486,15 @@ public partial class ExeFunctionResearchView
         while (start < number.Index && char.IsWhiteSpace(text[start])) start++;
         if (start >= number.Index || text[start] != '(') return false;
         int position = start + 1, depth = 0, argumentStart = position;
+        var word = CodeWords.Match(text, position);
         for (; position < number.Index; position++)
         {
+            if (word.Success && position == word.Index)
+            {
+                position += word.Length - 1;
+                word = word.NextMatch();
+                continue;
+            }
             switch (text[position])
             {
                 case '(': case '[': case '{': depth++; break;
@@ -461,7 +548,10 @@ public partial class ExeFunctionResearchView
     }
 
     private static bool IsNavigableReference(string kind) =>
-        kind is "Action" or "ActionParam" or "Status" or "Trait" or "ClassJob" or "ClassJobCategory" or "LogMessage";
+        ComparisonActionCards.IsTableKind(kind);
+
+    private static bool IsCardReference(string kind) =>
+        ComparisonActionCards.HasIdAnnotation(kind);
 
     private IEnumerable<ClientFunctionAnnotation> CppGameReferencesOnLine(int line)
     {
@@ -489,7 +579,7 @@ public partial class ExeFunctionResearchView
         }
         var explicitMatches = InstructionReferencesAt(document.GameReferenceAnchors(token.Line)).Where(reference => reference.Id == id);
         var matches = explicitMatches.DistinctBy(reference => reference.Kind).Take(2).ToArray();
-        if (matches.Length == 1 && (type?.Kind != "ActionParam" || matches[0].Kind == "ActionParam")) return matches[0];
+        if (matches.Length == 1 && (type == null || matches[0].Kind == type.Value.Kind)) return matches[0];
         if (matches.Length == 0 && instructionReferences is { } references)
             matches = document.LinkedGameReferences(token.Line, references).Where(reference => reference.Id == id)
                 .DistinctBy(reference => reference.Kind).Take(2).ToArray();
@@ -500,11 +590,17 @@ public partial class ExeFunctionResearchView
 
     private ExeTableReference? CppTableReference(CodeToken token)
     {
-        if (CppTableLink(SemanticToken(token)) is { } table) return table;
+        var semantic = SemanticToken(token);
+        if (GetCppFieldCard(semantic)?.Table is { } fieldTable) return fieldTable;
+        if (CppTableLink(semantic) is { } table) return table;
         if (CppGameReference(token) is { } reference && IsNavigableReference(reference.Kind))
             return new(reference.Kind, reference.Id);
         return null;
     }
+
+    private CppFieldCard? GetCppFieldCard(CodeToken token) => cppDocument is { } document &&
+        FindCppFieldLookup(token.Text, token.Column, document.DisplayRowTypes) is { } field
+        ? document.FieldCards.GetValueOrDefault(field) : null;
 
     private void CppTableLinkClicked(object sender, MouseButtonEventArgs e)
     {
