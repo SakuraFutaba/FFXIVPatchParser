@@ -79,11 +79,13 @@ public sealed partial class ClientFunctionIndex
     private readonly DirectoryEntry baseRelocationTable;
     private readonly record struct CodeRange(uint Start, uint End, uint? ChainedParent = null);
     private readonly CodeRange[] unwind;
+    private readonly CodeRange[] catalogLeafRanges = [];
     private readonly Dictionary<uint, uint> unwindRoots = [];
     private readonly Dictionary<uint, CodeRange[]> unwindGroups = [];
     private readonly SortedSet<uint> verifiedCallSites = [];
     private sealed record Catalog(string Build, string Sha256, ClientFunctionEntry[] Functions)
     {
+        public CodeRange[] LeafRanges { get; init; } = [];
         public SignatureCorrection[] SignatureCorrections { get; init; } = [];
         public GameIdParameter[] GameIdParameters { get; init; } = [];
         public uint? ClassJobFieldRva { get; init; }
@@ -147,6 +149,10 @@ public sealed partial class ClientFunctionIndex
             if (!string.Equals(catalog.Sha256, Sha256, StringComparison.OrdinalIgnoreCase)) continue;
             CatalogMatched = true;
             Build = catalog.Build;
+            catalogLeafRanges = catalog.LeafRanges.OrderBy(range => range.Start).ToArray();
+            foreach (var range in catalogLeafRanges)
+                if (!TryGetBytes(range.Start, range.End, out _))
+                    throw new InvalidDataException($"函数目录中的叶函数 0x{range.Start:X} 超出了可执行节。");
             Functions = catalog.Functions.Select(entry =>
             {
                 if (!TryGetBytes(entry.Rva, entry.EndRva, out var offset))
@@ -184,6 +190,8 @@ public sealed partial class ClientFunctionIndex
             if (unwindRoots.ContainsKey(range.Start)) continue;
             entries.TryAdd(range.Start, new(range.Start, PrimaryRangeEnd(range), $"sub_{range.Start:X}"));
         }
+        foreach (var range in catalogLeafRanges)
+            entries.TryAdd(range.Start, new(range.Start, range.End, $"sub_{range.Start:X}"));
         foreach (var getter in excelGetters.Values)
         {
             if (!Map(getter.Rva, true, out _, out int available)) continue;
@@ -303,16 +311,18 @@ public sealed partial class ClientFunctionIndex
     private bool TryGetBytes(uint start, uint end, out int offset) =>
         Map(start, true, out offset, out var available) && end > start && end - start <= available;
 
-    private CodeRange? FindUnwind(uint rva)
+    private CodeRange? FindUnwind(uint rva) => FindCodeRange(unwind, rva);
+
+    private static CodeRange? FindCodeRange(CodeRange[] ranges, uint rva)
     {
-        int lo = 0, hi = unwind.Length;
+        int lo = 0, hi = ranges.Length;
         while (lo < hi)
         {
             int mid = lo + (hi - lo) / 2;
-            if (unwind[mid].Start <= rva) lo = mid + 1;
+            if (ranges[mid].Start <= rva) lo = mid + 1;
             else hi = mid;
         }
-        return lo > 0 && rva < unwind[lo - 1].End ? unwind[lo - 1] : null;
+        return lo > 0 && rva < ranges[lo - 1].End ? ranges[lo - 1] : null;
     }
 
     public ClientFunctionEntry? FindFunction(uint rva)
@@ -320,7 +330,13 @@ public sealed partial class ClientFunctionIndex
         var known = Functions.FirstOrDefault(f => f.Rva <= rva && rva < f.EndRva);
         if (known != null) return known;
         if (signatureFunctions.TryGetValue(rva, out var named)) return named;
-        if (FindUnwind(rva) is not { } range) return FindSignatureLeaf(rva);
+        if (FindUnwind(rva) is not { } range)
+        {
+            if (FindCodeRange(catalogLeafRanges, rva) is not { } leaf) return FindSignatureLeaf(rva);
+            return signatureFunctions.TryGetValue(leaf.Start, out var symbol)
+                ? symbol with { EndRva = leaf.End }
+                : ManualEntry(leaf, "由客户端指令、对齐边界及可用交叉引用识别的叶函数。", "叶函数");
+        }
         if (unwindRoots.TryGetValue(range.Start, out uint root)) range = FindUnwind(root)!.Value;
         return Functions.FirstOrDefault(f => f.Rva == range.Start) ?? signatureFunctions.GetValueOrDefault(range.Start) ??
             ManualEntry(new(range.Start, PrimaryRangeEnd(range)), "本地 PE 异常目录中的主展开区间与链式附属区间。", ".pdata");
