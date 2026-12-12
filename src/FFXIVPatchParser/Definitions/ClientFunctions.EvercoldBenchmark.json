@@ -58448,7 +58448,7 @@
     {
       "rva": 10008944,
       "endRva": 10008962,
-      "name": "JobGaugeManager.IsActiveGaugeReady",
+      "name": "JobGaugeManager.GetReplacementDelayMs",
       "title": "查询量谱指定的技能替换延迟",
       "category": "职业量谱",
       "evidence": "新版调用者 UpdateReplacementRule 传当前/目标技能，使用低 16 位毫秒值，零时回退规则的 delayMs。尾调使用活动量谱 +0x68。",

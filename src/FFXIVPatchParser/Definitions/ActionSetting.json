@@ -4,6 +4,11 @@
   "defaultColumn": "Action",
   "definitions": [
     { "index": 0, "name": "Action", "converter": { "type": "link", "target": "Action" } },
-    { "index": 1, "name": "ReplaceAction", "converter": { "type": "link", "target": "Action" } }
+    { "index": 1, "name": "ReplaceAction", "converter": { "type": "link", "target": "Action" } },
+    { "index": 2, "name": "SupportsReplacement" },
+    { "index": 3, "name": "ReplacementEnabledByDefault" },
+    { "index": 4, "name": "SupportsReplacementDelay" },
+    { "index": 5, "name": "ReplacementDelayEnabledByDefault" },
+    { "index": 6, "name": "ReplacementDelay100ms" }
   ]
 }

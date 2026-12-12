@@ -114,4 +114,22 @@ CHS 7.58，构建 `2026.11.03.0000.0000`。项目全量导出 7,912 张表，共
 
 国服 7.59 与 8.0 benchmark 的无语言表 `ActionSetting` 各有 36 行。两版 EXH 均将第 0、1 列定义为偏移 0、4 的 Int32。导出同构建的 ActionSetting、Action 和 ReplaceAction 后，将前两列分别连接 Action 行号，再以有序技能对核对 ReplaceAction 的 Action 和各候选替换技能。
 
-国服 7.59 有 33 对非零值，全部命中同构建的 Action 行和 ReplaceAction 有序对，包括「跳跃 → 幻象冲」（92 → 7399）和「大宇宙 → 小宇宙」（25874 → 25875）。8.0 benchmark 有 35 对非零值，全部命中 Action 行，其中 33 对也命中 ReplaceAction。另两对 232 → 26521、215 → 26522 的触发机制仍待核实。[ActionSetting 定义](../src/FFXIVPatchParser/Definitions/ActionSetting.json)将前两列分别命名为 Action、ReplaceAction，均链接到 Action。
+国服 7.59 有 33 对非零值，全部命中同构建的 Action 行和 ReplaceAction 有序对，包括「跳跃 → 幻象冲」（92 → 7399）和「大宇宙 → 小宇宙」（25874 → 25875）。8.0 Benchmark 有 35 对非零值，全部命中 Action 行，其中 33 对也命中 ReplaceAction。[ActionSetting 定义](../src/FFXIVPatchParser/Definitions/ActionSetting.json)将前两列分别命名为 Action、ReplaceAction，均链接到 Action。
+
+另两对由[采集事件专用逻辑](benchmark-evercold-action-helpers.md#采集与理智同兴)处理。第 34 行是采矿工的「石工之理 → 理智同兴」（232 → 26521），第 35 行是园艺工的「农夫之智 → 理智同兴」（215 → 26522）。两行在 7.59 的前两列都为零。8.0 Benchmark 要求进入对应采集点、学会特性 242 或 243、拥有状态 2765，并且原技能的设置记录允许替换。目标编号写在两个事件处理函数中。表中有序对与程序分支吻合，尚未发现这两个分支直接读取 ActionSetting 第 1 列。
+
+### 替换开关与替换后的计时
+
+8.0 Benchmark 的 `exd/root.exl` 中，ActionSetting 表号为 1204。设置模块在 `0x873B20` 经 `0x8AF5B0` 取行数，随后经 `0x8AF570` 从第 1 行开始读取。它按原技能编号建立设置记录，也用替换技能编号建立反向索引。两版 EXH 均为 12 字节定长区，后五列的布局和用途如下。
+
+| 列 | EXH 位置 | 字段 | 设置记录中的用途 |
+| ---: | --- | --- | --- |
+| 2 | +9 位 0 | `SupportsReplacement` | 写入 +0，控制是否允许启用替换。 |
+| 3 | +9 位 1 | `ReplacementEnabledByDefault` | 第 2、3 列同时为真时，+1 默认开启。 |
+| 4 | +9 位 2 | `SupportsReplacementDelay` | 写入 +2，控制是否允许启用替换后的计时。 |
+| 5 | +9 位 3 | `ReplacementDelayEnabledByDefault` | 第 4、5 列同时为真时，+3 默认开启。 |
+| 6 | +8，UInt8 | `ReplacementDelay100ms` | 乘 100 转为毫秒，写入 +0x0C 的 16 位整数。 |
+
+按 `0x873C2C–0x873C84` 可复核以上位掩码和乘数。读取已保存的两项设置时，`0x874134` 和 `0x874178` 仍分别检查第 2、4 列对应的开关，再更新 +1、+3。因此，采集的第 34、35 行默认启用替换、禁用附加计时。即使第 6 列为 10，也不能据此给这两招加 1 秒。
+
+通用替换规则在 `0xC3C7FF` 按技能查找设置，只有 +3 已开启才读取 +0x0C。`0xC3BFD0` 在技能编号改变时优先采用量谱给出的非零时长，再考虑规则时长。客户端先检查是否可跳过计时及目标技能是否正在恢复充能，随后才可能调用 `0x970430` 写入计时组。技能编号在本轮更新中就会切换。该时长不能当作技能的常规复唱时间。
