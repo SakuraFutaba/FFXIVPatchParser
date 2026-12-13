@@ -41840,7 +41840,7 @@
         },
         {
           "rva": 9928649,
-          "text": "    for (auto token : {gauge.token_09, gauge.token_0A, gauge.token_0B}) {"
+          "text": "    for (auto token : {gauge.BeastChakra1, gauge.BeastChakra2, gauge.BeastChakra3}) {"
         },
         {
           "rva": 9928660,
@@ -41864,7 +41864,7 @@
         },
         {
           "rva": 9928743,
-          "text": "    if ((gauge.nadiFlags & 3) == 3) return 3;"
+          "text": "    if ((gauge.Nadi & (NadiFlags::Lunar | NadiFlags::Solar)) == (NadiFlags::Lunar | NadiFlags::Solar)) return 3;"
         },
         {
           "rva": 9928759,
@@ -69907,7 +69907,7 @@
       "rva": 9965696,
       "endRva": 9965770,
       "fileOffset": 9963136,
-      "evidence": "按技能编号分支核对量谱字节与阶段值，未匹配时返回假。",
+      "evidence": "按技能编号分支核对量谱字节与阶段值，未匹配时返回假。 进化量谱字段暂名为 ConfiteorComboStep +0x10。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -69920,23 +69920,23 @@
           "rva": 9965696
         },
         {
-          "text": "    case 43493: case 43502: return this->Byte10 == 0;",
+          "text": "    case 43493: case 43502: return this->ConfiteorComboStep == 0;",
           "rva": 9965743
         },
         {
-          "text": "    case 43494: return this->Byte10 == 1;",
+          "text": "    case 43494: return this->ConfiteorComboStep == 1;",
           "rva": 9965727
         },
         {
-          "text": "    case 43495: return this->Byte10 == 2;",
+          "text": "    case 43495: return this->ConfiteorComboStep == 2;",
           "rva": 9965735
         },
         {
-          "text": "    case 43503: return this->Byte10 == 3;",
+          "text": "    case 43503: return this->ConfiteorComboStep == 3;",
           "rva": 9965751
         },
         {
-          "text": "    case 43504: return this->Byte10 == 4;",
+          "text": "    case 43504: return this->ConfiteorComboStep == 4;",
           "rva": 9965759
         },
         {
@@ -70828,7 +70828,7 @@
       "rva": 9968784,
       "endRva": 9968894,
       "fileOffset": 9966224,
-      "evidence": "按 0x981D00 的七个跳转表项、量谱偏移和有符号比较还原。",
+      "evidence": "按 0x981D00 的七个跳转表项、量谱偏移和有符号比较还原。 进化量谱字段暂名为 SecondaryResource +0x0C，DragonsbaneStacks +0x11 位 0–1，BloodOfTheDragonStacks +0x11 位 2–3，SpearUseFlags +0x11 位 4–5，HeavenswardReady +0x11 位 6。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -70841,31 +70841,31 @@
           "rva": 9968784
         },
         {
-          "text": "    case 115: return (this->Byte11 & 0x40) != 0;",
+          "text": "    case 115: return this->HeavenswardReady;",
           "rva": 9968815
         },
         {
-          "text": "    case 116: return int((this->Byte11 >> 2) & 3) >= required;",
+          "text": "    case 116: return int(this->BloodOfTheDragonStacks) >= required;",
           "rva": 9968824
         },
         {
-          "text": "    case 117: return this->Byte0C >= required;",
+          "text": "    case 117: return this->SecondaryResource >= required;",
           "rva": 9968833
         },
         {
-          "text": "    case 118: return this->Byte0C != 0;",
+          "text": "    case 118: return this->SecondaryResource != 0;",
           "rva": 9968839
         },
         {
-          "text": "    case 119: return !(this->Byte11 & 0x10) && int(this->Byte11 & 3) >= required;",
+          "text": "    case 119: return !(this->SpearUseFlags & 1) && int(this->DragonsbaneStacks) >= required;",
           "rva": 9968848
         },
         {
-          "text": "    case 120: return !(this->Byte11 & 0x20) && int(this->Byte11 & 3) >= required;",
+          "text": "    case 120: return !(this->SpearUseFlags & 2) && int(this->DragonsbaneStacks) >= required;",
           "rva": 9968858
         },
         {
-          "text": "    case 121: return (this->Byte11 & 0x30) == 0x30 && int(this->Byte11 & 3) >= required;",
+          "text": "    case 121: return this->SpearUseFlags == 3 && int(this->DragonsbaneStacks) >= required;",
           "rva": 9968868
         },
         {
@@ -70898,7 +70898,7 @@
       "rva": 9968944,
       "endRva": 9969002,
       "fileOffset": 9966384,
-      "evidence": "按技能编号分支核对量谱字节与阶段值，未匹配时返回假。",
+      "evidence": "按技能编号分支核对量谱字节与阶段值，未匹配时返回假。 进化量谱字段暂名为 FollowUpStep +0x10。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -70911,19 +70911,19 @@
           "rva": 9968944
         },
         {
-          "text": "    case 45244: return this->Byte10 == 0;",
+          "text": "    case 45244: return this->FollowUpStep == 0;",
           "rva": 9968994
         },
         {
-          "text": "    case 45245: return this->Byte10 == 1;",
+          "text": "    case 45245: return this->FollowUpStep == 1;",
           "rva": 9968986
         },
         {
-          "text": "    case 45246: return this->Byte10 == 2;",
+          "text": "    case 45246: return this->FollowUpStep == 2;",
           "rva": 9968978
         },
         {
-          "text": "    case 45248: return this->Byte10 == 3;",
+          "text": "    case 45248: return this->FollowUpStep == 3;",
           "rva": 9968970
         },
         {
@@ -71232,7 +71232,7 @@
       "rva": 9970432,
       "endRva": 9970549,
       "fileOffset": 9967872,
-      "evidence": "逐项核对 45259 的八个候选，掩码 0xFD 忽略第 1 位。",
+      "evidence": "逐项核对 45259 的八个候选，掩码 0xFD 忽略第 1 位。 进化量谱字段暂名为 SongComboStep +0x10。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -71245,31 +71245,31 @@
           "rva": 9970432
         },
         {
-          "text": "    case 45261: return this->Byte10 == 0 || this->Byte10 == 2;",
+          "text": "    case 45261: return this->SongComboStep == 0 || this->SongComboStep == 2;",
           "rva": 9970485
         },
         {
-          "text": "    case 45262: return this->Byte10 == 1 || this->Byte10 == 3;",
+          "text": "    case 45262: return this->SongComboStep == 1 || this->SongComboStep == 3;",
           "rva": 9970473
         },
         {
-          "text": "    case 45263: case 45279: return this->Byte10 == 0;",
+          "text": "    case 45263: case 45279: return this->SongComboStep == 0;",
           "rva": 9970493
         },
         {
-          "text": "    case 45281: return this->Byte10 == 4;",
+          "text": "    case 45281: return this->SongComboStep == 4;",
           "rva": 9970541
         },
         {
-          "text": "    case 45264: return this->Byte10 == 5;",
+          "text": "    case 45264: return this->SongComboStep == 5;",
           "rva": 9970432
         },
         {
-          "text": "    case 45285: return this->Byte10 == 6;",
+          "text": "    case 45285: return this->SongComboStep == 6;",
           "rva": 9970533
         },
         {
-          "text": "    case 50646: return this->Byte10 == 7;",
+          "text": "    case 50646: return this->SongComboStep == 7;",
           "rva": 9970525
         },
         {
@@ -71951,7 +71951,7 @@
       "rva": 9973648,
       "endRva": 9974561,
       "fileOffset": 9971088,
-      "evidence": "按进化模式职业量谱虚表的技能替换入口转写，保留候选次序、短路条件和回退技能。",
+      "evidence": "按进化模式职业量谱虚表的技能替换入口转写，保留候选次序、短路条件和回退技能。 进化量谱字段暂名为 NinjutsuStarted +0x0E。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -71988,7 +71988,7 @@
           "rva": 0
         },
         {
-          "text": "        if (HasReplacementStatus(5004) || this->Byte0E == 1) {",
+          "text": "        if (HasReplacementStatus(5004) || this->NinjutsuStarted == 1) {",
           "rva": 9974351
         },
         {
@@ -72036,11 +72036,11 @@
           "rva": 0
         },
         {
-          "text": "        if (!HasReplacementStatus(5004) && this->Byte0E != 1) return actionId;",
+          "text": "        if (!HasReplacementStatus(5004) && this->NinjutsuStarted != 1) return actionId;",
           "rva": 9974109
         },
         {
-          "text": "        if (!HasReplacementStatus(5004) && !this->Byte0E) return actionId;",
+          "text": "        if (!HasReplacementStatus(5004) && !this->NinjutsuStarted) return actionId;",
           "rva": 9974140
         },
         {
@@ -73052,7 +73052,7 @@
       "rva": 9979280,
       "endRva": 9979325,
       "fileOffset": 9976720,
-      "evidence": "按技能编号分支核对量谱字节与阶段值，未匹配时返回假。",
+      "evidence": "按技能编号分支核对量谱字节与阶段值，未匹配时返回假。 进化量谱字段暂名为 DeliriumStep +0x0E。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -73065,15 +73065,15 @@
           "rva": 9979280
         },
         {
-          "text": "    case 47976: return this->Byte0E == 0;",
+          "text": "    case 47976: return this->DeliriumStep == 0;",
           "rva": 9979317
         },
         {
-          "text": "    case 47977: return this->Byte0E == 1;",
+          "text": "    case 47977: return this->DeliriumStep == 1;",
           "rva": 9979309
         },
         {
-          "text": "    case 47978: return this->Byte0E == 2;",
+          "text": "    case 47978: return this->DeliriumStep == 2;",
           "rva": 9979301
         },
         {
@@ -73130,7 +73130,7 @@
       "rva": 9979472,
       "endRva": 9979765,
       "fileOffset": 9976912,
-      "evidence": "按进化模式职业量谱虚表的技能替换入口转写，保留候选次序、短路条件和回退技能。",
+      "evidence": "按进化模式职业量谱虚表的技能替换入口转写，保留候选次序、短路条件和回退技能。 进化量谱字段暂名为 FallbackEnabled +0x0F 位 7。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -73167,7 +73167,7 @@
           "rva": 0
         },
         {
-          "text": "    return static_cast<int8_t>(this->Byte0F) < 0 ? 47975 : actionId;",
+          "text": "    return this->FallbackEnabled ? 47975 : actionId;",
           "rva": 9979709
         },
         {
@@ -73534,7 +73534,7 @@
       "rva": 9980832,
       "endRva": 9980890,
       "fileOffset": 9978272,
-      "evidence": "按技能编号分支核对量谱字节与阶段值，未匹配时返回假。",
+      "evidence": "按技能编号分支核对量谱字节与阶段值，未匹配时返回假。 进化量谱字段暂名为 LionHeartComboStep +0x0E。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -73547,19 +73547,19 @@
           "rva": 9980832
         },
         {
-          "text": "    case 48013: return this->Byte0E == 0;",
+          "text": "    case 48013: return this->LionHeartComboStep == 0;",
           "rva": 9980882
         },
         {
-          "text": "    case 48014: return this->Byte0E == 1;",
+          "text": "    case 48014: return this->LionHeartComboStep == 1;",
           "rva": 9980874
         },
         {
-          "text": "    case 48015: return this->Byte0E == 2;",
+          "text": "    case 48015: return this->LionHeartComboStep == 2;",
           "rva": 9980866
         },
         {
-          "text": "    case 48027: return this->Byte0E == 3;",
+          "text": "    case 48027: return this->LionHeartComboStep == 3;",
           "rva": 9980858
         },
         {
@@ -73935,7 +73935,7 @@
       "rva": 9982288,
       "endRva": 9982455,
       "fileOffset": 9979728,
-      "evidence": "量谱 0x0A 的三组掩码与 829、830、839 特性共同判定。",
+      "evidence": "量谱 0x0A 的三组掩码与 829、830、839 特性共同判定。 进化量谱字段暂名为 Addersgall +0x0A 位 0–1，FirstSlotCount +0x0A 位 3–4，SecondSlotCount +0x0A 位 5–6。",
       "annotations": [
         {
           "rva": 9982322,
@@ -73977,18 +73977,18 @@
           "rva": 9982288
         },
         {
-          "text": "    case 147: return HasReplacementTrait(829) && int(this->Byte0A & 3) >= required;",
+          "text": "    case 147: return HasReplacementTrait(829) && int(this->Addersgall) >= required;",
           "rva": 9982410,
           "gameIdRvas": [
             9982410
           ]
         },
         {
-          "text": "    case 149: return HasReplacementTrait(830) && (this->Byte0A & 0x18);",
+          "text": "    case 149: return HasReplacementTrait(830) && this->FirstSlotCount != 0;",
           "rva": 9982383
         },
         {
-          "text": "    case 150: return HasReplacementTrait(830) && HasReplacementTrait(839) && (this->Byte0A & 0x60);",
+          "text": "    case 150: return HasReplacementTrait(830) && HasReplacementTrait(839) && this->SecondSlotCount != 0;",
           "rva": 9982288,
           "gameIdRvas": [
             9982343
@@ -74056,7 +74056,7 @@
       "rva": 9982688,
       "endRva": 9982797,
       "fileOffset": 9980128,
-      "evidence": "状态 5159 配合特性 837 或 838，第三种查询直接读取量谱。",
+      "evidence": "状态 5159 配合特性 837 或 838，第三种查询直接读取量谱。 进化量谱字段暂名为 SecondSlotCount +0x0A 位 5–6。",
       "annotations": [
         {
           "rva": 9982720,
@@ -74102,7 +74102,7 @@
           "rva": 9982720
         },
         {
-          "text": "    case 3: return (this->Byte0A & 0x60) != 0;",
+          "text": "    case 3: return this->SecondSlotCount != 0;",
           "rva": 9982688
         },
         {
@@ -74699,28 +74699,84 @@
       "rva": 9986768,
       "endRva": 9987190,
       "fileOffset": 9984208,
-      "evidence": "量谱 +9，每两位一组。高两位同时置位才进入特性 851 分支。字段名暂拟。",
+      "evidence": "进化武僧 +0x09 从低到高分成三格脉轮（各两位）和两种斗气（各一位）。暂按旧枚举将位 6、7 命名为太阴、太阳。脉轮种类齐全后，只有盗龙起手还要看双斗气。技能名按重生模式效果推测。",
       "annotations": [
+        {
+          "rva": 9986954,
+          "kind": "Action",
+          "id": 48996,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
+        },
         {
           "rva": 9986986,
           "kind": "Trait",
           "id": 849,
-          "operandIndex": 1,
-          "evidence": "从调用前的立即数设参与已核对的查询入口确定。"
+          "evidence": "替换分支中的特性编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987005,
+          "kind": "Action",
+          "id": 48994,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987010,
+          "kind": "Action",
+          "id": 49001,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
         },
         {
           "rva": 9987057,
           "kind": "Trait",
           "id": 851,
-          "operandIndex": 1,
-          "evidence": "从调用前的立即数设参与已核对的查询入口确定。"
+          "evidence": "替换分支中的特性编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987076,
+          "kind": "Action",
+          "id": 48995,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987081,
+          "kind": "Action",
+          "id": 49005,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987124,
+          "kind": "Action",
+          "id": 48992,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
         },
         {
           "rva": 9987151,
           "kind": "Trait",
           "id": 849,
-          "operandIndex": 1,
-          "evidence": "从调用前的立即数设参与已核对的查询入口确定。"
+          "evidence": "替换分支中的特性编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987170,
+          "kind": "Action",
+          "id": 48993,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987175,
+          "kind": "Action",
+          "id": 49000,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
         }
       ],
       "pseudocode": [],
@@ -74730,28 +74786,29 @@
           "rva": 9986768
         },
         {
-          "text": "    const auto packed = this->ChakraFlags;",
-          "rva": 0
+          "text": "    const auto first = this->BeastChakra1;",
+          "rva": 9986772
         },
         {
-          "text": "    const auto first = packed & 3;",
-          "rva": 0
+          "text": "    const auto second = this->BeastChakra2;",
+          "rva": 9986794
         },
         {
-          "text": "    const auto second = (packed >> 2) & 3;",
-          "rva": 0
-        },
-        {
-          "text": "    const auto third = (packed >> 4) & 3;",
-          "rva": 0
+          "text": "    const auto third = this->BeastChakra3;",
+          "rva": 9986815
         },
         {
           "text": "    if (first == 3 && ((second == 1 && third == 2) || (second == 2 && third == 1))) {",
-          "rva": 0
+          "rva": 9986782
         },
         {
-          "text": "        return HasReplacementTrait(PlayerState::Instance, 849) ? 49001 : 48994;",
-          "rva": 0
+          "text": "        return HasReplacementTrait(PlayerState::Instance, 849) ? 49001 : 48994;  // 猛豹起手，暂配爆裂脚 → 凤凰舞。",
+          "rva": 9986986,
+          "gameIdRvas": [
+            9986986,
+            9987010,
+            9987005
+          ]
         },
         {
           "text": "    }",
@@ -74759,17 +74816,22 @@
         },
         {
           "text": "    if (first == 2 && ((second == 1 && third == 3) || (second == 3 && third == 1))) {",
-          "rva": 0
+          "rva": 9986836
         },
         {
-          "text": "        if ((packed & 0xC0) != 0xC0) return 48996;",
-          "rva": 0
-        },
-        {
-          "text": "        return HasReplacementTrait(PlayerState::Instance, 851) ? 49005 : 48995;",
-          "rva": 9987069,
+          "text": "        if (!this->LunarNadi || !this->SolarNadi) return 48996;  // 盗龙起手，缺任意一种斗气时暂配翻天脚。",
+          "rva": 9986827,
           "gameIdRvas": [
-            9987057
+            9986954
+          ]
+        },
+        {
+          "text": "        return HasReplacementTrait(PlayerState::Instance, 851) ? 49005 : 48995;  // 太阴与太阳都齐，暂配斗魂旋风脚 → 梦幻斗舞。",
+          "rva": 9987057,
+          "gameIdRvas": [
+            9987057,
+            9987081,
+            9987076
           ]
         },
         {
@@ -74778,19 +74840,27 @@
         },
         {
           "text": "    if (first == 1 && ((second == 2 && third == 3) || (second == 3 && third == 2))) {",
-          "rva": 0
+          "rva": 9987096
         },
         {
-          "text": "        return HasReplacementTrait(PlayerState::Instance, 849) ? 49000 : 48993;",
-          "rva": 0
+          "text": "        return HasReplacementTrait(PlayerState::Instance, 849) ? 49000 : 48993;  // 魔猿起手，暂配苍气炮 → 真空波。",
+          "rva": 9987151,
+          "gameIdRvas": [
+            9987151,
+            9987175,
+            9987170
+          ]
         },
         {
           "text": "    }",
           "rva": 0
         },
         {
-          "text": "    return 48992;",
-          "rva": 0
+          "text": "    return 48992;  // 三种脉轮尚未集齐，保留必杀技。",
+          "rva": 9987124,
+          "gameIdRvas": [
+            9987124
+          ]
         },
         {
           "text": "}",
@@ -74805,21 +74875,189 @@
       "rva": 9987760,
       "endRva": 9988247,
       "fileOffset": 9985200,
-      "evidence": "进化模式虚表入口 9866B0，按前技、缓存查询和分支返回顺序转写。",
+      "evidence": "48992 先检查 49014 能否发动。未通过时才按三枚脉轮选择必杀技。量谱 +0x10 暂称 BlitzStep，阶段 0 认可 49005，阶段 1 认可 49014。随包技能行缺少实际消耗和附加要求。",
       "annotations": [
+        {
+          "rva": 9987778,
+          "kind": "Action",
+          "id": 48972,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987787,
+          "kind": "Action",
+          "id": 48992,
+          "evidence": "入口技能减去 48972 后等于 20，对应必杀技候选。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987801,
+          "kind": "Action",
+          "id": 49014,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987823,
+          "kind": "Action",
+          "id": 49014,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987863,
+          "kind": "Action",
+          "id": 48972,
+          "evidence": "前一个技能编号减去 48972，跳表索引 0 对应 0x986742。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987863,
+          "kind": "Action",
+          "id": 48985,
+          "evidence": "前一个技能编号减去 48972，跳表索引 13 对应 0x986742。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987863,
+          "kind": "Action",
+          "id": 48997,
+          "evidence": "前一个技能编号减去 48972，跳表索引 25 对应 0x986742。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987863,
+          "kind": "Action",
+          "id": 48973,
+          "evidence": "前一个技能编号减去 48972，跳表索引 1 对应 0x9867B5。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987863,
+          "kind": "Action",
+          "id": 48986,
+          "evidence": "前一个技能编号减去 48972，跳表索引 14 对应 0x9867B5。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987863,
+          "kind": "Action",
+          "id": 48998,
+          "evidence": "前一个技能编号减去 48972，跳表索引 26 对应 0x9867B5。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987906,
+          "kind": "Status",
+          "id": 5280,
+          "evidence": "替换分支中的状态编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987927,
+          "kind": "Action",
+          "id": 48986,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987943,
+          "kind": "Trait",
+          "id": 848,
+          "evidence": "替换分支中的特性编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987964,
+          "kind": "Action",
+          "id": 48998,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9987980,
+          "kind": "Action",
+          "id": 48973,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988005,
+          "kind": "Action",
+          "id": 48973,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988021,
+          "kind": "Status",
+          "id": 5280,
+          "evidence": "替换分支中的状态编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988042,
+          "kind": "Action",
+          "id": 48987,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988058,
+          "kind": "Trait",
+          "id": 848,
+          "evidence": "替换分支中的特性编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988079,
+          "kind": "Action",
+          "id": 48999,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988095,
+          "kind": "Action",
+          "id": 48974,
+          "evidence": "替换分支中的技能编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988116,
+          "kind": "Action",
+          "id": 48974,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
+        },
         {
           "rva": 9988132,
           "kind": "Status",
           "id": 5280,
-          "operandIndex": 1,
-          "evidence": "从调用前的立即数设参与已核对的查询入口确定。"
+          "evidence": "替换分支中的状态编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988153,
+          "kind": "Action",
+          "id": 48985,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
         },
         {
           "rva": 9988169,
           "kind": "Trait",
           "id": 848,
-          "operandIndex": 1,
-          "evidence": "从调用前的立即数设参与已核对的查询入口确定。"
+          "evidence": "替换分支中的特性编号。",
+          "operandIndex": 1
+        },
+        {
+          "rva": 9988188,
+          "kind": "Action",
+          "id": 48997,
+          "evidence": "技能替换返回值。",
+          "operandIndex": 1
         }
       ],
       "pseudocode": [],
@@ -74830,15 +75068,22 @@
         },
         {
           "text": "    if (actionId == 48992) {",
-          "rva": 0
+          "rva": 9987787,
+          "gameIdRvas": [
+            9987787
+          ]
         },
         {
-          "text": "        if (CheckActionForReplacement(ActionManager::Instance, 1, 49014)) return 49014;",
-          "rva": 0
+          "text": "        if (CheckActionForReplacement(ActionManager::Instance, 1, 49014)) return 49014;  // 暂配梦幻斗舞二段，优先检查使用资格、资源和附加要求。",
+          "rva": 9987814,
+          "gameIdRvas": [
+            9987801,
+            9987823
+          ]
         },
         {
           "text": "        return ResolveBeastChakraAction();",
-          "rva": 0
+          "rva": 9987852
         },
         {
           "text": "    }",
@@ -74846,27 +75091,45 @@
         },
         {
           "text": "    if (actionId != 48972) return actionId;",
-          "rva": 0
+          "rva": 9987778,
+          "gameIdRvas": [
+            9987778
+          ]
         },
         {
           "text": "    switch (ActionManager::Instance->Combo.Action) {",
-          "rva": 0
+          "rva": 9987857
         },
         {
           "text": "    case 48972: case 48985: case 48997:",
-          "rva": 0
+          "rva": 9987863,
+          "gameIdRvas": [
+            9987863
+          ]
         },
         {
           "text": "        if (HasReplacementStatus(PlayerState::Instance, 5280)) return 48986;",
-          "rva": 0
+          "rva": 9987906,
+          "gameIdRvas": [
+            9987906,
+            9987927
+          ]
         },
         {
           "text": "        if (HasReplacementTrait(PlayerState::Instance, 848)) return 48998;",
-          "rva": 0
+          "rva": 9987943,
+          "gameIdRvas": [
+            9987943,
+            9987964
+          ]
         },
         {
           "text": "        if (GetCachedReplacementActionAvailability(PlayerState::Instance, 48973)) return 48973;",
-          "rva": 0
+          "rva": 9987980,
+          "gameIdRvas": [
+            9987980,
+            9988005
+          ]
         },
         {
           "text": "        break;",
@@ -74874,19 +75137,34 @@
         },
         {
           "text": "    case 48973: case 48986: case 48998:",
-          "rva": 0
+          "rva": 9987863,
+          "gameIdRvas": [
+            9987863
+          ]
         },
         {
           "text": "        if (HasReplacementStatus(PlayerState::Instance, 5280)) return 48987;",
-          "rva": 0
+          "rva": 9988021,
+          "gameIdRvas": [
+            9988021,
+            9988042
+          ]
         },
         {
           "text": "        if (HasReplacementTrait(PlayerState::Instance, 848)) return 48999;",
-          "rva": 0
+          "rva": 9988058,
+          "gameIdRvas": [
+            9988058,
+            9988079
+          ]
         },
         {
           "text": "        if (GetCachedReplacementActionAvailability(PlayerState::Instance, 48974)) return 48974;",
-          "rva": 0
+          "rva": 9988095,
+          "gameIdRvas": [
+            9988095,
+            9988116
+          ]
         },
         {
           "text": "        break;",
@@ -74898,11 +75176,19 @@
         },
         {
           "text": "        if (HasReplacementStatus(PlayerState::Instance, 5280)) return 48985;",
-          "rva": 0
+          "rva": 9988132,
+          "gameIdRvas": [
+            9988132,
+            9988153
+          ]
         },
         {
           "text": "        if (HasReplacementTrait(PlayerState::Instance, 848)) return 48997;",
-          "rva": 0
+          "rva": 9988169,
+          "gameIdRvas": [
+            9988169,
+            9988188
+          ]
         },
         {
           "text": "    }",
@@ -74910,7 +75196,7 @@
         },
         {
           "text": "    return actionId;",
-          "rva": 0
+          "rva": 9988195
         },
         {
           "text": "}",
@@ -75998,7 +76284,7 @@
       "rva": 9994304,
       "endRva": 9994422,
       "fileOffset": 9991744,
-      "evidence": "钐镰客进化虚表 +0x40。六项跳表 0x9880B8，170 至 172 与有符号阈值比较，173 至 175 检查 +0xF 低三位。末条 ret 为 0x9880B5。",
+      "evidence": "钐镰客进化虚表 +0x40。六项跳表 0x9880B8，170 至 172 与有符号阈值比较，173 至 175 检查 +0xF 低三位。末条 ret 为 0x9880B5。 进化量谱字段暂名为 SecondaryResource +0x0A，ChargeStacks +0x0E 位 0–1，ExtraStacks +0x0E 位 4–6，LemureShroud +0x0F 位 0–2。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -76011,15 +76297,15 @@
           "rva": 0
         },
         {
-          "text": "    case 170: return (this->Flags0E & 3) >= required;",
+          "text": "    case 170: return int(this->ChargeStacks) >= required;",
           "rva": 0
         },
         {
-          "text": "    case 171: return this->Resource0A >= required;",
+          "text": "    case 171: return this->SecondaryResource >= required;",
           "rva": 0
         },
         {
-          "text": "    case 172: return ((this->Flags0E >> 4) & 7) >= required;",
+          "text": "    case 172: return int(this->ExtraStacks) >= required;",
           "rva": 0
         },
         {
@@ -76027,7 +76313,7 @@
           "rva": 0
         },
         {
-          "text": "        const auto state = this->Flags0F & 7;",
+          "text": "        const auto state = this->LemureShroud;",
           "rva": 0
         },
         {
@@ -76043,7 +76329,7 @@
           "rva": 0
         },
         {
-          "text": "        const auto state = this->Flags0F & 7;",
+          "text": "        const auto state = this->LemureShroud;",
           "rva": 0
         },
         {
@@ -76055,7 +76341,7 @@
           "rva": 0
         },
         {
-          "text": "    case 175: return (this->Flags0F & 7) != 0;",
+          "text": "    case 175: return this->LemureShroud != 0;",
           "rva": 0
         },
         {
@@ -77015,7 +77301,7 @@
       "rva": 10000000,
       "endRva": 10000040,
       "fileOffset": 9997440,
-      "evidence": "量谱 +0xD 减 1 后分别与 0xFD 进行位测试或无符号比较 1。",
+      "evidence": "量谱 +0xD 减 1 后分别与 0xFD 进行位测试或无符号比较 1。 进化量谱字段暂名为 DreadCombo +0x0D。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -77024,11 +77310,11 @@
           "rva": 10000000
         },
         {
-          "text": "    if (actionId == 53004) return this->State0D == 1 || this->State0D == 3;",
+          "text": "    if (actionId == 53004) return this->DreadCombo == 1 || this->DreadCombo == 3;",
           "rva": 0
         },
         {
-          "text": "    if (actionId == 53005) return this->State0D == 1 || this->State0D == 2;",
+          "text": "    if (actionId == 53005) return this->DreadCombo == 1 || this->DreadCombo == 2;",
           "rva": 0
         },
         {
@@ -77048,7 +77334,7 @@
       "rva": 10000368,
       "endRva": 10000515,
       "fileOffset": 9997808,
-      "evidence": "蝰蛇剑士进化虚表 +0x50。八项跳表 0x989884 分别比较 +0x11 的高六位与 1 至 8，低两位必须非零。末条 ret 为 0x989882。",
+      "evidence": "蝰蛇剑士进化虚表 +0x50。八项跳表 0x989884 分别比较 +0x11 的高六位与 1 至 8，低两位必须非零。末条 ret 为 0x989882。 进化量谱字段暂名为 SerpentComboState +0x11。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -77061,7 +77347,7 @@
           "rva": 0
         },
         {
-          "text": "    const auto packed = this->Flags11;",
+          "text": "    const auto packed = this->SerpentComboState;",
           "rva": 0
         },
         {
@@ -78112,7 +78398,7 @@
       "rva": 10003872,
       "endRva": 10003949,
       "fileOffset": 10001312,
-      "evidence": "+0xF 为当前下标，+0xB 至 +0xE 为舞步，范围外编号映射至 0。",
+      "evidence": "+0xF 为当前下标，+0xB 至 +0xE 为舞步，范围外编号映射至 0。 进化量谱字段暂名为 DanceSteps +0x0B…+0x0E，StepIndex +0x0F。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -78125,7 +78411,7 @@
           "rva": 0
         },
         {
-          "text": "    return this->StepIndex < 4 && this->Steps[this->StepIndex] == step;",
+          "text": "    return this->StepIndex < 4 && this->DanceSteps[this->StepIndex] == step;",
           "rva": 0
         },
         {
@@ -78255,7 +78541,7 @@
       "rva": 10005424,
       "endRva": 10006177,
       "fileOffset": 10002864,
-      "evidence": "进化模式虚表入口 98ABB0，按前技、缓存查询和分支返回顺序转写。",
+      "evidence": "进化模式虚表入口 98ABB0，按前技、缓存查询和分支返回顺序转写。 进化量谱字段暂名为 AlternateOpener +0x10 位 2。",
       "annotations": [
         {
           "rva": 10005451,
@@ -78339,7 +78625,7 @@
           ]
         },
         {
-          "text": "    if ((this->DanceFlags & 4) == 0) return actionId;",
+          "text": "    if (!this->AlternateOpener) return actionId;",
           "rva": 0
         },
         {
@@ -78347,7 +78633,7 @@
           "rva": 0
         },
         {
-          "text": "    if ((this->DanceFlags & 4) && GetCachedReplacementActionAvailability(PlayerState::Instance, 54162) == 1) return 54162;",
+          "text": "    if (this->AlternateOpener && GetCachedReplacementActionAvailability(PlayerState::Instance, 54162) == 1) return 54162;",
           "rva": 0
         },
         {
@@ -78590,7 +78876,7 @@
       "rva": 10007584,
       "endRva": 10007655,
       "fileOffset": 10005024,
-      "evidence": "+0xC 暂称 ResourceFlags，逐位检查消耗掩码。",
+      "evidence": "按实际费用检查所需图案。 进化量谱字段暂名为 CanvasFlags +0x0C。",
       "annotations": [],
       "pseudocode": [],
       "cppPseudocode": [
@@ -78607,7 +78893,7 @@
           "rva": 0
         },
         {
-          "text": "    return (this->ResourceFlags & mask) == mask;",
+          "text": "    return (this->CanvasFlags & mask) == mask;",
           "rva": 0
         },
         {

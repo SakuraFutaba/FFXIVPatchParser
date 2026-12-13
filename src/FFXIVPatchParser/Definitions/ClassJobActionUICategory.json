@@ -1,0 +1,9 @@
+{
+  "sheet": "ClassJobActionUICategory",
+  "schemaHash": "9B2147EBF29B579A7EF0563600C5AC10656DB6D316EBA3CD276CE19FCDEAA7C5",
+  "defaultColumn": "Name",
+  "definitions": [
+    { "index": 0, "name": "Name" },
+    { "index": 1, "name": "Description" }
+  ]
+}

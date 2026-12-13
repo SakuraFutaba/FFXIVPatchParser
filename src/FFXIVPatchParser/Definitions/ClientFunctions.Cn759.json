@@ -40003,7 +40003,7 @@
         },
         {
           "rva": 9384649,
-          "text": "    for (auto token : {gauge.token_09, gauge.token_0A, gauge.token_0B}) {"
+          "text": "    for (auto token : {gauge.BeastChakra1, gauge.BeastChakra2, gauge.BeastChakra3}) {"
         },
         {
           "rva": 9384660,
@@ -40027,7 +40027,7 @@
         },
         {
           "rva": 9384743,
-          "text": "    if ((gauge.nadiFlags & 3) == 3) return 3;"
+          "text": "    if ((gauge.Nadi & (NadiFlags::Lunar | NadiFlags::Solar)) == (NadiFlags::Lunar | NadiFlags::Solar)) return 3;"
         },
         {
           "rva": 9384759,

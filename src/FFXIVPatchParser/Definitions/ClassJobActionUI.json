@@ -1,0 +1,14 @@
+{
+  "sheet": "ClassJobActionUI",
+  "schemaHash": "2EC8AB338F2DD5AC13E7BE289EB36CF7E40CD241FF32FE3AB3F284D2BD0D5300",
+  "defaultColumn": "Action",
+  "definitions": [
+    { "index": 0, "name": "Action", "converter": { "type": "multiref", "targets": ["Action", "CraftAction"] } },
+    { "index": 1, "name": "GroupOrder" },
+    { "index": 2, "name": "CategoryOrder" },
+    { "index": 3, "name": "ActionGroupRoot", "converter": { "type": "link", "target": "Action" } },
+    { "index": 4, "name": "ComboPosition" },
+    { "index": 5, "name": "IsFormAction" },
+    { "index": 6, "name": "ClassJobActionUICategory", "converter": { "type": "link", "target": "ClassJobActionUICategory" } }
+  ]
+}

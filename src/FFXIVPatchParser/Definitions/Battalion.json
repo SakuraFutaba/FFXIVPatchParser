@@ -1,0 +1,7 @@
+{
+  "sheet": "Battalion",
+  "schemaHash": "3D4A3E726D1453B67BC85CC125B5DB72408B44A08CA98A64F77906F70E9AA70F",
+  "definitions": [
+    { "index": 0, "type": "repeat", "count": 15, "definition": { "name": "IsHostileTo" } }
+  ]
+}
